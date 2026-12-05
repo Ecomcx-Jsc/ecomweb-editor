@@ -15,9 +15,13 @@ export interface EditorContextValue {
   ui: EditorUi;
   /** Tuỳ chọn trình soạn của người dùng. */
   prefs: PrefsStore;
+  readOnly?: boolean;
 }
 
 /** Cầu nối giữa khung soạn (iframe) và giao diện bên ngoài. */
+export interface AiTextRequest { task: string; language?: string; instruction?: string }
+export interface AiWriteLocation { blockId?: string; docId: string; parentId: string | null; index: number }
+
 export class EditorUi {
   /** Tài liệu của iframe khung soạn (null khi chưa nạp). */
   canvasDoc: Document | null = null;
@@ -49,7 +53,8 @@ export class EditorUi {
   /** Mở hộp sửa liên kết cho ô gõ (khoá richViews). */
   openLink: ((viewKey: string) => void) | null = null;
   /** Mở hộp "Viết bằng AI": chèn ở vị trí (khối chứa lệnh /ai thì thay khối đó). */
-  openAiWrite: ((at: { blockId?: string; docId: string; parentId: string | null; index: number }) => void) | null = null;
+  openAiWrite: ((at: AiWriteLocation) => void) | null = null;
+  openAiText: ((id: string, task?: AiTextRequest) => void) | null = null;
 
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   getTick = () => this.tick;

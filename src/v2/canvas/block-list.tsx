@@ -1,6 +1,6 @@
 import { controlsCss, normalizeStyle, styleClass, widthClass } from "@ecomcx/ecomweb-content";
 import { blockControls } from "../../shared/panel-store";
-import { Component, memo, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ErrorInfo, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { Component, createContext, Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ErrorInfo, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { DocScopeProvider, LoopPostContext, useDocScope, useEditor, useEditorState } from "../context";
 import { ServerBlock } from "./server-block";
 import { VariationChooser } from "./variation-picker";
@@ -33,7 +33,7 @@ export function useBlockProps(block: BNode, state: { selected: boolean; editing:
   const style = a.style && typeof a.style === "object" ? normalizeStyle(a.style) : undefined;
   const type = registry.get(block.type);
   const onMouseDown = useCallback((e: MouseEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
+    if (ctx.readOnly || e.button !== 0) return;
     const target = e.target as HTMLElement;
     const own = target.closest<HTMLElement>("[data-ecx-block]");
     if (own?.dataset.ecxBlock !== block.id) return; // khối con tự xử lý
@@ -66,7 +66,7 @@ export function useBlockProps(block: BNode, state: { selected: boolean; editing:
     } else store.select([block.id], { editing: null });
     if (own.isContentEditable) own.ownerDocument.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true });
     else own.focus({ preventScroll: true });
-  }, [block.id, store, ui]);
+  }, [block.id, store, ui, ctx.readOnly]);
   // Khối bố cục đang chọn: nắm chỗ trống (không phải chữ, ô nhập, khối con) rồi kéo = đổi chỗ như tay nắm ⠿ (bấm thường vẫn là bấm)
   const grab = state.selected && type?.kind !== "text";
   const onPointerDown = useCallback((e: PointerEvent<HTMLElement>) => {
@@ -84,7 +84,8 @@ export function useBlockProps(block: BNode, state: { selected: boolean; editing:
     "data-ecx-block": block.id,
     "data-type": block.type,
     ...(LABELED.has(block.type) ? { "data-ecx-label": type?.title ?? block.type } : {}),
-    tabIndex: type?.kind === "text" ? undefined : -1,
+    tabIndex: type?.kind === "text" || ctx.readOnly ? undefined : -1,
+    inert: ctx.readOnly || undefined,
     id: typeof a.anchor === "string" ? a.anchor : undefined,
     className: cx(
       "ecx-block",
@@ -217,11 +218,14 @@ export function Appender({ docId, parentId, index }: { docId: string; parentId: 
   );
 }
 
+/** Chỉ khung xem thay đổi bọc từng section của tài liệu gốc. */
+export const SectionDecoration = createContext<{ rootId: string; decorate(id: string, content: ReactNode): ReactNode } | null>(null);
+
 /** Danh sách khối cấp cao nhất của một tài liệu; tài liệu trống → ô "bắt đầu viết". */
 export function DocBlocks({ docId }: { docId: string }) {
   const { store, labels } = useEditor();
   const doc = useEditorState(useCallback((s) => s.docs[docId], [docId]));
-  const scope = useDocScope();
+  const decoration = useContext(SectionDecoration);
   const elements = useBlockElements(doc?.blocks ?? []);
   if (!doc) return null;
   if (!doc.blocks.length) {
@@ -234,7 +238,7 @@ export function DocBlocks({ docId }: { docId: string }) {
       </p>
     );
   }
-  void scope;
+  if (decoration?.rootId === docId) return <>{elements.map((el, index) => <Fragment key={el.key}>{decoration.decorate(doc.blocks[index].id, el)}</Fragment>)}</>;
   return <>{elements}</>;
 }
 

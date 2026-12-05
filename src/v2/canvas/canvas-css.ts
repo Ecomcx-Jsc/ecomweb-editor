@@ -4,6 +4,31 @@
  */
 export const CANVAS_CSS = String.raw`
 :root { --ecx-ui-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif; --ecx-ui: #1a597b; --ecx-ui-nested: #f26251; --ecx-ui-soft: color-mix(in srgb, var(--ecx-ui) 8%, transparent); color-scheme: light; }
+.ecx-change-section { position: relative; margin-inline: auto; --ecx-change-color: var(--ecx-color-warning, #9b630a); }
+.ecx-change-section[data-ecx-change] { outline: 2px solid var(--ecx-change-color); outline-offset: -2px; }
+.ecx-change-section[data-ecx-change="new"] { --ecx-change-color: var(--ecx-color-success, #1b7b49); }
+.ecx-change-section[data-ecx-change="removed"] { --ecx-change-color: var(--ecx-color-danger, #aa3947); background: repeating-linear-gradient(-45deg, transparent 0 8px, rgb(127 127 127 / 13%) 8px 10px); }
+[data-ecx-change="removed"] > .ecx-change-content { opacity: .4; }
+.ecx-change-tools { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: end; gap: 5px; padding: 5px; font: 13px/1.5 var(--ecx-ui-font); }
+.ecx-change-tools strong, .ecx-change-tools button { border: 1px solid var(--ecx-change-color); border-radius: 4px; padding: 2px 6px; background: Canvas; color: CanvasText; font: inherit; }
+.ecx-change-tools button { cursor: pointer; }
+.ecx-change-tools button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ecx-change-color); }
+@media (prefers-reduced-motion: no-preference) { [data-ecx-building] > .ecx-change-tools strong { animation: ecx-building 1.6s ease-in-out infinite alternate; } }
+@keyframes ecx-building { to { opacity: .65; } }
+[data-ecx-review] :is(.ecx-block, .ecx-server-html) { pointer-events: none; }
+.ecx-ai-inline { position: absolute; z-index: 20; box-sizing: border-box; max-height: min(540px, 72vh); overflow: auto; padding: 12px; border: 1px solid #91a0ae; border-radius: 9px; background: Canvas; color: CanvasText; box-shadow: 0 12px 26px #0003; font: 13px/1.4 var(--ecx-ui-font); }
+.ecx-ai-inline form, .ecx-ai-opts, .ecx-ai-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 5px; }
+.ecx-ai-inline .ecx-input { box-sizing: border-box; min-width: 0; width: 100%; padding: 6px 8px; border: 1px solid #91a0ae; border-radius: 5px; font: inherit; background: Canvas; color: CanvasText; }
+.ecx-ai-inline .ecx-ai-follow .ecx-input { flex: 1; width: auto; }
+.ecx-ai-inline .ecx-popover-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.ecx-ai-label { font-weight: 600; }
+.ecx-ai-inline button { padding: 5px 8px; border: 1px solid #91a0ae; border-radius: 5px; background: Canvas; color: CanvasText; cursor: pointer; font: inherit; }
+.ecx-ai-inline button:disabled { opacity: .55; cursor: default; }
+.ecx-ai-inline button.ecx-btn-primary { color: #fff; background: var(--ecx-ui); border-color: var(--ecx-ui); }
+.ecx-ai-inline .ecx-ai-error { color: #a92d3b; }
+.ecx-ai-insertion { border: 1px solid var(--ecx-color-success, #1b7b49); padding: 8px; opacity: .72; }
+.ecx-ai-diff-remove { background: #f9dadd; color: #691622; text-decoration: line-through; }
+.ecx-ai-diff-add { background: #d8f4e4; color: #165232; }
 html, body { margin: 0; min-height: 100%; }
 body.ecx-canvas-body { padding: 0; }
 /* Nền trắng chỉ là mặc định (độ ưu tiên 0): theme nền tối / có màu nền riêng trên body thì canvas phải theo theme */

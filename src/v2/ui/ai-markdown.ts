@@ -1,20 +1,23 @@
-import type { RichNode } from "@ecomcx/ecomweb-content";
+import { isSafeUrl, type RichMark, type RichNode } from "@ecomcx/ecomweb-content";
 
 /**
  * Chữ AI trả về → khối dạng lưu. AI hay trả markdown nhẹ (## tiêu đề, - danh sách, **đậm**) dù được dặn trả chữ thuần:
  * thay vì chèn nguyên ký hiệu `##` / `**` vào trang, ta đọc chúng thành tiêu đề, danh sách, chữ đậm / nghiêng thật.
  * Chỉ nhận các dấu đơn giản; mọi thứ khác (bảng, mã, ảnh, HTML) giữ là chữ thường — không bao giờ sinh khối nguy hiểm.
  */
-const text = (t: string, marks?: Array<{ type: string }>): RichNode => ({ type: "text", text: t, ...(marks ? { marks } : {}) });
+const text = (t: string, marks?: RichMark[]): RichNode => ({ type: "text", text: t, ...(marks ? { marks } : {}) });
 
 /** Chữ đậm / nghiêng trong một dòng: **đậm**, *nghiêng*; dấu lẻ loi giữ nguyên (không đọc `_` để khỏi phá tên_có_gạch_dưới). */
 export function inlineNodes(src: string): RichNode[] {
   const out: RichNode[] = [];
-  const re = /\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)([^*]*?\S)\*/g;
+  const re = /\[([^\[\]\n]+)\]\(([^\s()]*)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)([^*]*?\S)\*/g;
   let last = 0;
   for (let m = re.exec(src); m; m = re.exec(src)) {
     if (m.index > last) out.push(text(src.slice(last, m.index)));
-    out.push(m[1] != null ? text(m[1], [{ type: "bold" }]) : text(m[2], [{ type: "italic" }]));
+    if (m[1] != null) {
+      const href = m[2];
+      for (const label of inlineNodes(m[1])) out.push(isSafeUrl(href) ? { ...label, marks: [...(label.marks ?? []), { type: "link", attrs: { href } }] } : label);
+    } else out.push(m[3] != null ? text(m[3], [{ type: "bold" }]) : text(m[4], [{ type: "italic" }]));
     last = m.index + m[0].length;
   }
   if (last < src.length) out.push(text(src.slice(last)));

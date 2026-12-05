@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import contentCss from "@ecomcx/ecomweb-content/style.css?url";
 import "../src/v2/editor.css";
-import { BlockEditor, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
+import { BlockEditor, ChangePreview, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
 import { defineBlock } from "@ecomcx/ecomweb-content";
 import { registerBindingSource } from "../src/v2/ui/bindings";
 
@@ -38,6 +39,13 @@ if (params.get("patterns") === "1") {
   g("Câu hỏi thường gặp", "faq", h(2, "Hỏi đáp"), { type: "details", attrs: { summary: "Câu hỏi?" }, content: [p("Trả lời")] });
 }
 const post = { type: "doc", content: [h(2, "Tiêu đề bài"), p("Nội dung bài viết."), p("Đoạn thứ hai.")] };
+if (params.has("aiLink")) post.content[1] = {
+  type: "paragraph", content: [
+    { type: "text", text: "Xem " },
+    { type: "text", text: "giơi thiệu", marks: [{ type: "link", attrs: { href: "/about" } }, { type: "bold" }] },
+    { type: "text", text: " hôm nay." },
+  ] as typeof post.content[number]["content"],
+};
 const cell = (t: string, header = false) => ({ type: header ? "tableHeader" : "tableCell", content: [p(t)] });
 const rich = {
   type: "doc",
@@ -85,7 +93,25 @@ const host: EditorHost = {
   },
   // ?ai=1: AI giả lập — "custom" với mảng JSON thì trả mảng chữ hoa (thư viện mẫu), còn lại trả chữ hoa
   ...(params.get("ai") ? { ai: {
-    async run(_task: string, text: string) { await new Promise((r) => setTimeout(r, 30)); if (_task === "write" && /demo-md/.test(text)) return "## Vì sao chọn chúng tôi\n\nGiao hàng **nhanh** trong 24 giờ.\n\n- Miễn phí đổi trả\n- Bảo hành 12 tháng\n\n1. Chọn sản phẩm\n2. Thanh toán"; if (_task === "write" && /demo-fail/.test(text)) throw new Error("AI chưa được bật hoặc thiếu nhà cung cấp, model, khoá API (Cài đặt › AI)"); try { const a = JSON.parse(text); if (Array.isArray(a)) return `Đây: ${JSON.stringify(a.map((x) => `AI ${String(x).toUpperCase()}`))}`; } catch { /* chữ thường */ } return text.toUpperCase(); },
+    async run(task: string, text: string, opts?: { signal?: AbortSignal }) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, params.get("ai") === "slow" ? 5000 : 30);
+        opts?.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          document.documentElement.dataset.aiAborted = "true";
+          reject(new DOMException("Aborted", "AbortError"));
+        }, { once: true });
+      });
+      if (task === "write" && /demo-md/.test(text)) return "## Vì sao chọn chúng tôi\n\nGiao hàng **nhanh** trong 24 giờ.\n\n- Miễn phí đổi trả\n- Bảo hành 12 tháng\n\n1. Chọn sản phẩm\n2. Thanh toán";
+      if (task === "write" && /demo-fail/.test(text)) throw new Error("AI chưa được bật hoặc thiếu nhà cung cấp, model, khoá API (Cài đặt › AI)");
+      if (task === "fix") return text.replace("giơi", "giới");
+      try {
+        const value = JSON.parse(text);
+        if (Array.isArray(value)) return `Đây: ${JSON.stringify(value.map((item) => `AI ${String(item).toUpperCase()}`))}`;
+      } catch { /* chữ thường */ }
+      return text.toUpperCase();
+    },
+
   } } : {}),
   // ?media=1: thư viện media giả lập (chọn / tải lên trả về ảnh mẫu)
   ...(params.get("media") ? { media: {
@@ -171,8 +197,21 @@ function check(): string[] {
 }
 (window as unknown as { __ecx: unknown }).__ecx = { content: () => contentFromBlocks(store.getState().docs.root.blocks), store, saves, queries, uploads, registerAnimation, check, get changes() { return changes; } };
 
+function PreviewExample() {
+  const { store, labels } = useEditor();
+  const [base] = useState(() => store.doc(store.getState().rootId)!.blocks);
+  const [added] = useState(() => makeBlock("paragraph", {}, [{ type: "text", text: labels.changeNew }]));
+  const [proposed] = useState(() => [added, { ...base[1], inline: [{ type: "text", text: labels.changeEdit }] }, ...base.slice(2)]);
+  const [marks] = useState<ChangeMarks>(() => ({ [added.id]: "new", [base[0].id]: "removed", [base[1].id]: "edit" }));
+  const [decisions, setDecisions] = useState<ChangeDecisions>({});
+  const [compare, setCompare] = useState<Record<string, "before" | "after">>({});
+  return <ChangePreview base={base} proposed={proposed} marks={marks} decisions={decisions} compare={compare}
+    onCompare={(id, value) => setCompare({ ...compare, [id]: value })}
+    onDecide={(id, decision) => setDecisions({ ...decisions, [id]: decision })} />;
+}
+
 createRoot(document.getElementById("root")!).render(
-  <BlockEditor store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame}
+  <BlockEditor store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
     onChange={() => { changes++; }}
     onSave={async (content) => { await new Promise((r) => setTimeout(r, 30)); saves.push({ kind: "root", ref: null, content }); }}
     header={<strong style={{ padding: "0 8px" }}>Trang chủ</strong>} />,

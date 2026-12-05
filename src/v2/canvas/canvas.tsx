@@ -31,6 +31,8 @@ export interface CanvasProps {
   after?: ReactNode;
   /** Khung chỉ xem (xem trước khối / thư viện mẫu): không mang dấu nhận diện khung soạn chính (`data-ecx-canvas`). */
   preview?: boolean;
+  readOnly?: boolean;
+  stylePreviewCss?: string | null;
 }
 
 const SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="ecx-canvas-body"></body></html>`;
@@ -43,7 +45,7 @@ export const DESKTOP_MIN_WIDTH = 1025;
 /** Thu nhỏ dưới tỉ lệ này thì chữ quá nhỏ để đọc / gõ (máy thật là điện thoại, tablet dọc): vẽ đúng bề rộng khung, không thu. */
 export const MIN_FIT = 0.6;
 
-export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, after, preview }: CanvasProps) {
+export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, after, preview, readOnly, stylePreviewCss }: CanvasProps) {
   const { ui, labels } = useEditor();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
@@ -74,7 +76,18 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     if (d && d.readyState === "complete" && d.body?.classList.contains("ecx-canvas-body")) onLoad();
   }, [onLoad]);
 
-  useEffect(() => () => { if (ui.canvasFrame === frameRef.current) { ui.canvasFrame = null; ui.canvasDoc = null; } }, [ui]);
+  useEffect(() => {
+    const frame = frameRef.current;
+    return () => { if (ui.canvasFrame === frame) { ui.canvasFrame = null; ui.canvasDoc = null; } };
+  }, [ui]);
+  useLayoutEffect(() => {
+    if (!doc || !stylePreviewCss) return;
+    const style = doc.createElement("style");
+    style.setAttribute("data-ecx-style-preview", "");
+    style.textContent = stylePreviewCss;
+    doc.head.appendChild(style);
+    return () => style.remove();
+  }, [doc, stylePreviewCss]);
 
   useUiTick();
   // Không truyền device → theo khổ dùng chung của trình soạn (DeviceSwitcher, tab Kiểu dáng)
@@ -90,7 +103,7 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     <div ref={wrapRef} className={["ecx-canvas-wrap", `is-${device}`, zoom !== 1 && "is-zoomed-out", className].filter(Boolean).join(" ")}>
       <iframe ref={frameRef} className="ecx-canvas-frame" title={labels.canvas} srcDoc={SRC_DOC} onLoad={onLoad}
         style={style} {...(preview ? { "data-ecx-preview": "" } : { "data-ecx-canvas": "" })} />
-      {doc && createPortal(<CanvasWrapper><CanvasRoot doc={doc} contentClassName={contentClassName} before={before} after={after} /></CanvasWrapper>, doc.body)}
+      {doc && createPortal(<CanvasWrapper><CanvasRoot doc={doc} contentClassName={contentClassName} before={before} after={after} readOnly={readOnly} /></CanvasWrapper>, doc.body)}
     </div>
   );
 }
@@ -102,7 +115,7 @@ function CanvasWrapper({ children }: { children: ReactNode }) {
   return <>{nodes.reduceRight<ReactNode>((inner, n) => createElement(n.tag, n.props, inner), children)}</>;
 }
 
-function CanvasRoot({ doc, contentClassName, before, after }: { doc: Document; contentClassName: string; before?: ReactNode; after?: ReactNode }) {
+function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOnly?: boolean; doc: Document; contentClassName: string; before?: ReactNode; after?: ReactNode }) {
   const { store, labels, prefs, ui, host } = useEditor();
   const spotlight = usePrefs(prefs).spotlight;
   useUiTick();
@@ -117,15 +130,16 @@ function CanvasRoot({ doc, contentClassName, before, after }: { doc: Document; c
   useCanvasDocument(doc);
   useCanvasStyles(doc);
   useHoverPreview(doc);
-  useCanvasKeys(doc);
-  useCanvasEvents(doc);
+  useCanvasKeys(doc, readOnly);
+  useCanvasEvents(doc, readOnly);
   useMoveAnimation(doc);
   useTableRangeSelect(doc);
   const hasRange = useRangeHighlight(doc);
   return (
-    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} data-ecx-doc={activeId} tabIndex={-1}
+    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
       onDoubleClick={() => { if (ui.zoomOut) zoomIn(store, ui); }}
       onMouseDown={(e) => {
+        if (readOnly) return;
         if (ui.zoomOut) return store.clearSelection();
         // Bấm vào chỗ trống: bỏ chọn; bấm dưới khối cuối: thêm / đưa con trỏ vào đoạn trống cuối
         if (e.target !== e.currentTarget) return;
@@ -282,9 +296,10 @@ function useCanvasStyles(doc: Document) {
 }
 
 /** Cuộn / đổi cỡ trong iframe → thanh công cụ đo lại vị trí. */
-function useCanvasEvents(doc: Document) {
+function useCanvasEvents(doc: Document, readOnly?: boolean) {
   const { ui, store } = useEditor();
   useEffect(() => {
+    if (readOnly) return;
     const win = doc.defaultView!;
     let raf = 0;
     const bump = () => { cancelAnimationFrame(raf); raf = win.requestAnimationFrame(() => ui.bump()); };
@@ -332,16 +347,17 @@ function useCanvasEvents(doc: Document) {
       doc.removeEventListener("mousemove", moved); document.removeEventListener("mousemove", moved);
       doc.removeEventListener("contextmenu", menu); doc.removeEventListener("mousedown", rememberSel, true);
     };
-  }, [doc, ui, store]);
+  }, [doc, ui, store, readOnly]);
 }
 
 /** Đang gõ chữ / ô nhập: phím thuộc về ô đó. */
 const typing = (el: Element | null) => !!el && ((el as HTMLElement).isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 /** Phím khi đang chọn khối (không gõ chữ): xoá, nhân bản, di chuyển, chép/cắt/dán, hoàn tác. */
-function useCanvasKeys(doc: Document) {
+function useCanvasKeys(doc: Document, readOnly?: boolean) {
   const { store, ui } = useEditor();
   useEffect(() => {
+    if (readOnly) return;
     // Phím gõ khi focus ở Cây khối (trang ngoài, không phải iframe): cũng chạy như trong khung soạn
     const fromTree = (e: KeyboardEvent) => e.target instanceof Element && e.target.ownerDocument !== doc && !!e.target.closest(".ecx-listview");
     const onKey = (e: KeyboardEvent) => {
@@ -500,7 +516,7 @@ function useCanvasKeys(doc: Document) {
       doc.removeEventListener("cut", cut as EventListener);
       doc.removeEventListener("paste", onPaste as EventListener);
     };
-  }, [doc, store, ui]);
+  }, [doc, store, ui, readOnly]);
 }
 
 /** Khối không chọn riêng bằng phím mũi tên (đi thẳng vào chữ bên trong). */

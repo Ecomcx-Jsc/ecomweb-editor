@@ -39,3 +39,6 @@ export { viLabels, enLabels, labelsLegacy, type EditorLabels } from "../shared/l
 export { StylePanel } from "../shared/style-panel";
 export { cleanPastedHtml } from "../shared/paste";
 export type { ContentDoc, MediaItem, MediaKind, MediaProvider, MediaSize } from "../shared/types";
+
+export { ChangePreview, type ChangePreviewProps } from "./canvas/change-preview";
+export { mergeDecisions, restoreSections, type ChangeMarks, type ChangeDecisions } from "./canvas/change-decisions";

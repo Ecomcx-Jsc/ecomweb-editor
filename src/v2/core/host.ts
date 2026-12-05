@@ -76,9 +76,9 @@ export interface EditorHost {
    * `task`: rewrite | shorten | expand | fix | summarize | translate | custom. Lỗi: ném Error có thông báo cho người dùng.
    */
   ai?: {
-    run(task: string, text: string, opts?: { language?: string; instruction?: string }): Promise<string>;
+    run(task: string, text: string, opts?: { language?: string; instruction?: string; signal?: AbortSignal }): Promise<string>;
     /** Viết nội dung mới theo yêu cầu; `nodes` là khối dạng lưu (tiêu đề, danh sách…) — có thì chèn đúng khối, không thì tách `text` thành đoạn văn. */
-    write?(prompt: string): Promise<{ text: string; nodes?: unknown[] }>;
+    write?(prompt: string, opts?: { signal?: AbortSignal }): Promise<{ text: string; nodes?: unknown[] }>;
     /** Mô tả (alt) cho ảnh trong thư viện media; không có = khối Ảnh không hiện nút AI. */
     altText?(mediaId: number, language?: string): Promise<string>;
   };

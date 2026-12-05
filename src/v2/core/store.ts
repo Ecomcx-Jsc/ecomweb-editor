@@ -432,9 +432,9 @@ export class EditorStore {
     return true;
   }
 
-  setInline(id: string, inline: RichNode[], caret?: Caret) {
+  setInline(id: string, inline: RichNode[], caret?: Caret, merge = true) {
     if (caret) this.lastCaret = caret;
-    this.edit(id, (blocks) => mapBlock(blocks, id, (b) => ({ ...b, inline })), { merge: `text:${id}`, structural: false });
+    this.edit(id, (blocks) => mapBlock(blocks, id, (b) => ({ ...b, inline })), { merge: merge ? `text:${id}` : undefined, structural: false });
   }
 
   setAttrs(ids: string[], attrs: Record<string, unknown>) {
