@@ -2,6 +2,7 @@ import { PLACE_TYPES, TRANSFORM_ORIGINS, normalizeStyle, type BlockStyle, type D
 import { useMsgs } from "../i18n";
 import { Row, Section, Seg } from "./style-controls";
 import { UnitInput } from "./unit-controls";
+import { Select } from "../../kit";
 
 type Style = BlockStyle & Record<string, any>;
 type Resp<T> = Partial<Record<Device, T>> | undefined;
@@ -67,9 +68,9 @@ export function PlaceTransformPanels({ style, device, commit }: { style: Style; 
         {len("x", t.moveX)}
         {len("y", t.moveY)}
         <Row label={t.origin}>
-          <select className="ecx-input" aria-label={t.origin} value={tr?.origin ?? "center"} onChange={(e) => setTr({ origin: e.target.value === "center" ? undefined : e.target.value })}>
+          <Select aria-label={t.origin} value={tr?.origin ?? "center"} onChange={(e) => setTr({ origin: e.target.value === "center" ? undefined : e.target.value })}>
             {TRANSFORM_ORIGINS.map((o) => <option key={o} value={o}>{(t as Record<string, string>)[`origin_${o.replace(" ", "_")}`]}</option>)}
-          </select>
+          </Select>
         </Row>
       </Section>
     </>

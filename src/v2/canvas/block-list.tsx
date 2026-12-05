@@ -1,7 +1,8 @@
 import { controlsCss, normalizeStyle, styleClass, widthClass } from "@ecomcx/ecomweb-content";
 import { blockControls } from "../../shared/panel-store";
 import { Component, createContext, Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ErrorInfo, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
-import { DocScopeProvider, LoopPostContext, useDocScope, useEditor, useEditorState } from "../context";
+import { DocScopeProvider, LoopPostContext, useDocScope, useEditor, useEditorState, type AiGhost } from "../context";
+import { AiGhostView } from "./ai-ghost";
 import { ServerBlock } from "./server-block";
 import { VariationChooser } from "./variation-picker";
 import { startDrag } from "./dnd";
@@ -149,6 +150,24 @@ function useBlockElements(list: readonly BNode[]): ReactElement[] {
   });
 }
 
+/** Bản AI đang viết thuộc đúng danh sách này (chỉ danh sách đó vẽ lại theo từng mẩu chữ). */
+function useAiGhost(docId: string, parentId: string | null): AiGhost | null {
+  const { ui } = useEditor();
+  const pick = useCallback(() => { const g = ui.aiGhost; return g && g.docId === docId && g.parentId === parentId ? g : null; }, [ui, docId, parentId]);
+  return useSyncExternalStore(ui.subscribeAiGhost, pick, pick);
+}
+
+/** Đặt bản AI vào danh sách: thay khối nó sẽ thay (đoạn trống, lệnh /ai) hoặc chen vào đúng vị trí sẽ chèn. */
+function withGhost(elements: ReactElement[], list: readonly BNode[], ghost: AiGhost | null): ReactElement[] {
+  if (!ghost) return elements;
+  const view = <AiGhostView key="ecx-ai-ghost" ghost={ghost} />;
+  const at = ghost.replaces ? list.findIndex((b) => b.id === ghost.replaces) : -1;
+  if (at >= 0) return elements.map((el, i) => (i === at ? view : el));
+  const out = [...elements];
+  out.splice(Math.min(Math.max(ghost.index, 0), out.length), 0, view);
+  return out;
+}
+
 /** Khối chưa có giao diện riêng: thẻ tên + tóm tắt (dữ liệu giữ nguyên). */
 export function FallbackEdit({ block, blockProps, labels }: BlockEditProps) {
   const { registry } = useEditor();
@@ -176,7 +195,7 @@ export function InnerBlocks({ parent, appender = "auto" }: { parent: BNode; appe
   const showAppender = appender === "auto" && scope.mode === "default" && !kids.length && store.canInsertInto(parent.id);
   // Khối chứa đã có nội dung (Cột, Nhóm, Tab, Hộp lưu ý): nút "+" nhỏ ngay dưới khối cuối, hiện khi rê chuột / chọn — để thấy chỗ thêm tiếp và chỗ thả (như dòng "gõ / để chọn khối" của WordPress)
   const showTail = appender === "auto" && scope.mode === "default" && kids.length > 0 && TAIL_PARENTS.has(parent.type) && !isFlowLayout(parent) && store.canInsertInto(parent.id);
-  const elements = useBlockElements(kids);
+  const elements = withGhost(useBlockElements(kids), kids, useAiGhost(scope.docId, parent.id));
   return (
     <>
       {elements}
@@ -226,9 +245,10 @@ export function DocBlocks({ docId }: { docId: string }) {
   const { store, labels } = useEditor();
   const doc = useEditorState(useCallback((s) => s.docs[docId], [docId]));
   const decoration = useContext(SectionDecoration);
-  const elements = useBlockElements(doc?.blocks ?? []);
+  const ghost = useAiGhost(docId, null);
+  const elements = withGhost(useBlockElements(doc?.blocks ?? []), doc?.blocks ?? [], ghost);
   if (!doc) return null;
-  if (!doc.blocks.length) {
+  if (!doc.blocks.length && !ghost) {
     if (doc.mode !== "default") return null;
     return (
       <p className="ecx-default-appender" data-placeholder={labels.emptyDoc} tabIndex={0} role="button"
@@ -238,7 +258,7 @@ export function DocBlocks({ docId }: { docId: string }) {
       </p>
     );
   }
-  if (decoration?.rootId === docId) return <>{elements.map((el, index) => <Fragment key={el.key}>{decoration.decorate(doc.blocks[index].id, el)}</Fragment>)}</>;
+  if (decoration?.rootId === docId && !ghost) return <>{elements.map((el, index) => <Fragment key={el.key}>{decoration.decorate(doc.blocks[index].id, el)}</Fragment>)}</>;
   return <>{elements}</>;
 }
 

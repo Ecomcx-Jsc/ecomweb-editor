@@ -10,6 +10,7 @@ import { RichText } from "../text/rich-text";
 import { Field } from "../ui/attr-form";
 import { useEditor } from "../context";
 import { AddBlockButton } from "../ui/placeholders";
+import { Textarea } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 const merge = (bp: BlockEditProps["blockProps"], className: string, style?: CSSProperties) => ({ ...bp, className: cx(bp.className, className), style: { ...(bp.style ?? {}), ...style } });
@@ -87,7 +88,7 @@ function FieldInspector({ attrs, setAttrs }: BlockEditProps) {
     <>
       {(kind === "select" || kind === "radio") && (
         <Field label={t.fieldOptions}>
-          <textarea className="ecx-input" rows={4} value={optionsOf(attrs).join("\n")} data-field-options
+          <Textarea rows={4} value={optionsOf(attrs).join("\n")} data-field-options
             onChange={(e) => setAttrs({ options: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 30) })} />
         </Field>
       )}

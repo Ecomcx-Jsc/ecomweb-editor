@@ -25,6 +25,7 @@ import { PrefsStore, usePrefs, type PrefsStorage } from "./prefs";
 import { Breadcrumbs, CodeEditor, MoreMenu } from "./ui/options";
 import { EditorStore, type DocRecord } from "./core/store";
 import { BlockContextMenu, BlockToolbar, DropIndicator, ToolButton } from "./ui/toolbar";
+import { Button, ensureKitStyles } from "../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -243,7 +244,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
 
   const dirtyDocs = store.dirtyDocs();
   return (
-    <div className={cx("ecx-editor", className, p.fullscreen && "is-fullscreen", p.distractionFree && "is-distraction-free", p.showIconLabels && "show-labels")}>
+    <div ref={(el) => { if (el) ensureKitStyles(el.ownerDocument); }} className={cx("ecx-editor", className, p.fullscreen && "is-fullscreen", p.distractionFree && "is-distraction-free", p.showIconLabels && "show-labels")}>
       <div className="ecx-topbar" role="toolbar" aria-label={labels.editor}>
         <div className="ecx-topbar-start">
           {header}
@@ -262,9 +263,9 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
           {actions}
           <MoreMenu extra={menuExtra} />
           {(onSave || ctx.host.documents?.save) && (
-            <button type="button" className="ecx-btn ecx-btn-primary ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
+            <Button variant="primary" className="ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
               {saving === "saving" ? labels.saving : dirty ? `${labels.save}${dirtyDocs.length > 1 ? ` (${dirtyDocs.length})` : ""}` : labels.saved}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -310,7 +311,7 @@ function FrameToggle() {
   const on = useEditorState((s) => s.frameId === "frame");
   if (!hasFrame) return null;
   return (
-    <label className="ecx-check ecx-frame-toggle">
+    <label className="ek-check ecx-frame-toggle">
       <input type="checkbox" checked={on} onChange={(e) => store.setFrame(e.target.checked ? "frame" : null)} /> {labels.showTemplate}
     </label>
   );

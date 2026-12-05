@@ -11,6 +11,7 @@ import { blocksFromDoc, makeBlock } from "../core/model";
 import type { BlockEditProps, BlockType } from "../core/registry";
 import { useMsgs } from "../i18n";
 import { MediaPlaceholder } from "../ui/placeholders";
+import { Button, Checkbox, Select, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 const align = (a: Record<string, unknown>): CSSProperties | undefined => (typeof a.textAlign === "string" ? { textAlign: a.textAlign as CSSProperties["textAlign"] } : undefined);
@@ -40,7 +41,7 @@ function Missing({ children }: { children: ReactNode }) {
 function AdminButton({ target, args, children, primary }: { target: Parameters<NonNullable<ReturnType<typeof useEditor>["host"]["openAdmin"]>>[0]; args?: Record<string, string>; children: ReactNode; primary?: boolean }) {
   const { host } = useEditor();
   if (!host.openAdmin) return null;
-  return <button type="button" className={cx("ecx-btn", primary && "ecx-btn-primary")} contentEditable={false} onMouseDown={(e) => e.stopPropagation()} onClick={() => host.openAdmin!(target, args)}>{children}</button>;
+  return <button type="button" className={cx("ek-btn", primary && "ek-btn--primary")} contentEditable={false} onMouseDown={(e) => e.stopPropagation()} onClick={() => host.openAdmin!(target, args)}>{children}</button>;
 }
 
 function SiteLogoEdit({ block, blockProps, editable }: BlockEditProps) {
@@ -88,8 +89,8 @@ function NavigationEdit({ block, blockProps, selected }: BlockEditProps) {
         <Missing>{tp.menuEmpty.replace("{location}", location)}</Missing>
         {host.editMenu && (
           <span className="ecx-ph-row" contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
-            <button type="button" className="ecx-btn ecx-btn-primary" onClick={() => host.editMenu!(location)}>{tp.createMenu}</button>
-            <button type="button" className="ecx-btn" onClick={() => host.editMenu!(location)}>{tp.pickMenu}</button>
+            <Button variant="primary" onClick={() => host.editMenu!(location)}>{tp.createMenu}</Button>
+            <Button onClick={() => host.editMenu!(location)}>{tp.pickMenu}</Button>
           </span>
         )}
       </div>
@@ -370,27 +371,27 @@ function QueryInspector({ block }: BlockEditProps) {
   return (
     <div className="ecx-query-parts" role="group" aria-label={t.queryShowTitle}>
       <span className="ecx-field-label">{t.queryShowTitle}</span>
-      {QUERY_PARTS.map((p) => <label key={p.type} className="ecx-check"><input type="checkbox" checked={!!find(p.type)} onChange={() => toggle(p)} /> {t[p.label]}</label>)}
-      <label className="ecx-check"><input type="checkbox" checked={!!pagination} onChange={togglePagination} /> {t.queryShowPagination}</label>
+      {QUERY_PARTS.map((p) => <Checkbox key={p.type} checked={!!find(p.type)} onChange={() => toggle(p)} label={t[p.label]} />)}
+      <Checkbox checked={!!pagination} onChange={togglePagination} label={t.queryShowPagination} />
       {img && (
         <label className="ecx-field"><span className="ecx-field-label">{t.queryAspect}</span>
-          <select className="ecx-input" value={String(img.attrs.aspect ?? "auto")} onChange={(e) => store.setAttrs([img.id], { aspect: e.target.value })}>
+          <Select value={String(img.attrs.aspect ?? "auto")} onChange={(e) => store.setAttrs([img.id], { aspect: e.target.value })}>
             {["auto", "16/9", "4/3", "1/1", "3/4"].map((a) => <option key={a} value={a}>{a}</option>)}
-          </select></label>
+          </Select></label>
       )}
       {title && (
         <label className="ecx-field"><span className="ecx-field-label">{t.queryTitleLevel}</span>
-          <select className="ecx-input" value={String(title.attrs.level ?? 3)} onChange={(e) => store.setAttrs([title.id], { level: Number(e.target.value) })}>
+          <Select value={String(title.attrs.level ?? 3)} onChange={(e) => store.setAttrs([title.id], { level: Number(e.target.value) })}>
             {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>H{n}</option>)}
-          </select></label>
+          </Select></label>
       )}
       {excerpt && (
         <label className="ecx-field"><span className="ecx-field-label">{t.queryExcerptLimit}</span>
-          <input className="ecx-input" type="number" min={0} max={2000} value={Number(excerpt.attrs.length ?? 0)} onChange={(e) => store.setAttrs([excerpt.id], { length: Math.max(0, Number(e.target.value) || 0) || undefined })} /></label>
+          <TextInput type="number" min={0} max={2000} value={Number(excerpt.attrs.length ?? 0)} onChange={(e) => store.setAttrs([excerpt.id], { length: Math.max(0, Number(e.target.value) || 0) || undefined })} /></label>
       )}
       {more && (
         <label className="ecx-field"><span className="ecx-field-label">{t.queryMoreText}</span>
-          <input className="ecx-input" value={String(more.attrs.text ?? "")} placeholder="Đọc tiếp" onChange={(e) => store.setAttrs([more.id], { text: e.target.value || undefined })} /></label>
+          <TextInput value={String(more.attrs.text ?? "")} placeholder="Đọc tiếp" onChange={(e) => store.setAttrs([more.id], { text: e.target.value || undefined })} /></label>
       )}
     </div>
   );

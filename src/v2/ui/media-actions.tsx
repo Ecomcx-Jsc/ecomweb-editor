@@ -4,6 +4,7 @@ import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { MediaItem, MediaKind } from "../../shared/types";
 import { useEditor } from "../context";
 import { mediaSrcsets } from "../core/media";
+import { Button, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 const ACCEPT: Record<MediaKind, string> = { image: "image/*", gallery: "image/*", video: "video/*", audio: "audio/*", file: "", lottie: ".json,.lottie" };
@@ -39,15 +40,15 @@ export function MediaActions({ kind, onSelect, onUrl, compact, extra, accept }: 
   return (
     <div className={cx("ecx-media-actions", compact && "is-compact")} contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
       <div className="ecx-media-buttons">
-        {host.media?.upload && <button type="button" className="ecx-btn ecx-btn-primary" disabled={busy} onClick={() => file.current?.click()}><Upload className="ecx-icon ecx-icon-sm" />{busy ? labels.uploading : labels.upload}</button>}
-        {host.media && <button type="button" className="ecx-btn" onClick={pick}>{labels.mediaLibrary}</button>}
-        {onUrl && host.media && <button type="button" className="ecx-btn ecx-btn-ghost" aria-expanded={showUrl} onClick={() => setShowUrl(!showUrl)}><Link2 className="ecx-icon ecx-icon-sm" />{labels.insertFromUrl}</button>}
+        {host.media?.upload && <Button variant="primary" disabled={busy} onClick={() => file.current?.click()}><Upload className="ecx-icon ecx-icon-sm" />{busy ? labels.uploading : labels.upload}</Button>}
+        {host.media && <Button onClick={pick}>{labels.mediaLibrary}</Button>}
+        {onUrl && host.media && <Button variant="ghost" aria-expanded={showUrl} onClick={() => setShowUrl(!showUrl)}><Link2 className="ecx-icon ecx-icon-sm" />{labels.insertFromUrl}</Button>}
         {extra}
       </div>
       {onUrl && showUrl && (
         <form onSubmit={(e) => { e.preventDefault(); if (isSafeUrl(url.trim())) onUrl(url.trim()); }}>
-          <input className="ecx-input" type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} aria-label={labels.imageUrl} />
-          <button type="submit" className="ecx-btn">{labels.apply}</button>
+          <TextInput type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} aria-label={labels.imageUrl} />
+          <Button type="submit">{labels.apply}</Button>
         </form>
       )}
       {error && <p className="ecx-media-error" role="alert">{error}</p>}

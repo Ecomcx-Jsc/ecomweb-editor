@@ -4,6 +4,7 @@ import type { BlockTypeRegistry } from "./core/registry";
 import type { DynamicData, DynamicPost, EditorHost } from "./core/host";
 import type { V2Labels } from "./labels";
 import type { PrefsStore } from "./prefs";
+import type { RichNode } from "@ecomcx/ecomweb-content";
 
 /** Những thứ cả cây React của trình soạn dùng chung (khung soạn trong iframe là portal nên vẫn nhận được context). */
 export interface EditorContextValue {
@@ -21,6 +22,8 @@ export interface EditorContextValue {
 /** Cầu nối giữa khung soạn (iframe) và giao diện bên ngoài. */
 export interface AiTextRequest { task: string; language?: string; instruction?: string }
 export interface AiWriteLocation { blockId?: string; docId: string; parentId: string | null; index: number }
+/** Bản AI đang viết hiện ngay trong bài, chưa ghi vào tài liệu: chèn ở `index` của (docId, parentId), hoặc thay khối `replaces`. */
+export interface AiGhost { docId: string; parentId: string | null; index: number; replaces?: string; nodes: RichNode[]; writing: boolean }
 
 export class EditorUi {
   /** Tài liệu của iframe khung soạn (null khi chưa nạp). */
@@ -55,6 +58,15 @@ export class EditorUi {
   /** Mở hộp "Viết bằng AI": chèn ở vị trí (khối chứa lệnh /ai thì thay khối đó). */
   openAiWrite: ((at: AiWriteLocation) => void) | null = null;
   openAiText: ((id: string, task?: AiTextRequest) => void) | null = null;
+
+  /** Bản AI đang viết (danh sách khối vẽ nó đúng chỗ). Kênh riêng: mỗi mẩu chữ stream về không vẽ lại cả giao diện. */
+  aiGhost: AiGhost | null = null;
+  /** Tăng khi bản AI đổi hoặc đổi cỡ: hộp AI bám theo cạnh dưới của nó. */
+  aiGhostVersion = 0;
+  private ghostListeners = new Set<() => void>();
+  subscribeAiGhost = (l: () => void) => { this.ghostListeners.add(l); return () => { this.ghostListeners.delete(l); }; };
+  setAiGhost(ghost: AiGhost | null) { if (this.aiGhost !== ghost) { this.aiGhost = ghost; this.aiGhostMoved(); } }
+  aiGhostMoved() { this.aiGhostVersion++; this.ghostListeners.forEach((l) => l()); }
 
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   getTick = () => this.tick;

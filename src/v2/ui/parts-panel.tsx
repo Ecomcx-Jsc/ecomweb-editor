@@ -10,6 +10,7 @@ import { GradientField } from "./layout-panel";
 import { Row, Section, Seg, cx } from "./style-controls";
 import { byStep } from "./style-tab";
 import { FourInput, SpacingControl, UnitInput } from "./unit-controls";
+import { Select, TextInput } from "../../kit";
 
 type Style = BlockStyle & Record<string, any>;
 const RESPONSIVE = new Set(["padding", "margin", "fontSize", "lineHeight", "letterSpacing", "textAlign", "width", "minHeight"]);
@@ -120,16 +121,16 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
           <Seg label={t.align} value={get("textAlign")} onChange={(v) => set("textAlign", v)} options={[["left", AlignLeft, t.left], ["center", AlignCenter, t.center], ["right", AlignRight, t.right]]} />
         </Row>
         <Row label={L.style_lineHeight} device={dev("lineHeight")} onReset={has("lineHeight") ? reset("lineHeight") : undefined}>
-          <input className="ecx-input" type="number" min={0.8} max={3} step={0.05} placeholder="1.5" aria-label={L.style_lineHeight} value={get("lineHeight") ?? ""} onChange={(e) => set("lineHeight", e.target.value === "" ? undefined : Number(e.target.value))} />
+          <TextInput type="number" min={0.8} max={3} step={0.05} placeholder="1.5" aria-label={L.style_lineHeight} value={get("lineHeight") ?? ""} onChange={(e) => set("lineHeight", e.target.value === "" ? undefined : Number(e.target.value))} />
         </Row>
         <Row label={L.style_transform} onReset={has("textTransform") ? reset("textTransform") : undefined}>
           <Seg label={L.style_transform} value={style.textTransform} onChange={(v) => set("textTransform", v)} options={[["none", "—", L.none], ["uppercase", "AB", L.upper], ["lowercase", "ab", L.lower], ["capitalize", "Ab", L.capitalize]]} />
         </Row>
         <Row label={L.style_fontFamily} onReset={has("fontFamily") ? reset("fontFamily") : undefined}>
-          <select className="ecx-input" value={style.fontFamily ?? ""} aria-label={L.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
+          <Select value={style.fontFamily ?? ""} aria-label={L.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
             <option value="">{L.default}</option>
             {fonts.map((f) => <option key={f} value={f}>{(L as unknown as Record<string, string>)[`font_${f}`] ?? f}</option>)}
-          </select>
+          </Select>
         </Row>
         <Row label={L.style_letterSpacing} device={dev("letterSpacing")} onReset={has("letterSpacing") ? reset("letterSpacing") : undefined}>
           <UnitInput label={L.style_letterSpacing} value={get("letterSpacing")} units={["px", "em"]} max={10} onChange={(v) => set("letterSpacing", v)} />

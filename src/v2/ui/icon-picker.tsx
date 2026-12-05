@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMsgs } from "../i18n";
 import { IconSvg } from "./icon-svg"; // đồng thời nạp thư viện icon
 import { cx } from "./style-controls";
+import { Button, TextInput, Textarea } from "../../kit";
 
 const PAGE = 160;
 
@@ -75,7 +76,7 @@ function LibraryTab({ value, onPick, label, allowNone, defaultLabel, noneValue }
   const none = (noneValue ?? "") !== "" && value === noneValue;
   return (
     <>
-      <input className="ecx-input" autoFocus placeholder={`${t.searchIcons} (${all.length})`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t.searchIcons} />
+      <TextInput autoFocus placeholder={`${t.searchIcons} (${all.length})`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t.searchIcons} />
       <div className="ecx-icon-grid" role="listbox" aria-label={label}>
         {defaultLabel && <button type="button" role="option" aria-selected={!value} title={defaultLabel} className={cx("ecx-icon-cell", !value && "is-active")} onClick={() => onPick(undefined)}><span className="ecx-icon-cell-text">{defaultLabel}</span></button>}
         {(allowNone || noneValue) && <button type="button" role="option" aria-selected={defaultLabel ? none : !has} title={t.noIcon} className={cx("ecx-icon-cell", (defaultLabel ? none : !has) && "is-active")} onClick={() => onPick(noneValue)}><X className="ecx-icon" /></button>}
@@ -105,14 +106,14 @@ function SvgTab({ value, onPick }: { value?: string; onPick(v: string | undefine
   return (
     <div className="ecx-icon-svg">
       <p className="ecx-pop-hint">{t.iconCustomHint}</p>
-      <textarea className="ecx-input" rows={5} spellCheck={false} placeholder={'<svg viewBox="0 0 24 24">…</svg>'} aria-label={t.iconCustomCode} value={code} onChange={(e) => setCode(e.target.value)} />
+      <Textarea rows={5} spellCheck={false} placeholder={'<svg viewBox="0 0 24 24">…</svg>'} aria-label={t.iconCustomCode} value={code} onChange={(e) => setCode(e.target.value)} />
       <div className="ecx-icon-svg-row">
         <button type="button" className="ecx-link-btn" onClick={() => file.current?.click()}><Upload className="ecx-icon ecx-icon-sm" aria-hidden /> {t.iconCustomFile}</button>
         <input ref={file} type="file" accept=".svg,image/svg+xml" hidden onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = ""; }} />
         <span className="ecx-icon-svg-preview" aria-label={t.iconCustomPreview}>{parsed ? <IconSvg name={parsed} size={32} /> : isSvgIconValue(value) && !code ? <IconSvg name={value} size={32} /> : null}</span>
       </div>
       {(error || (code.trim() && !parsed)) && <p className="ecx-pop-hint" role="alert">{t.iconCustomInvalid.replace("{max}", String(SVG_ICON_MAX))}</p>}
-      <button type="button" className="ecx-btn ecx-btn-primary" disabled={!parsed} onClick={() => parsed && onPick(parsed)}>{t.iconCustomUse}</button>
+      <Button variant="primary" disabled={!parsed} onClick={() => parsed && onPick(parsed)}>{t.iconCustomUse}</Button>
     </div>
   );
 }

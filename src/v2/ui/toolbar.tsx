@@ -21,6 +21,7 @@ import { insertSibling, richViews } from "../text/rich-text";
 import { canContain } from "../core/structure";
 import { blockActionsFor } from "../../shared/panel-store";
 import { copyStyle, hasCopiedStyle, isHidden, menuPosition, pastedStyle, toggleHidden } from "./block-menu";
+import { Button, Checkbox, Select, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -315,20 +316,20 @@ function InlineImageTools({ view, img }: { view: EditorView; img: InlineImg }) {
   return (
     <div className="ecx-tool-group ecx-inline-image-tools" role="group" aria-label={labels.inlineImage}>
       <label className="ecx-tool-field"><span>{labels.inlineImageWidth}</span>
-        <input className="ecx-input" style={{ width: 84 }} defaultValue={img.attrs.width ?? ""} placeholder="1.2em" onBlur={(e) => { const v = e.target.value.trim(); set({ width: v && SIZE.test(v) ? v : undefined, height: undefined }); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+        <TextInput style={{ width: 84 }} defaultValue={img.attrs.width ?? ""} placeholder="1.2em" onBlur={(e) => { const v = e.target.value.trim(); set({ width: v && SIZE.test(v) ? v : undefined, height: undefined }); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
       </label>
       <label className="ecx-tool-field"><span>{labels.inlineImageRadius}</span>
-        <select className="ecx-input" value={img.attrs.radius ?? ""} onChange={(e) => set({ radius: e.target.value || undefined })}>
+        <Select value={img.attrs.radius ?? ""} onChange={(e) => set({ radius: e.target.value || undefined })}>
           <option value="">{labels.radiusNone}</option><option value="4px">4px</option><option value="8px">8px</option><option value="50%">{labels.radiusRound}</option>
-        </select>
+        </Select>
       </label>
       <label className="ecx-tool-field"><span>{labels.inlineImageAlign}</span>
-        <select className="ecx-input" value={img.attrs.valign ?? "middle"} onChange={(e) => set({ valign: e.target.value === "middle" ? undefined : e.target.value })}>
+        <Select value={img.attrs.valign ?? "middle"} onChange={(e) => set({ valign: e.target.value === "middle" ? undefined : e.target.value })}>
           <option value="middle">{labels.alignMiddle}</option><option value="baseline">{labels.alignBaseline}</option><option value="top">{labels.alignTop}</option><option value="bottom">{labels.alignBottom}</option>
-        </select>
+        </Select>
       </label>
       <label className="ecx-tool-field"><span>{labels.inlineImageAlt}</span>
-        <input className="ecx-input" style={{ width: 120 }} defaultValue={img.attrs.alt ?? ""} onBlur={(e) => set({ alt: e.target.value.trim() || undefined })} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+        <TextInput style={{ width: 120 }} defaultValue={img.attrs.alt ?? ""} onBlur={(e) => set({ alt: e.target.value.trim() || undefined })} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
       </label>
       <ToolButton label={labels.inlineImageRemove} onClick={remove}><TrashIcon className="ecx-icon" /></ToolButton>
     </div>
@@ -599,10 +600,10 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
           ))}
         </ul>
       )}
-      <label className="ecx-check"><input type="checkbox" checked={blank} onChange={(e) => setBlank(e.target.checked)} /> {labels.openNewTab}</label>
+      <Checkbox checked={blank} onChange={(e) => setBlank(e.target.checked)} label={labels.openNewTab} />
       <div className="ecx-popover-actions">
-        {current && <button type="button" className="ecx-btn" onClick={() => { view.dispatch(view.state.tr.removeMark(range.from, range.to, view.state.schema.marks.link)); view.focus(); onClose(); }}><Link2Off className="ecx-icon" /> {labels.unlink}</button>}
-        <button type="submit" className="ecx-btn ecx-btn-primary">{labels.apply}</button>
+        {current && <Button onClick={() => { view.dispatch(view.state.tr.removeMark(range.from, range.to, view.state.schema.marks.link)); view.focus(); onClose(); }}><Link2Off className="ecx-icon" /> {labels.unlink}</Button>}
+        <Button variant="primary" type="submit">{labels.apply}</Button>
       </div>
     </form>
   );
@@ -679,13 +680,13 @@ function LockDialog({ block, onClose }: { block: BNode; onClose(): void }) {
       <div className="ecx-modal" role="dialog" aria-modal="true" aria-label={labels.lockTitle}>
         <header className="ecx-modal-header"><h2>{labels.lockTitle}</h2></header>
         <div className="ecx-lock-body">
-          <label className="ecx-check"><input type="checkbox" checked={!!lock.move} onChange={(e) => setLock("move", e.target.checked)} autoFocus /> {labels.lockMove}</label>
-          <label className="ecx-check"><input type="checkbox" checked={!!lock.remove} onChange={(e) => setLock("remove", e.target.checked)} /> {labels.lockRemove}</label>
+          <Checkbox checked={!!lock.move} onChange={(e) => setLock("move", e.target.checked)} autoFocus label={labels.lockMove} />
+          <Checkbox checked={!!lock.remove} onChange={(e) => setLock("remove", e.target.checked)} label={labels.lockRemove} />
           {block.content && <>
-            <label className="ecx-check"><input type="checkbox" checked={tl === "all"} onChange={(e) => store.setAttrs([block.id], { templateLock: e.target.checked ? "all" : undefined })} /> {labels.lockInner}</label>
-            <label className="ecx-check"><input type="checkbox" checked={tl === "contentOnly"} onChange={(e) => store.setAttrs([block.id], { templateLock: e.target.checked ? "contentOnly" : undefined })} /> {labels.lockContentOnly}</label>
+            <Checkbox checked={tl === "all"} onChange={(e) => store.setAttrs([block.id], { templateLock: e.target.checked ? "all" : undefined })} label={labels.lockInner} />
+            <Checkbox checked={tl === "contentOnly"} onChange={(e) => store.setAttrs([block.id], { templateLock: e.target.checked ? "contentOnly" : undefined })} label={labels.lockContentOnly} />
           </>}
-          <div className="ecx-popover-actions"><button type="button" className="ecx-btn ecx-btn-primary" onClick={onClose}>{labels.apply2}</button></div>
+          <div className="ecx-popover-actions"><Button variant="primary" onClick={onClose}>{labels.apply2}</Button></div>
         </div>
       </div>
     </div>
@@ -702,10 +703,10 @@ function RenameDialog({ block, onClose }: { block: BNode; onClose(): void }) {
       <div className="ecx-modal" role="dialog" aria-modal="true" aria-label={labels.renameTitle}>
         <header className="ecx-modal-header"><h2>{labels.renameTitle}</h2></header>
         <form className="ecx-lock-body" onSubmit={(e) => { e.preventDefault(); save(); }}>
-          <input className="ecx-input" value={name} maxLength={80} placeholder={registry.get(block.type)?.title ?? block.type} aria-label={labels.renameTitle} autoFocus onChange={(e) => setName(e.target.value)} />
+          <TextInput value={name} maxLength={80} placeholder={registry.get(block.type)?.title ?? block.type} aria-label={labels.renameTitle} autoFocus onChange={(e) => setName(e.target.value)} />
           <div className="ecx-popover-actions">
-            <button type="button" className="ecx-btn" onClick={onClose}>{labels.cancel}</button>
-            <button type="submit" className="ecx-btn ecx-btn-primary">{labels.save}</button>
+            <Button onClick={onClose}>{labels.cancel}</Button>
+            <Button variant="primary" type="submit">{labels.save}</Button>
           </div>
         </form>
       </div>

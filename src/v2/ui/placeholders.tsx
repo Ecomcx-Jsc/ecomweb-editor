@@ -6,6 +6,7 @@ import { useMsgs } from "../i18n";
 import { MediaActions, useFileDrop } from "./media-actions";
 import type { BlockProps } from "../core/registry";
 import type { MediaItem, MediaKind } from "../../shared/types";
+import { Button, Select, TextInput } from "../../kit";
 
 /**
  * Ô giữ chỗ dùng chung (trình soạn v2) — khối lõi và khối plugin cùng một kiểu: ô thả media, ô gõ có gợi ý, ô dán link,
@@ -131,9 +132,9 @@ export function LinkPlaceholder({ onSubmit, title, hint, embed, validate, button
       {title && <p className="ecx-ph-title"><I className="ecx-icon" />{title}</p>}
       <form className="ecx-ph-row" {...stop} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={id} className="ecx-ph-label">{label ?? t.link}</label>
-        <input id={id} className="ecx-input" type="url" inputMode="url" placeholder="https://…" value={draft} aria-invalid={!!error || undefined}
+        <TextInput id={id} type="url" inputMode="url" placeholder="https://…" value={draft} aria-invalid={!!error || undefined}
           onChange={(e) => { setDraft(e.target.value); setError(null); }} />
-        <button type="submit" className="ecx-btn ecx-btn-primary">{buttonText ?? t.embed}</button>
+        <Button variant="primary" type="submit">{buttonText ?? t.embed}</Button>
       </form>
       {error ? <p className="ecx-media-error" role="alert">{error}</p> : hint ? <p className="ecx-placeholder-hint">{hint}</p> : null}
     </div>
@@ -164,11 +165,11 @@ export function PickPlaceholder({ title, label, options, value, onChange, create
       {title && <p className="ecx-ph-title">{I && <I className="ecx-icon" />}{title}</p>}
       <div className="ecx-ph-row" {...stop}>
         <label htmlFor={id} className="ecx-ph-label">{label}</label>
-        <select id={id} className="ecx-input" value={value ?? ""} onChange={(e) => e.target.value && onChange(e.target.value)}>
+        <Select id={id} value={value ?? ""} onChange={(e) => e.target.value && onChange(e.target.value)}>
           <option value="">{t.choose}</option>
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-        {onCreate && <button type="button" className="ecx-btn" onClick={onCreate}><Plus className="ecx-icon ecx-icon-sm" />{createLabel}</button>}
+        </Select>
+        {onCreate && <Button onClick={onCreate}><Plus className="ecx-icon ecx-icon-sm" />{createLabel}</Button>}
       </div>
       {hint && <p className="ecx-placeholder-hint">{hint}</p>}
     </div>

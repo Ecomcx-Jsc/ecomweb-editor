@@ -11,6 +11,7 @@ export const v2 = {
   changeAcceptAll: "Accept all",
   changeRejectAll: "Reject all",
   changeBuilding: "Building…",
+  changeDropped: "Dropped, keeping the original",
   editor: "Content editor",
   canvas: "Editor canvas",
   typeSlash: "Type / to choose a block",

@@ -20,7 +20,8 @@
     "./style.css": "./src/v2/editor.css",
     "./v2": "./src/v2/index.ts",
     "./v2/style.css": "./src/v2/editor.css",
-    "./rich": "./src/rich/index.ts"
+    "./rich": "./src/rich/index.ts",
+    "./kit": "./src/kit/index.tsx"
   },
   "files": [
     "src",

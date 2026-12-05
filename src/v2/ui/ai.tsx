@@ -1,7 +1,10 @@
 import { Sparkles } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useEditor, useEditorState, useUiTick, type AiTextRequest, type AiWriteLocation } from "../context";
-import { isSafeUrl, type RichNode } from "@ecomcx/ecomweb-content";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEditor, useEditorState, useUiTick, type AiGhost, type AiTextRequest, type AiWriteLocation } from "../context";
+import type { RichNode } from "@ecomcx/ecomweb-content";
+import { AiGhostView } from "../canvas/ai-ghost";
+import { Button, Checkbox, Chip, Field, Row, Select, Spinner, Status, Surface, TextInput, Textarea } from "../../kit";
+export { AiGhostView };
 import { fromRich, inlineLength, inlineText, splitInline, type BNode } from "../core/model";
 import { inlineNodes, markdownToNodes } from "./ai-markdown";
 import { useMsgs } from "../i18n";
@@ -24,6 +27,10 @@ const quickTasks = (labels: V2Labels): Array<AiTextRequest & { label: string }> 
 /** Lệnh nhanh trong thanh công cụ dùng cùng ô AI với yêu cầu nhập tay. */
 export function AiTools({ block }: { block: BNode }) {
   const { labels, ui } = useEditor();
+  // Khối trống: các lệnh sửa chữ vô nghĩa → nút AI mở thẳng hộp viết mới tại chỗ
+  if (!inlineText(block.inline ?? []).trim())
+    return <ToolButton label={labels.aiWrite} onClick={() => ui.openAiText?.(block.id)} data-ai-write-here>
+      <span className="ecx-tool-text"><Sparkles className="ecx-icon" />{labels.ai}</span></ToolButton>;
   return (
     <Dropdown label={labels.ai} trigger={<span className="ecx-tool-text"><Sparkles className="ecx-icon" />{labels.ai}</span>}>
       {(close) => <>
@@ -40,14 +47,16 @@ export function AiAltButton({ attrs, setAttrs }: { attrs: Record<string, unknown
   const [busy, setBusy] = useState(false);
   if (!host.ai?.altText) return null;
   const id = Number(attrs.mediaId);
+  const tell = (message: string) => (host.notify ? host.notify(message, "error") : window.alert(message));
   const run = async () => {
-    if (!Number.isFinite(id) || id <= 0) { window.alert(labels.aiAltNoMedia); return; }
+    if (!Number.isFinite(id) || id <= 0) { tell(labels.aiAltNoMedia); return; }
     setBusy(true);
     try { setAttrs({ alt: (await host.ai!.altText!(id, labels.lang === "vi" ? "Vietnamese" : "English")).trim() }); }
-    catch (e) { window.alert((e as Error).message); }
+    catch (e) { tell((e as Error).message); }
     finally { setBusy(false); }
   };
-  return <ToolButton label={labels.aiAlt} onClick={() => void run()} disabled={busy} data-ai-alt><Sparkles className="ecx-icon" /><span className="ecx-tool-text">Alt</span></ToolButton>;
+  return <ToolButton label={labels.aiAlt} onClick={() => void run()} disabled={busy} aria-busy={busy || undefined} data-ai-alt>
+    {busy ? <Spinner /> : <Sparkles className="ecx-icon" />}<span className="ecx-tool-text">Alt</span></ToolButton>;
 }
 
 const TONES = ["auto", "friendly", "pro", "sell"] as const;
@@ -70,26 +79,9 @@ function friendlyError(msg: string, t: Record<string, string>) {
   return `${t.aiwErrOther}${msg ? ` (${msg.slice(0, 160)})` : ""}`;
 }
 
-/** Vẽ cây khối AI trả về (tiêu đề, đoạn, danh sách, đậm / nghiêng) đúng như sẽ chèn — không hiện ký hiệu markdown. */
-function NodesView({ nodes }: { nodes: RichNode[] }) {
-  const inline = (n: RichNode, i: number): React.ReactNode => {
-    let el: React.ReactNode = n.text ?? "";
-    for (const m of n.marks ?? []) el = m.type === "bold" ? <strong>{el}</strong> : m.type === "italic" ? <em>{el}</em>
-      : m.type === "link" && typeof m.attrs?.href === "string" && isSafeUrl(m.attrs.href) ? <a href={m.attrs.href}>{el}</a> : el;
-    return <span key={i}>{el}</span>;
-  };
-  const block = (n: RichNode, i: number): React.ReactNode => {
-    const kids = (n.content ?? []);
-    switch (n.type) {
-      case "heading": { const L = (`h${Math.min(4, Math.max(2, Number(n.attrs?.level) || 2))}`) as "h2"; return <L key={i}>{kids.map(inline)}</L>; }
-      case "bulletList": return <ul key={i}>{kids.map(block)}</ul>;
-      case "orderedList": return <ol key={i}>{kids.map(block)}</ol>;
-      case "listItem": return <li key={i}>{kids.map((k, j) => (k.type === "paragraph" ? <span key={j}>{(k.content ?? []).map(inline)}</span> : block(k, j)))}</li>;
-      default: return <p key={i}>{kids.map(inline)}</p>;
-    }
-  };
-  return <>{nodes.map(block)}</>;
-}
+/** Bỏ lớp ```markdown … ``` model đôi khi bọc quanh câu trả lời (cả khi đang stream, chưa có dấu đóng). */
+const stripFence = (text: string) => text.replace(/^\s*```[\w-]*[ \t]*\n?/, "").replace(/\n?```\s*$/, "");
+
 
 type Target =
   | { kind: "edit"; id: string; from: number; to: number; whole: boolean }
@@ -118,11 +110,37 @@ export function AiWrite() {
   const last = useRef<AiTextRequest | undefined>(undefined);
   const lastFollow = useRef("");
   const panel = useRef<HTMLDivElement>(null);
+  /** Chữ AI đã stream về của lượt đang chạy (Dừng giữa chừng thì giữ lại phần này). */
+  const partial = useRef<{ source: Source; text: string } | null>(null);
+  useSyncExternalStore(ui.subscribeAiGhost, () => ui.aiGhostVersion);
+
+  /** Chữ AI (đủ hoặc mới stream được một phần) → đề xuất: sửa = diff trên đoạn, viết = cây khối. */
+  function proposalFrom(source: Source, text: string, nodes?: unknown[]): Proposal | null {
+    if (source.kind === "edit") {
+      const body = text.trim();
+      if (!body) return null;
+      const rich = body.split(/\r?\n/).flatMap((line, index): RichNode[] => [...(index ? [{ type: "hardBreak" }] : []), ...inlineNodes(line)]);
+      return { source, text: body, diff: applyTextProposal(source.inline, source.from, source.to, rich) };
+    }
+    const body = stripFence(text).trim();
+    const list = Array.isArray(nodes) && nodes.length ? nodes as RichNode[] : markdownToNodes(body);
+    return list.length ? { source, text: body, nodes: list } : null;
+  }
 
   function stop() {
     request.current?.abort();
     request.current = null;
     setWaiting(false);
+  }
+  /**
+   * Nút Dừng: huỷ request. Viết mới thì giữ phần AI đã viết (chèn được, hỏi tiếp được) — mạng / model chậm không mất công chờ;
+   * sửa chữ thì bỏ (chấp nhận nửa câu sẽ cắt mất phần sau của đoạn).
+   */
+  function halt() {
+    const got = partial.current;
+    stop();
+    const kept = got?.source.kind === "write" ? proposalFrom(got.source, got.text) : null;
+    setProposal(kept);
   }
   function close() {
     stop();
@@ -175,40 +193,53 @@ ${previous.text}
 
 Follow-up request:
 ${followText}` : "";
+    // Stream: vẽ chữ đã nhận ngay tại chỗ, gộp theo khung hình (model nhanh không bắt vẽ lại từng mẩu nhỏ)
+    partial.current = null;
+    const win = ui.canvasDoc?.defaultView ?? window;
+    let frame = 0;
+    const onText = (text: string) => {
+      if (request.current !== controller) return;
+      partial.current = { source, text };
+      if (frame) return;
+      frame = win.requestAnimationFrame(() => {
+        frame = 0;
+        if (request.current === controller && partial.current) setProposal(proposalFrom(partial.current.source, partial.current.text));
+      });
+    };
     try {
-      let result: Proposal;
+      let result: Proposal | null;
       if (source.kind === "edit" && task) {
         const text = inlineText(splitInline(splitInline(source.inline, source.from)[1], source.to - source.from)[0]);
         if (!text.trim()) throw new Error(labels.aiEmptySelection);
-        const textResult = (await host.ai.run(context ? "custom" : task.task, text, {
+        result = proposalFrom(source, await host.ai.run(context ? "custom" : task.task, text, {
           language: task.language,
           instruction: context ? `Revise the previous proposal according to the follow-up request. Return only the updated text.${context}` : task.instruction,
-          signal: controller.signal,
-        })).trim();
-        if (!textResult) throw new Error("");
-        const nodes = textResult.split(/\r?\n/).flatMap((line, index): RichNode[] => [
-          ...(index ? [{ type: "hardBreak" }] : []), ...inlineNodes(line),
-        ]);
-        result = { source, text: textResult, diff: applyTextProposal(source.inline, source.from, source.to, nodes) };
+          signal: controller.signal, onText,
+        }));
       } else {
         const full = composePrompt(prompt, { tone, length, structured }) + context;
-        const response = host.ai.write ? await host.ai.write(full, { signal: controller.signal }) : { text: await host.ai.run("write", full, { signal: controller.signal }) };
-        const text = (response.text ?? "").trim();
-        const nodes = Array.isArray(response.nodes) && response.nodes.length ? response.nodes as RichNode[] : markdownToNodes(text);
-        if (!nodes.length) throw new Error("");
-        result = { source, text, nodes };
+        const response = host.ai.write ? await host.ai.write(full, { signal: controller.signal, onText }) : { text: await host.ai.run("write", full, { signal: controller.signal, onText }) };
+        result = proposalFrom(source, response.text ?? "", response.nodes);
       }
+      if (!result) throw new Error("");
       if (request.current === controller) { setProposal(result); setFollow(""); }
     } catch (e) {
-      if (request.current === controller) setError(friendlyError((e as Error).message ?? "", t));
+      if (request.current === controller) { setProposal(previous ?? null); setError(friendlyError((e as Error).message ?? "", t)); }
     } finally {
-      if (request.current === controller) { request.current = null; setWaiting(false); }
+      if (frame) win.cancelAnimationFrame(frame);
+      if (request.current === controller) { request.current = null; setWaiting(false); partial.current = null; }
     }
   }
 
   const handlers = useRef({ openText: (_: string, _task?: AiTextRequest) => {}, openWrite: (_: AiWriteLocation) => {} });
   handlers.current = {
     openText(id, task) {
+      // Khối chữ trống: không có gì để sửa → viết mới, kết quả thay đúng khối trống đó
+      const loc = store.locate(id);
+      if (loc && !inlineText(loc.block.inline ?? []).trim()) {
+        handlers.current.openWrite({ blockId: id, docId: loc.docId, parentId: loc.parent?.id ?? null, index: loc.index });
+        return;
+      }
       stop(); setPrompt(""); setFollow(""); setError(""); setProposal(null);
       const view = richViews.get(id);
       const selection = syncSelection(view)?.selection;
@@ -234,10 +265,19 @@ ${followText}` : "";
 
   const view = target?.kind === "edit" ? richViews.get(target.id) : undefined;
   useLayoutEffect(() => {
-    if (!view || !proposal?.diff || stale || waiting) return;
+    if (!view || !proposal?.diff || stale) return;
     showAiDiff(view, proposal.diff.changes);
     return () => { if (!view.isDestroyed) showAiDiff(view, []); };
-  }, [view, proposal, stale, waiting]);
+  }, [view, proposal, stale]);
+
+  // Viết mới: bản AI nằm ngay trong bài (thay đoạn trống / chèn đúng vị trí), lớn dần theo chữ stream về
+  const ghost = useMemo<AiGhost | null>(() => target?.kind === "write" && proposal?.nodes && !stale
+    ? { docId: target.at.docId, parentId: target.at.parentId, index: target.at.index, replaces: target.at.blockId, nodes: proposal.nodes, writing: waiting }
+    : null, [target, proposal, stale, waiting]);
+  useLayoutEffect(() => {
+    ui.setAiGhost(ghost);
+    return () => ui.setAiGhost(null);
+  }, [ui, ghost]);
 
   function apply() {
     if (!target || !proposal || isStale(target, proposal.source)) return;
@@ -261,64 +301,81 @@ ${followText}` : "";
   const list = writing ? siblings(target.at) : [];
   const following = writing && !target.at.blockId ? list[target.at.index]?.id : undefined;
   const anchorId = writing ? target.at.blockId ?? following ?? list[target.at.index - 1]?.id ?? target.at.parentId : target.id;
-  const anchor = anchorId ? ui.blockEl(anchorId) : null;
+  // Đã có bản AI trong bài: hộp nằm ngay dưới nó (chỉ còn nút duyệt), không che chữ đang hiện
+  const ghostEl = ghost ? doc.querySelector<HTMLElement>("[data-ecx-ai-ghost]") : null;
+  const anchor = ghostEl ?? (anchorId ? ui.blockEl(anchorId) : null);
   const fallback = doc.querySelector(".ecx-canvas-root")?.getBoundingClientRect();
   const box = anchor?.getBoundingClientRect() ?? fallback;
   const width = Math.max(0, Math.min(440, (doc.documentElement.clientWidth || 440) - 24));
   const left = Math.max(12, Math.min(box?.left ?? 12, doc.documentElement.clientWidth - width - 12));
-  const top = (following || !anchor ? box?.top ?? 0 : box?.bottom ?? 0) + (doc.defaultView?.scrollY ?? 0) + (anchor ? 5 : 44);
+  const top = (!ghostEl && (following || !anchor) ? box?.top ?? 0 : box?.bottom ?? 0) + (doc.defaultView?.scrollY ?? 0) + (anchor ? (ghostEl ? 10 : 5) : 44);
   const toneLabel: Record<Tone, string> = { auto: t.aiwToneAuto, friendly: t.aiwToneFriendly, pro: t.aiwTonePro, sell: t.aiwToneSell };
   const lenLabel: Record<Length, string> = { short: t.aiwLenShort, medium: t.aiwLenMedium, long: t.aiwLenLong };
   function send() {
     if (!target || !prompt.trim()) return;
     void run(target, target.kind === "edit" ? { task: "custom", instruction: prompt.trim() } : undefined);
   }
+  const retry = () => void run(target, last.current, stale ? "" : lastFollow.current, proposal ?? undefined);
   return createPortal(
-    <div ref={panel} className="ecx-ai-inline" style={{ top, left, width }} data-ecx-ui="" data-ecx-ai-write={writing || undefined}
-      data-ecx-ai-edit={!writing || undefined} aria-label={writing ? labels.aiWrite : labels.aiAsk} onKeyDown={(event) => {
+    <Surface ref={panel} className="ecx-ai-inline" style={{ top, left, width }} data-ecx-ui="" data-ecx-ai-write={writing || undefined}
+      data-ecx-ai-edit={!writing || undefined} aria-label={writing ? labels.aiWrite : labels.aiAsk}
+      // Bấm nút không lấy tiêu điểm khỏi ô nhập: rời ô làm khối bên dưới đổi cỡ → hộp dịch chỗ giữa lúc nhấn và nhả, cú bấm trượt (Safari, Firefox)
+      onMouseDown={(event) => { if ((event.target as Element).closest("button")) event.preventDefault(); }}
+      onKeyDown={(event) => {
         if (event.key === "Escape") { event.stopPropagation(); close(); }
       }}>
       {!proposal && !waiting && (
         <form onSubmit={(event) => { event.preventDefault(); send(); }}>
-          <label className="ecx-ai-label" htmlFor="ecx-ai-prompt">{writing ? labels.aiWrite : labels.aiAsk}</label>
-          <textarea id="ecx-ai-prompt" className="ecx-input" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)}
-            placeholder={writing ? labels.aiWritePrompt : labels.aiCustomPrompt} data-ai-write-prompt
-            onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send(); } }} />
-          {writing ? <>
-            {!prompt && <div className="ecx-ai-chips" role="group" aria-label={t.aiwTryTitle}>
-              {[t.aiwEx1, t.aiwEx2, t.aiwEx3, t.aiwEx4].map((text) => <button key={text} type="button" className="ecx-chip" onClick={() => setPrompt(text)}>{text}</button>)}
-            </div>}
-            <div className="ecx-ai-opts">
-              <label className="ecx-ai-opt"><span>{t.aiwTone}</span>
-                <select className="ecx-input" value={tone} onChange={(event) => setTone(event.target.value as Tone)}>{TONES.map((key) => <option key={key} value={key}>{toneLabel[key]}</option>)}</select></label>
-              <label className="ecx-ai-opt"><span>{t.aiwLength}</span>
-                <select className="ecx-input" value={length} onChange={(event) => setLength(event.target.value as Length)}>{LENGTHS.map((key) => <option key={key} value={key}>{lenLabel[key]}</option>)}</select></label>
-            </div>
-            <label className="ecx-check"><input type="checkbox" checked={structured} onChange={(event) => setStructured(event.target.checked)} />{t.aiwStructured}</label>
-          </> : <div className="ecx-ai-chips">
-            {quickTasks(labels).map(({ label, ...task }) => <button key={label} type="button" className="ecx-chip" onClick={() => void run(target, task)}>{label}</button>)}
-          </div>}
-          <button type="submit" className="ecx-btn ecx-btn-primary" disabled={!prompt.trim()} data-ai-write-run>{writing ? labels.aiWriteRun : labels.aiAsk}</button>
+          <Row stack>
+            <Field label={writing ? labels.aiWrite : labels.aiAsk}>
+              <Textarea rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)}
+                placeholder={writing ? labels.aiWritePrompt : labels.aiCustomPrompt} data-ai-write-prompt
+                onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send(); } }} />
+            </Field>
+            {writing ? <>
+              {!prompt && <Row className="ecx-ai-chips" role="group" aria-label={t.aiwTryTitle}>
+                {[t.aiwEx1, t.aiwEx2, t.aiwEx3, t.aiwEx4].map((text) => <Chip key={text} onClick={() => setPrompt(text)}>{text}</Chip>)}
+              </Row>}
+              <Row>
+                <Field label={t.aiwTone} className="ek-grow">
+                  <Select value={tone} onChange={(event) => setTone(event.target.value as Tone)} options={TONES.map((key) => ({ value: key, label: toneLabel[key] }))} />
+                </Field>
+                <Field label={t.aiwLength} className="ek-grow">
+                  <Select value={length} onChange={(event) => setLength(event.target.value as Length)} options={LENGTHS.map((key) => ({ value: key, label: lenLabel[key] }))} />
+                </Field>
+              </Row>
+              <Checkbox checked={structured} onChange={(event) => setStructured(event.target.checked)} label={t.aiwStructured} />
+            </> : <Row className="ecx-ai-chips">
+              {quickTasks(labels).map(({ label, ...task }) => <Chip key={label} onClick={() => void run(target, task)}>{label}</Chip>)}
+            </Row>}
+            <Row end>
+              <Button onClick={close}>{labels.aiDiscard}</Button>
+              <Button type="submit" variant="primary" icon={<Sparkles />} disabled={!prompt.trim()} data-ai-write-run>{writing ? labels.aiWriteRun : labels.aiAsk}</Button>
+            </Row>
+          </Row>
         </form>
       )}
-      {waiting && <p role="status">{labels.aiWorking}</p>}
-      {error && <p className="ecx-ai-error" role="alert">{error}</p>}
-      {stale && <p className="ecx-ai-error" role="alert">{labels.aiStale}</p>}
-      {proposal?.nodes && !stale && <div className="ecx-ai-insertion" data-ecx-ai-result inert><NodesView nodes={proposal.nodes} /></div>}
-      {proposal?.diff && !stale && <span className="ecx-ai-label" data-ecx-ai-result>{labels.aiReviewText}</span>}
-      <div className="ecx-popover-actions">
-        <button type="button" className="ecx-btn" onClick={close}>{labels.aiDiscard}</button>
-        {waiting && <button type="button" className="ecx-btn" onClick={stop}>{labels.aiStop}</button>}
-        {!waiting && (proposal || error) && <button type="button" className="ecx-btn" onClick={() => void run(target, last.current, stale ? "" : lastFollow.current, proposal ?? undefined)}>{labels.aiRetry}</button>}
-        {!waiting && proposal && !stale && <button type="button" className="ecx-btn ecx-btn-primary" onClick={apply}
-          data-ai-write-insert={writing || undefined} data-ai-apply={writing ? undefined : "replace"}>{writing ? labels.aiInsert : labels.aiAccept}</button>}
-      </div>
-      {!waiting && proposal && !stale && (
-        <form className="ecx-ai-follow" onSubmit={(event) => { event.preventDefault(); if (follow.trim()) void run(target, last.current, follow.trim(), proposal); }}>
-          <input className="ecx-input" aria-label={labels.aiFollow} placeholder={labels.aiFollow} value={follow} onChange={(event) => setFollow(event.target.value)} />
-          <button type="submit" className="ecx-btn" disabled={!follow.trim()}>{labels.aiFollow}</button>
-        </form>
-      )}
-    </div>, doc.body,
+      {(proposal || waiting || error) && <Row stack>
+        {waiting && <Status busy>{labels.aiWorking}</Status>}
+        {error && <Status tone="error" className="ecx-ai-error">{error}</Status>}
+        {stale && <Status tone="error" className="ecx-ai-error">{labels.aiStale}</Status>}
+        {proposal?.diff && !stale && !waiting && <Status><span data-ecx-ai-result>{labels.aiReviewText}</span></Status>}
+        <Row end>
+          <Button onClick={close}>{labels.aiDiscard}</Button>
+          {waiting && <Button onClick={halt}>{labels.aiStop}</Button>}
+          {!waiting && (proposal || error) && <Button onClick={retry}>{labels.aiRetry}</Button>}
+          {!waiting && proposal && !stale && <Button variant="primary" onClick={apply}
+            data-ai-write-insert={writing || undefined} data-ai-apply={writing ? undefined : "replace"}>{writing ? labels.aiInsert : labels.aiAccept}</Button>}
+        </Row>
+        {!waiting && proposal && !stale && (
+          <form onSubmit={(event) => { event.preventDefault(); if (follow.trim()) void run(target, last.current, follow.trim(), proposal); }}>
+            <Row>
+              <TextInput className="ek-grow" aria-label={labels.aiFollow} placeholder={labels.aiFollow} value={follow} onChange={(event) => setFollow(event.target.value)} />
+              <Button type="submit" disabled={!follow.trim()}>{labels.aiFollow}</Button>
+            </Row>
+          </form>
+        )}
+      </Row>}
+    </Surface>, doc.body,
   );
 }

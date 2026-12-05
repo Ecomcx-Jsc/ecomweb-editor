@@ -6,6 +6,7 @@ import type { BNode } from "../core/model";
 import { Canvas, type CanvasProps } from "./canvas";
 import { SectionDecoration } from "./block-list";
 import { restoreSections, type ChangeDecisions, type ChangeMarks } from "./change-decisions";
+import { Badge, Button, IconButton, Spinner } from "../../kit";
 
 type Comparison = "before" | "after";
 export interface ChangePreviewProps extends Omit<CanvasProps, "preview"> {
@@ -17,9 +18,11 @@ export interface ChangePreviewProps extends Omit<CanvasProps, "preview"> {
   compare: Record<string, Comparison>;
   onCompare?(id: string, value: Comparison): void;
   building?: readonly string[];
+  /** false = AI còn đang làm: chỉ hiện nhãn (mới / đã sửa / đang dựng), chưa cho chấp nhận / bỏ từng phần. Mặc định true. */
+  decidable?: boolean;
 }
 
-export function ChangePreview({ base, proposed, marks, decisions, onDecide, compare, onCompare, building, ...canvas }: ChangePreviewProps) {
+export function ChangePreview({ base, proposed, marks, decisions, onDecide, compare, onCompare, building, decidable = true, ...canvas }: ChangePreviewProps) {
   const ctx = useEditor();
   useUiTick();
   const [localCompare, setLocalCompare] = useState<Record<string, Comparison>>({});
@@ -65,15 +68,17 @@ export function ChangePreview({ base, proposed, marks, decisions, onDecide, comp
     return (
       <section data-ecx-change={rejected ? undefined : kind} className={["ecx-change-section", width].filter(Boolean).join(" ")} data-ecx-building={waiting || undefined}>
         <div className="ecx-change-tools">
-          <strong>{waiting ? labels.changeBuilding : kind === "new" ? labels.changeNew : kind === "removed" ? labels.changeRemoved : labels.changeEdit}</strong>
-          {kind === "edit" && !rejected && <button type="button" onClick={() => {
+          <Badge color={rejected ? undefined : "var(--ecx-change-color)"}>{waiting && <Spinner />}{waiting ? labels.changeBuilding : rejected ? labels.changeDropped : kind === "new" ? labels.changeNew : kind === "removed" ? labels.changeRemoved : labels.changeEdit}</Badge>
+          {kind === "edit" && !rejected && <Button size="sm" onClick={() => {
             const value = before ? "after" : "before";
             if (onCompare) onCompare(id, value);
             else setLocalCompare((current) => ({ ...current, [id]: value }));
-          }}>{before ? labels.changeAfter : labels.changeBefore}</button>}
-          {!waiting && kind !== "keep" && <>
-            <button type="button" aria-label={labels.changeAccept} title={labels.changeAccept} aria-pressed={!rejected} onClick={() => onDecide(id, "accept")}>✓</button>
-            <button type="button" aria-label={kind === "removed" ? labels.changeKeep : labels.changeReject} title={kind === "removed" ? labels.changeKeep : labels.changeReject} aria-pressed={rejected} onClick={() => onDecide(id, "reject")}>{kind === "removed" ? labels.changeKeep : "✕"}</button>
+          }}>{before ? labels.changeAfter : labels.changeBefore}</Button>}
+          {decidable && !waiting && kind !== "keep" && <>
+            <IconButton size="sm" label={labels.changeAccept} aria-pressed={!rejected} onClick={() => onDecide(id, "accept")}>✓</IconButton>
+            {kind === "removed"
+              ? <Button size="sm" aria-pressed={rejected} onClick={() => onDecide(id, "reject")}>{labels.changeKeep}</Button>
+              : <IconButton size="sm" label={labels.changeReject} aria-pressed={rejected} onClick={() => onDecide(id, "reject")}>✕</IconButton>}
           </>}
         </div>
         {!(kind === "new" && rejected) && <div className="ecx-change-content" inert>{content}</div>}

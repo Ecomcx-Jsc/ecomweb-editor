@@ -5,6 +5,7 @@ import { useMsgs } from "../i18n";
 import { bindingSource, bindingSources, bindingsOf, subscribeBindingSources, type Binding } from "../core/bindings";
 import type { BNode } from "../core/model";
 import type { BlockProps } from "../core/registry";
+import { Checkbox, Select, TextInput } from "../../kit";
 
 export { CORE_BINDABLE, registerBindingSource, unregisterBindingSource, bindingSources, type Binding, type EditorBindingSource } from "../core/bindings";
 
@@ -57,22 +58,22 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
           <div key={attr} className="ecx-binding-row" data-binding={attr}>
             <span className="ecx-field-label">{ATTR[attr] ?? attr}</span>
             <div className="ecx-color-row">
-              <select className="ecx-input" aria-label={`${ATTR[attr] ?? attr}: ${t.source}`} value={b?.source ?? ""}
+              <Select aria-label={`${ATTR[attr] ?? attr}: ${t.source}`} value={b?.source ?? ""}
                 onChange={(e) => { const s = all.find((x) => x.name === e.target.value); set(attr, s ? { source: s.name, args: s.fields?.length ? { [s.argKey ?? "field"]: s.fields[0].value } : {} } : undefined); }}>
                 <option value="">{t.notBound}</option>
                 {options.map((s) => <option key={s.name} value={s.name}>{s.label}</option>)}
                 {b && !src && <option value={b.source}>{b.source}</option>}
-              </select>
+              </Select>
               {b && <button type="button" className="ecx-tool" aria-label={t.unbind} title={t.unbind} onClick={() => set(attr, undefined)}><Unlink className="ecx-icon" /></button>}
             </div>
             {b && (src?.fields?.length
-              ? <select className="ecx-input" aria-label={`${ATTR[attr] ?? attr}: ${t.field}`} value={String(b.args?.[argKey] ?? "")} onChange={(e) => set(attr, { ...b, args: { ...b.args, [argKey]: e.target.value } })}>
+              ? <Select aria-label={`${ATTR[attr] ?? attr}: ${t.field}`} value={String(b.args?.[argKey] ?? "")} onChange={(e) => set(attr, { ...b, args: { ...b.args, [argKey]: e.target.value } })}>
                   {src.fields.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-                </select>
-              : <input className="ecx-input" aria-label={`${ATTR[attr] ?? attr}: ${argKey}`} placeholder={argKey} value={String(b.args?.[argKey] ?? "")}
+                </Select>
+              : <TextInput aria-label={`${ATTR[attr] ?? attr}: ${argKey}`} placeholder={argKey} value={String(b.args?.[argKey] ?? "")}
                   onChange={(e) => set(attr, { ...b, args: { ...b.args, [argKey]: e.target.value.replace(/[^\w.-]/g, "").slice(0, 200) } })} />)}
             {b && !["src", "href", "poster"].includes(attr) && (
-              <label className="ecx-check"><input type="checkbox" checked={b.args?.hideIfEmpty === true} onChange={(e) => { const { hideIfEmpty: _drop, ...rest } = b.args ?? {}; set(attr, { ...b, args: e.target.checked ? { ...rest, hideIfEmpty: true } : rest }); }} /> {t.hideIfEmpty}</label>
+              <Checkbox checked={b.args?.hideIfEmpty === true} onChange={(e) => { const { hideIfEmpty: _drop, ...rest } = b.args ?? {}; set(attr, { ...b, args: e.target.checked ? { ...rest, hideIfEmpty: true } : rest }); }} label={t.hideIfEmpty} />
             )}
           </div>
         );

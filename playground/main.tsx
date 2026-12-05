@@ -93,23 +93,32 @@ const host: EditorHost = {
   },
   // ?ai=1: AI giả lập — "custom" với mảng JSON thì trả mảng chữ hoa (thư viện mẫu), còn lại trả chữ hoa
   ...(params.get("ai") ? { ai: {
-    async run(task: string, text: string, opts?: { signal?: AbortSignal }) {
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, params.get("ai") === "slow" ? 5000 : 30);
+    // ?ai=stream: trả chữ từng mẩu chậm (onText) để thấy / kiểm tra chữ hiện dần trong bài
+    async run(task: string, text: string, opts?: { signal?: AbortSignal; onText?: (text: string) => void }) {
+      const wait = (ms: number) => new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, ms);
         opts?.signal?.addEventListener("abort", () => {
           clearTimeout(timer);
           document.documentElement.dataset.aiAborted = "true";
           reject(new DOMException("Aborted", "AbortError"));
         }, { once: true });
       });
-      if (task === "write" && /demo-md/.test(text)) return "## Vì sao chọn chúng tôi\n\nGiao hàng **nhanh** trong 24 giờ.\n\n- Miễn phí đổi trả\n- Bảo hành 12 tháng\n\n1. Chọn sản phẩm\n2. Thanh toán";
-      if (task === "write" && /demo-fail/.test(text)) throw new Error("AI chưa được bật hoặc thiếu nhà cung cấp, model, khoá API (Cài đặt › AI)");
-      if (task === "fix") return text.replace("giơi", "giới");
-      try {
-        const value = JSON.parse(text);
-        if (Array.isArray(value)) return `Đây: ${JSON.stringify(value.map((item) => `AI ${String(item).toUpperCase()}`))}`;
-      } catch { /* chữ thường */ }
-      return text.toUpperCase();
+      await wait(params.get("ai") === "slow" ? 5000 : 30);
+      const answer = (() => {
+        if (task === "write" && /demo-md/.test(text)) return "## Vì sao chọn chúng tôi\n\nGiao hàng **nhanh** trong 24 giờ.\n\n- Miễn phí đổi trả\n- Bảo hành 12 tháng\n\n1. Chọn sản phẩm\n2. Thanh toán";
+        if (task === "write" && /demo-fail/.test(text)) throw new Error("AI chưa được bật hoặc thiếu nhà cung cấp, model, khoá API (Cài đặt › AI)");
+        if (task === "fix") return text.replace("giơi", "giới");
+        try {
+          const value = JSON.parse(text);
+          if (Array.isArray(value)) return `Đây: ${JSON.stringify(value.map((item) => `AI ${String(item).toUpperCase()}`))}`;
+        } catch { /* chữ thường */ }
+        return text.toUpperCase();
+      })();
+      if (opts?.onText && params.get("ai") === "stream") {
+        const pieces = answer.match(/[\s\S]{1,12}/g) ?? [];
+        for (let i = 1; i <= pieces.length; i++) { opts.onText(pieces.slice(0, i).join("")); await wait(120); }
+      }
+      return answer;
     },
 
   } } : {}),

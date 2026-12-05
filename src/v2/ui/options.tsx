@@ -8,6 +8,7 @@ import { blocksFromDoc, type BNode } from "../core/model";
 import { usePrefs, type EditorPrefs } from "../prefs";
 import { blockLabel } from "./list-view";
 import { Dropdown, MenuItem } from "./toolbar";
+import { Button, Checkbox } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -154,9 +155,9 @@ export function PreferencesModal({ onClose }: { onClose(): void }) {
               const allOn = list.every((t) => !hidden.has(t.name));
               return (
                 <fieldset key={c} className="ecx-block-visibility">
-                  <legend><label className="ecx-check"><input type="checkbox" checked={allOn} onChange={() => setHidden(list.map((t) => t.name), allOn)} /> <strong>{catLabel[c] ?? c}</strong></label></legend>
+                  <legend><Checkbox checked={allOn} onChange={() => setHidden(list.map((t) => t.name), allOn)} label={<><strong>{catLabel[c] ?? c}</strong></>} /></legend>
                   {list.map((t) => (
-                    <label key={t.name} className="ecx-check" data-block-type={t.name}>
+                    <label key={t.name} className="ek-check" data-block-type={t.name}>
                       <input type="checkbox" checked={!hidden.has(t.name)} onChange={(e) => setHidden([t.name], !e.target.checked)} /> {t.icon && <t.icon className="ecx-icon" />} {t.title}
                     </label>
                   ))}
@@ -209,7 +210,7 @@ export function CodeEditor() {
   return (
     <div className="ecx-code-editor">
       <div className="ecx-code-bar"><Code2 className="ecx-icon" /><span>{labels.codeEditorHint}</span><span className="ecx-flex" />
-        <button type="button" className="ecx-btn" onClick={() => { if (apply()) prefs.set({ mode: "visual" }); }}>{labels.exitCode}</button></div>
+        <Button onClick={() => { if (apply()) prefs.set({ mode: "visual" }); }}>{labels.exitCode}</Button></div>
       {error && <div className="ecx-notice is-error" role="alert">{error}</div>}
       <textarea className="ecx-code-input" aria-label={labels.codeEditor} spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={apply} />
     </div>

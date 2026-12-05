@@ -8,6 +8,7 @@ import { BLOCKS_MIME, blocksFromClipboard, serializeBlocks } from "../core/clipb
 import { DocScopeProvider, useEditor, useEditorState, useUiTick } from "../context";
 import { usePrefs } from "../prefs";
 import { CANVAS_CSS, CONTAINER_LABEL_CSS } from "./canvas-css";
+import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { applyDocumentAttrs } from "./document-attrs";
 import { wrapperNodes } from "./wrapper-props";
 import { makeBlock, type BNode } from "../core/model";
@@ -65,6 +66,9 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     if (!f || !d) return;
     ui.canvasFrame = f;
     ui.canvasDoc = d;
+    // Nút / ô nhập của trình soạn trong khung soạn (ô giữ chỗ, hộp AI) dùng bộ component chung: gắn CSS của nó ngay khi nạp
+    ensureKitStyles(d);
+    ensureKitStyles(f.ownerDocument);
     if (preview) d.documentElement.setAttribute("data-ecx-preview", "");
     setDoc(d);
     ui.bump();
@@ -80,6 +84,19 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     const frame = frameRef.current;
     return () => { if (ui.canvasFrame === frame) { ui.canvasFrame = null; ui.canvasDoc = null; } };
   }, [ui]);
+  // Giao diện của trình soạn trong khung soạn (hộp AI, nút duyệt đề xuất): cùng màu / phông với trang ngoài, theo cả khi đổi sáng / tối
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!doc || !frame) return;
+    const sync = () => copyKitTokens(frame, doc.documentElement);
+    sync();
+    const outer = frame.ownerDocument;
+    const watch = new MutationObserver(sync);
+    for (const el of [outer.documentElement, outer.body]) if (el) watch.observe(el, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+    const scheme = outer.defaultView?.matchMedia?.("(prefers-color-scheme: dark)");
+    scheme?.addEventListener("change", sync);
+    return () => { watch.disconnect(); scheme?.removeEventListener("change", sync); };
+  }, [doc]);
   useLayoutEffect(() => {
     if (!doc || !stylePreviewCss) return;
     const style = doc.createElement("style");

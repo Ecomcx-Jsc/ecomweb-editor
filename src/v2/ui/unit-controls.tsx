@@ -145,7 +145,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
           <div className="ecx-pop-title">{label}{linked ? "" : ` · ${labels[open]}`}</div>
           <div className="ecx-box4-steps" role="radiogroup" aria-label={label}>
             {steps.map((st) => (
-              <button key={st} type="button" role="radio" aria-checked={cur === st} className={cx("ecx-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{st === "0" ? "0" : st.toUpperCase()}</button>
+              <button key={st} type="button" role="radio" aria-checked={cur === st} className={cx("ek-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{st === "0" ? "0" : st.toUpperCase()}</button>
             ))}
           </div>
           <UnitInput label={`${label}: ${t.customValue}`} value={cur && !steps.includes(cur) ? cur : undefined} max={160} onChange={(v) => set(target(open), v)} />

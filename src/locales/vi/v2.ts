@@ -11,6 +11,7 @@ export const v2 = {
   changeAcceptAll: "Chấp nhận tất cả",
   changeRejectAll: "Bỏ tất cả",
   changeBuilding: "Đang dựng…",
+  changeDropped: "Đã bỏ, giữ bản cũ",
   editor: "Trình soạn nội dung",
   canvas: "Khung soạn",
   typeSlash: "Gõ / để chọn khối",

@@ -2,6 +2,7 @@ import { DIVIDER_PATHS, DIVIDER_SHAPES, normalizeStyle, type BlockDivider, type 
 import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { Row, Section, cx } from "./style-controls";
+import { Checkbox } from "../../kit";
 
 type Side = "top" | "bottom";
 
@@ -42,7 +43,7 @@ export function DividerSection({ attrs, setAttrs }: { attrs: Record<string, unkn
             <Row label={`${t.dividerHeight}: ${d.height ?? 80}px`}>
               <input type="range" className="ecx-range" min={10} max={300} step={5} aria-label={t.dividerHeight} value={d.height ?? 80} onChange={(e) => patch(s, { height: Number(e.target.value) })} />
             </Row>
-            <label className="ecx-check"><input type="checkbox" checked={!!d.flip} onChange={(e) => patch(s, { flip: e.target.checked ? true : undefined })} /> {t.dividerFlip}</label>
+            <Checkbox checked={!!d.flip} onChange={(e) => patch(s, { flip: e.target.checked ? true : undefined })} label={t.dividerFlip} />
           </>
         )}
       </div>

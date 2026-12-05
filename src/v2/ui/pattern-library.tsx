@@ -9,6 +9,7 @@ import { onPatternsChange, registeredPatterns, type Pattern } from "../core/patt
 import { patternNodes } from "../../shared/patterns";
 import { useMsgs } from "../i18n";
 import { cx } from "./attr-form";
+import { Button, Select, TextInput, Textarea } from "../../kit";
 
 type Scheme = "light" | "dark" | "brand";
 type RichNode = Record<string, unknown> & { type: string; attrs?: Record<string, unknown>; content?: RichNode[]; text?: string };
@@ -97,7 +98,7 @@ export function PatternLibraryButton({ renderPreview }: { renderPreview: RenderP
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="ecx-btn ecx-lib-open" onClick={() => setOpen(true)} aria-haspopup="dialog"><LayoutTemplate className="ecx-icon" />{t.open}</button>
+      <Button className="ecx-lib-open" onClick={() => setOpen(true)} aria-haspopup="dialog"><LayoutTemplate className="ecx-icon" />{t.open}</Button>
       {open && <PatternLibrary renderPreview={renderPreview} onClose={() => setOpen(false)} />}
     </>
   );
@@ -140,10 +141,17 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
     onClose();
   };
 
-  /** AI viết chữ cho các mẫu đang hiện (tối đa 8 mẫu một lần, chạy song song), giữ nguyên bố cục. */
+  // Đóng thư viện khi AI còn đang viết: huỷ các lượt còn lại (không tốn lượt / tiền cho kết quả không ai xem)
+  const aiRun = useRef<AbortController | null>(null);
+  useEffect(() => () => aiRun.current?.abort(), []);
+
+  /** AI viết chữ cho các mẫu đang hiện (tối đa 8 mẫu một lần, chạy song song), giữ nguyên bố cục. Mẫu nào xong hiện ngay mẫu đó. */
   const fill = async () => {
     if (!host.ai) return;
     try { localStorage.setItem(BIZ_KEY, JSON.stringify(biz)); } catch { /* chế độ riêng tư */ }
+    aiRun.current?.abort();
+    const controller = new AbortController();
+    aiRun.current = controller;
     setBusy(true); setError(null);
     const list = (tab === "pages" ? pages.flatMap((pg) => pg.list) : patterns).filter((p, i, a) => a.indexOf(p) === i).slice(0, 8);
     const brief = `${t.aiBrief}\n- ${t.aiName}: ${biz.name}\n- ${t.aiIndustry}: ${biz.industry}\n- ${t.aiAbout}: ${biz.about}\n- ${t.aiTone}: ${t[`tone_${biz.tone}`] ?? biz.tone}`;
@@ -151,16 +159,18 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
       const base = patternNodes(p) as RichNode[];
       const texts = patternTexts(base);
       if (!texts.length) return [p.name, base] as const;
-      const out = await host.ai!.run("custom", JSON.stringify(texts), { language: labels.lang, instruction: brief });
+      const out = await host.ai!.run("custom", JSON.stringify(texts), { language: labels.lang, instruction: brief, signal: controller.signal });
       const json = out.slice(out.indexOf("["), out.lastIndexOf("]") + 1);
       const next = JSON.parse(json);
       if (!Array.isArray(next)) throw new Error("bad");
-      return [p.name, replaceTexts(base, next.map(String))] as const;
+      const done = [p.name, replaceTexts(base, next.map(String))] as const;
+      if (!controller.signal.aborted) setFilled((f) => ({ ...f, [done[0]]: done[1] }));
+      return done;
     }));
-    const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-    setFilled((f) => ({ ...f, ...Object.fromEntries(ok) }));
-    if (ok.length < list.length) setError(t.aiFailed);
+    if (controller.signal.aborted) return;
+    if (results.some((r) => r.status === "rejected")) setError(t.aiFailed);
     setBusy(false);
+    aiRun.current = null;
   };
 
   return (
@@ -196,11 +206,11 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
           </header>
           {mode === "ai" && (
             <form className="ecx-lib-ai" onSubmit={(e) => { e.preventDefault(); void fill(); }}>
-              <label>{t.aiName}<input className="ecx-input" value={biz.name} onChange={(e) => setBiz({ ...biz, name: e.target.value })} required maxLength={80} /></label>
-              <label>{t.aiIndustry}<input className="ecx-input" value={biz.industry} onChange={(e) => setBiz({ ...biz, industry: e.target.value })} maxLength={80} /></label>
-              <label className="is-wide">{t.aiAbout}<textarea className="ecx-input" rows={2} value={biz.about} onChange={(e) => setBiz({ ...biz, about: e.target.value })} maxLength={500} /></label>
-              <label>{t.aiTone}<select className="ecx-input" value={biz.tone} onChange={(e) => setBiz({ ...biz, tone: e.target.value })}>{["friendly", "professional", "luxury", "youthful"].map((x) => <option key={x} value={x}>{t[`tone_${x}`]}</option>)}</select></label>
-              <button type="submit" className="ecx-btn ecx-btn-primary" disabled={busy}><Sparkles className="ecx-icon" />{busy ? t.aiWorking : t.aiRun}</button>
+              <label>{t.aiName}<TextInput value={biz.name} onChange={(e) => setBiz({ ...biz, name: e.target.value })} required maxLength={80} /></label>
+              <label>{t.aiIndustry}<TextInput value={biz.industry} onChange={(e) => setBiz({ ...biz, industry: e.target.value })} maxLength={80} /></label>
+              <label className="is-wide">{t.aiAbout}<Textarea rows={2} value={biz.about} onChange={(e) => setBiz({ ...biz, about: e.target.value })} maxLength={500} /></label>
+              <label>{t.aiTone}<Select value={biz.tone} onChange={(e) => setBiz({ ...biz, tone: e.target.value })}>{["friendly", "professional", "luxury", "youthful"].map((x) => <option key={x} value={x}>{t[`tone_${x}`]}</option>)}</Select></label>
+              <Button variant="primary" type="submit" disabled={busy}><Sparkles className="ecx-icon" />{busy ? t.aiWorking : t.aiRun}</Button>
               {error && <p className="ecx-lib-error" role="alert">{error}</p>}
             </form>
           )}

@@ -6,6 +6,7 @@ import type { BNode } from "../core/model";
 import { useEditor } from "../context";
 import { useMsgs } from "../i18n";
 import { cx } from "./style-controls";
+import { Button, TextInput } from "../../kit";
 
 /**
  * Hàng "Kiểu" dưới tên khối: chọn kiểu đặt sẵn của loại khối (toàn website), báo "(đã chỉnh)" khi kiểu đang dùng đã bị sửa,
@@ -70,8 +71,8 @@ export function PresetBar({ block, setAttrs }: { block: BNode; setAttrs(a: Recor
             {naming === null
               ? <button type="button" className="ecx-preset-item" disabled={busy} onClick={() => setNaming("")}><Save className="ecx-icon" />{t.saveNew}</button>
               : <form className="ecx-preset-name" onSubmit={(e) => { e.preventDefault(); const name = naming.trim().slice(0, 60); if (!name) return; save(withEntry({ presets: [...presets.filter((x) => x.name !== name), { name, attrs: cur }] })).then(() => { setNaming(null); setOpen(false); }); }}>
-                  <input className="ecx-input" autoFocus value={naming} maxLength={60} placeholder={t.namePlaceholder} onChange={(e) => setNaming(e.target.value)} />
-                  <button type="submit" className="ecx-btn ecx-btn-primary" disabled={busy || !naming.trim()}>{t.save}</button>
+                  <TextInput autoFocus value={naming} maxLength={60} placeholder={t.namePlaceholder} onChange={(e) => setNaming(e.target.value)} />
+                  <Button variant="primary" type="submit" disabled={busy || !naming.trim()}>{t.save}</Button>
                 </form>}
             <button type="button" className="ecx-preset-item" disabled={busy} onClick={() => save(withEntry({ default: Object.keys(cur).length ? cur : undefined })).then(() => setOpen(false))}><Star className="ecx-icon" />{t.makeDefault}</button>
             <p className="ecx-pop-hint">{t.defaultHint}</p>
