@@ -174,18 +174,25 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
   saveHandle?: { current: (() => Promise<void>) | null };
   /** Báo khi có / hết thay đổi chưa lưu (kể cả tài liệu lồng). */
   onDirtyChange?(dirty: boolean): void;
+  /**
+   * Bảng cài đặt (bên phải) do ứng dụng điều khiển: ứng dụng có bảng riêng cùng phía (vd trợ lý AI) thì cho hai bảng dùng chung
+   * một chỗ thay vì cùng mở và bóp khung soạn. Bỏ trống → trình soạn tự giữ trạng thái như cũ.
+   */
+  settingsOpen?: boolean;
+  /** Người dùng bật / tắt bảng cài đặt (nút trên thanh, bảng lệnh). */
+  onSettingsOpenChange?(open: boolean): void;
 }
 
 /** Trình soạn đầy đủ: thanh trên cùng, thư viện khối / cây khối, khung soạn, bảng cài đặt. */
-export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, ...provider }: BlockEditorProps) {
+export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, ...provider }: BlockEditorProps) {
   return (
     <EditorProvider {...provider}>
-      <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} />
+      <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} settingsOpen={settingsOpen} onSettingsOpenChange={onSettingsOpenChange} />
     </EditorProvider>
   );
 }
 
-function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange }: Pick<BlockEditorProps, "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
+function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange }: Pick<BlockEditorProps, "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
   const ctx = useEditor();
   const previewRender = (value: { version: number; blocks: unknown[] }) => <EditorProvider value={value} kind="pattern-preview" registry={ctx.registry} labels={ctx.labels} host={{ ...ctx.host, documents: undefined, ai: undefined }}><Canvas preview /></EditorProvider>;
   ctx.ui.renderPreview = previewRender;
@@ -196,7 +203,15 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
   const [left, setLeft] = useState<"inserter" | "list" | null>(() => (ctx.prefs.get().showListView ? "list" : null));
   useEffect(() => { ctx.ui.browseAll = () => setLeft("inserter"); return () => { ctx.ui.browseAll = null; }; }, [ctx.ui]);
   // Điện thoại: bảng bên phải mở đè lên canvas nên mặc định đóng (mở bằng nút ở thanh trên)
-  const [right, setRight] = useState(() => typeof window === "undefined" || window.innerWidth > 640);
+  const [ownRight, setOwnRight] = useState(() => typeof window === "undefined" || window.innerWidth > 640);
+  const right = settingsOpen ?? ownRight;
+  const rightRef = useRef(right);
+  rightRef.current = right;
+  const setRight = (next: boolean | ((open: boolean) => boolean)) => {
+    const open = typeof next === "function" ? next(rightRef.current) : next;
+    if (settingsOpen === undefined) setOwnRight(open);
+    onSettingsOpenChange?.(open);
+  };
   // Khổ ban đầu do ứng dụng chọn; sau đó dùng chung qua ui.device (DeviceSwitcher, tab Kiểu dáng)
   useEffect(() => { if (defaultDevice) ctx.ui.setDevice(defaultDevice); }, [ctx.ui, defaultDevice]);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
