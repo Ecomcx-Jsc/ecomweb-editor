@@ -9,6 +9,7 @@ import { isSafeUrl, resolveIcon } from "@ecomcx/ecomweb-content";
 import { IconSvg } from "../ui/icon-svg";
 import type { BlockEditProps } from "../core/registry";
 import { IconGrid } from "../ui/icon-picker";
+import { Button, Checkbox, TextInput } from "../../kit";
 
 /** Công cụ bảng khi đang gõ trong ô (hoặc chọn cả bảng). */
 export function TableTools({ ancestor, currentId }: { ancestor: BNode; currentId: string }) {
@@ -129,9 +130,9 @@ export function ButtonLinkTool({ block, setAttrs }: BlockEditProps) {
     <Dropdown label={labels.buttonLink} trigger={<Link2 className="ecx-icon" />}>
       {(close) => (
         <form className="ecx-tool-form" onSubmit={(e) => { e.preventDefault(); if (!ok) return; setAttrs({ href: url.trim() || undefined }); close(); }}>
-          <input className="ecx-input" type="text" inputMode="url" autoFocus aria-label={labels.buttonLink} placeholder="https://…" aria-invalid={!ok} value={url} onChange={(e) => setUrl(e.target.value)} />
-          <label className="ecx-check"><input type="checkbox" checked={block.attrs.target === "_blank"} onChange={(e) => setAttrs({ target: e.target.checked ? "_blank" : undefined })} />{labels.openNewTab}</label>
-          <button type="submit" className="ecx-btn" disabled={!ok}>{labels.apply}</button>
+          <TextInput type="text" inputMode="url" autoFocus aria-label={labels.buttonLink} placeholder="https://…" aria-invalid={!ok} value={url} onChange={(e) => setUrl(e.target.value)} />
+          <Checkbox checked={block.attrs.target === "_blank"} onChange={(e) => setAttrs({ target: e.target.checked ? "_blank" : undefined })} label={labels.openNewTab} />
+          <Button type="submit" disabled={!ok}>{labels.apply}</Button>
         </form>
       )}
     </Dropdown>

@@ -14,6 +14,7 @@ import { LinkPlaceholder, MediaPlaceholder } from "../ui/placeholders";
 import type { MediaItem, MediaKind } from "../../shared/types";
 import { useMsgs } from "../i18n";
 import { format } from "../../i18n";
+import { Button, Select, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 const safe = (u: unknown) => (typeof u === "string" && isSafeUrl(u) ? u : "");
@@ -184,9 +185,9 @@ function SocialEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
     <span className="ecx-social-add" contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
       {!adding ? <button type="button" className="ecx-add-item" onClick={() => setAdding(true)}><Plus className="ecx-icon ecx-icon-sm" aria-hidden />{tp.socialAdd}</button> : (
         <form className="ecx-ph-row" onSubmit={(e) => { e.preventDefault(); const url = String(new FormData(e.currentTarget).get("url") ?? "").trim(); if (!url || !isSafeUrl(url)) return; setAttrs({ links: [...all, { service, url }] }); setAdding(false); }}>
-          <select className="ecx-input" aria-label={tp.socialNetwork} value={service} onChange={(e) => setService(e.target.value)}>{SOCIAL.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
-          <input className="ecx-input" name="url" type="url" aria-label={tp.link} placeholder={service === "email" ? "mailto:ban@congty.vn" : "https://…"} autoFocus />
-          <button type="submit" className="ecx-btn ecx-btn-primary">OK</button>
+          <Select aria-label={tp.socialNetwork} value={service} onChange={(e) => setService(e.target.value)}>{SOCIAL.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</Select>
+          <TextInput name="url" type="url" aria-label={tp.link} placeholder={service === "email" ? "mailto:ban@congty.vn" : "https://…"} autoFocus />
+          <Button variant="primary" type="submit">OK</Button>
         </form>
       )}
     </span>
@@ -212,10 +213,10 @@ function SocialInspector({ attrs, setAttrs, labels }: BlockEditProps) {
       <span className="ecx-field-label">{t.links}</span>
       {links.map((l, i) => (
         <div key={i} className="ecx-social-row" data-social-row={i}>
-          <select className="ecx-input" aria-label={format(t.network, { n: i + 1 })} value={l.service} onChange={(e) => patch(i, { service: e.target.value })}>
+          <Select aria-label={format(t.network, { n: i + 1 })} value={l.service} onChange={(e) => patch(i, { service: e.target.value })}>
             {SOCIAL.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
-          </select>
-          <input className="ecx-input" type="url" aria-label={format(t.urlN, { n: i + 1 })} placeholder={l.service === "email" ? "mailto:ban@congty.vn" : "https://…"} value={l.url}
+          </Select>
+          <TextInput type="url" aria-label={format(t.urlN, { n: i + 1 })} placeholder={l.service === "email" ? "mailto:ban@congty.vn" : "https://…"} value={l.url}
             aria-invalid={!!l.url && !isSafeUrl(l.url) || undefined} onChange={(e) => patch(i, { url: e.target.value.trim() })} />
           <span className="ecx-social-row-tools">
             <button type="button" className="ecx-tool" aria-label={t.up} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="ecx-icon ecx-icon-sm" /></button>
@@ -224,9 +225,9 @@ function SocialInspector({ attrs, setAttrs, labels }: BlockEditProps) {
           </span>
         </div>
       ))}
-      <button type="button" className="ecx-btn" onClick={() => save([...links, { service: SOCIAL.find(([v]) => !links.some((l) => l.service === v))?.[0] ?? "website", url: "" }])}>
+      <Button onClick={() => save([...links, { service: SOCIAL.find(([v]) => !links.some((l) => l.service === v))?.[0] ?? "website", url: "" }])}>
         <Plus className="ecx-icon ecx-icon-sm" /> {t.addLink}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -251,8 +252,8 @@ function GalleryInspector({ attrs, setAttrs }: BlockEditProps) {
       {images.map((im, i) => (
         <div key={`${i}-${im.src}`} className="ecx-social-row" data-gallery-row={i}>
           <img src={isSafeUrl(im.src) ? im.src : ""} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 4, flex: "none" }} />
-          <input className="ecx-input" type="text" aria-label={format(t.imageAltN, { n: i + 1 })} placeholder={t.imageAltN.replace("{n}", String(i + 1))} value={im.alt ?? ""} onChange={(e) => patch(i, { alt: e.target.value })} />
-          <input className="ecx-input" type="url" inputMode="url" aria-label={format(t.imageLinkN, { n: i + 1 })} placeholder={t.imageLink} value={im.href ?? ""} onChange={(e) => patch(i, { href: e.target.value || undefined })} />
+          <TextInput type="text" aria-label={format(t.imageAltN, { n: i + 1 })} placeholder={t.imageAltN.replace("{n}", String(i + 1))} value={im.alt ?? ""} onChange={(e) => patch(i, { alt: e.target.value })} />
+          <TextInput type="url" inputMode="url" aria-label={format(t.imageLinkN, { n: i + 1 })} placeholder={t.imageLink} value={im.href ?? ""} onChange={(e) => patch(i, { href: e.target.value || undefined })} />
           <span className="ecx-social-row-tools">
             <button type="button" className="ecx-tool" aria-label={t.up} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="ecx-icon ecx-icon-sm" /></button>
             <button type="button" className="ecx-tool" aria-label={t.down} disabled={i === images.length - 1} onClick={() => move(i, 1)}><ArrowDown className="ecx-icon ecx-icon-sm" /></button>
@@ -260,7 +261,7 @@ function GalleryInspector({ attrs, setAttrs }: BlockEditProps) {
           </span>
         </div>
       ))}
-      {host.media && <button type="button" className="ecx-btn" onClick={add}><Plus className="ecx-icon ecx-icon-sm" /> {t.addImages}</button>}
+      {host.media && <Button onClick={add}><Plus className="ecx-icon ecx-icon-sm" /> {t.addImages}</Button>}
     </div>
   );
 }

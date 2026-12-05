@@ -11,6 +11,7 @@ import { BoundText, useBindingPreview } from "../ui/bindings";
 import { useMsgs } from "../i18n";
 import { useEditor } from "../context";
 import { withoutOverridden } from "./inline-style";
+import { Select, TextInput } from "../../kit";
 
 // Căn chữ lấy từ vỏ dùng chung với website: căn trái không in style (trước đây canvas in thừa)
 // Căn chữ của thuộc tính (Cài đặt) mà Kiểu dáng › Căn chữ đã đặt thì bỏ phần inline — giống renderer website (inline luôn thắng class kiểu dáng)
@@ -53,10 +54,10 @@ function CodeEdit({ block, blockProps, editable, setAttrs }: BlockEditProps) {
       {editable && active && (
         <label className="ecx-ph-corner" contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
           <span className="ecx-ph-label">{tp.language}</span>
-          <select className="ecx-input" value={lang ?? ""} onChange={(e) => setAttrs({ language: e.target.value || undefined })}>
+          <Select value={lang ?? ""} onChange={(e) => setAttrs({ language: e.target.value || undefined })}>
             <option value="">{tp.languageAuto}</option>
             {[...new Set([...(lang ? [lang] : []), ...CODE_LANGS])].map((l) => <option key={l} value={l}>{l}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       <RichText blockId={block.id} value={block.inline} tagName="code" className={lang ? `language-${lang}` : undefined} multiline plain placeholder={tp.code} placeholderAlways editable={editable} />
@@ -75,7 +76,7 @@ function ListEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
       {/* Số bắt đầu chỉnh ngay trên khối (chỉ khi đang thao tác trong danh sách số) */}
       {Tag === "ol" && editable && active && (
         <li className="ecx-ph-corner is-list" contentEditable={false} onMouseDown={(e) => e.stopPropagation()} role="presentation">
-          <label><span className="ecx-ph-label">{tp.startAt}</span> <input className="ecx-input" type="number" min={1} value={start > 0 ? start : 1} onChange={(e) => setAttrs({ start: Math.max(1, Number(e.target.value) || 1) })} /></label>
+          <label><span className="ecx-ph-label">{tp.startAt}</span> <TextInput type="number" min={1} value={start > 0 ? start : 1} onChange={(e) => setAttrs({ start: Math.max(1, Number(e.target.value) || 1) })} /></label>
         </li>
       )}
     </Tag>

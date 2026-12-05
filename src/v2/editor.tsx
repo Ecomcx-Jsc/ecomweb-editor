@@ -25,6 +25,7 @@ import { PrefsStore, usePrefs, type PrefsStorage } from "./prefs";
 import { Breadcrumbs, CodeEditor, MoreMenu } from "./ui/options";
 import { EditorStore, type DocRecord } from "./core/store";
 import { BlockContextMenu, BlockToolbar, DropIndicator, ToolButton } from "./ui/toolbar";
+import { Button, ensureKitStyles } from "../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -163,6 +164,9 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
   menuExtra?: (close: () => void) => ReactNode;
   /** Vẽ thêm trên nội dung trong khung soạn (ô tiêu đề bài). */
   canvasBefore?: ReactNode;
+  /** Thay khung soạn bằng lớp xem trước của ứng dụng. */
+  canvasOverride?: ReactNode;
+  canvasStylePreview?: string | null;
   defaultDevice?: Device;
   /** Kiểu biến thể khối của theme (theme.json › blockStyles). */
   blockStyles?: Record<string, Array<{ name: string; label: string }>>;
@@ -173,15 +177,15 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
 }
 
 /** Trình soạn đầy đủ: thanh trên cùng, thư viện khối / cây khối, khung soạn, bảng cài đặt. */
-export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, ...provider }: BlockEditorProps) {
+export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, ...provider }: BlockEditorProps) {
   return (
     <EditorProvider {...provider}>
-      <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} />
+      <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} />
     </EditorProvider>
   );
 }
 
-function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, defaultDevice, blockStyles, saveHandle, onDirtyChange }: Pick<BlockEditorProps, "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "defaultDevice" | "blockStyles">) {
+function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange }: Pick<BlockEditorProps, "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
   const ctx = useEditor();
   const previewRender = (value: { version: number; blocks: unknown[] }) => <EditorProvider value={value} kind="pattern-preview" registry={ctx.registry} labels={ctx.labels} host={{ ...ctx.host, documents: undefined, ai: undefined }}><Canvas preview /></EditorProvider>;
   ctx.ui.renderPreview = previewRender;
@@ -240,7 +244,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
 
   const dirtyDocs = store.dirtyDocs();
   return (
-    <div className={cx("ecx-editor", className, p.fullscreen && "is-fullscreen", p.distractionFree && "is-distraction-free", p.showIconLabels && "show-labels")}>
+    <div ref={(el) => { if (el) ensureKitStyles(el.ownerDocument); }} className={cx("ecx-editor", className, p.fullscreen && "is-fullscreen", p.distractionFree && "is-distraction-free", p.showIconLabels && "show-labels")}>
       <div className="ecx-topbar" role="toolbar" aria-label={labels.editor}>
         <div className="ecx-topbar-start">
           {header}
@@ -259,9 +263,9 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
           {actions}
           <MoreMenu extra={menuExtra} />
           {(onSave || ctx.host.documents?.save) && (
-            <button type="button" className="ecx-btn ecx-btn-primary ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
+            <Button variant="primary" className="ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
               {saving === "saving" ? labels.saving : dirty ? `${labels.save}${dirtyDocs.length > 1 ? ` (${dirtyDocs.length})` : ""}` : labels.saved}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -273,7 +277,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       {p.fixedToolbar && p.mode === "visual" && <div className="ecx-fixed-toolbar"><BlockToolbar placement="fixed" /></div>}
       <div className="ecx-body">
         {left && !p.distractionFree && <aside className="ecx-left">{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (window.innerWidth <= 640) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
-        <main className="ecx-main">{p.mode === "code" ? <CodeEditor /> : <Canvas before={canvasBefore} />}</main>
+        <main className="ecx-main">{canvasOverride ?? (p.mode === "code" ? <CodeEditor /> : <Canvas before={canvasBefore} stylePreviewCss={canvasStylePreview} />)}</main>
         {right && !p.distractionFree && <aside className="ecx-right"><Inspector blockStyles={blockStyles} /></aside>}
       </div>
       {p.showBreadcrumbs && !p.distractionFree && p.mode === "visual" && <Breadcrumbs />}
@@ -307,7 +311,7 @@ function FrameToggle() {
   const on = useEditorState((s) => s.frameId === "frame");
   if (!hasFrame) return null;
   return (
-    <label className="ecx-check ecx-frame-toggle">
+    <label className="ek-check ecx-frame-toggle">
       <input type="checkbox" checked={on} onChange={(e) => store.setFrame(e.target.checked ? "frame" : null)} /> {labels.showTemplate}
     </label>
   );

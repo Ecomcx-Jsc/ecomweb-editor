@@ -26,6 +26,7 @@ import type { MediaItem } from "../../shared/types";
 import { Copy, LayoutGrid, Rows3, Columns3 as RowIcon, MoveHorizontal, Palette, Trash2 } from "lucide-react";
 import { useMsgs } from "../i18n";
 import { Section } from "../ui/style-controls";
+import { Button, Chip, Select, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 /** Gộp props của khối với class + style inline riêng; `attrs` có `style` thì bỏ phần inline mà kiểu dáng đã thay (khớp website). */
@@ -298,12 +299,12 @@ function TabsInspector({ block }: BlockEditProps) {
         <div key={tab.id} className={cx("ecx-item-row", i === active && "is-active")} data-tab-row onFocusCapture={() => setOpenTab(block.id, i)} onMouseDown={() => setOpenTab(block.id, i)}>
           <div className="ecx-item-row-head">
             <span className="ecx-item-n" aria-hidden="true">{i + 1}</span>
-            <input className="ecx-input" aria-label={`${t.tabTitleField} ${i + 1}`} placeholder={t.tabTitleField} value={String(tab.attrs.title ?? "")} onChange={(e) => set(tab.id, { title: e.target.value })} />
+            <TextInput aria-label={`${t.tabTitleField} ${i + 1}`} placeholder={t.tabTitleField} value={String(tab.attrs.title ?? "")} onChange={(e) => set(tab.id, { title: e.target.value })} />
           </div>
           {i === active && (
             <div className="ecx-item-row-sub">
               <IconPicker label={`${t.tabIconField} ${i + 1}`} value={typeof tab.attrs.icon === "string" ? tab.attrs.icon : undefined} allowNone onChange={(v) => set(tab.id, { icon: v })} />
-              <input className="ecx-input" aria-label={`${t.tabSubtitleField} ${i + 1}`} placeholder={t.tabSubtitleField} value={String(tab.attrs.subtitle ?? "")} onChange={(e) => set(tab.id, { subtitle: e.target.value || undefined })} />
+              <TextInput aria-label={`${t.tabSubtitleField} ${i + 1}`} placeholder={t.tabSubtitleField} value={String(tab.attrs.subtitle ?? "")} onChange={(e) => set(tab.id, { subtitle: e.target.value || undefined })} />
             </div>
           )}
         </div>
@@ -506,7 +507,7 @@ function ShortcodeEdit({ block, blockProps, setAttrs, editable }: BlockEditProps
       <label className="ecx-ph-row" contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
         <span className="ecx-ph-mono" aria-hidden>[ ]</span>
         <span className="ecx-ph-label">{tp.shortcodeName}</span>
-        <input className="ecx-input ecx-ph-mono" value={name} placeholder="shortcode" onChange={(e) => setAttrs({ name: e.target.value.replace(/[^\w-]/g, "") || undefined })} />
+        <TextInput className="ecx-ph-mono" value={name} placeholder="shortcode" onChange={(e) => setAttrs({ name: e.target.value.replace(/[^\w-]/g, "") || undefined })} />
       </label>
     </div>
   );
@@ -524,7 +525,7 @@ function CountdownTimeFields({ attrs: a, setAttrs }: { attrs: Record<string, any
   const mode = (
     <div className="ecx-ph-row" role="radiogroup" aria-label={tp.countdownMode}>
       {([["date", tp.countdownModeDate], ["evergreen", tp.countdownModeEvergreen]] as const).map(([v, label]) => (
-        <button key={v} type="button" role="radio" aria-checked={(a.mode ?? "date") === v} className={cx("ecx-btn", (a.mode ?? "date") === v && "is-active")} onClick={() => setAttrs({ mode: v === "date" ? undefined : v, ...(v === "evergreen" && !a.evergreenHours && !a.evergreenMinutes ? { evergreenHours: 24 } : {}) })}>{label}</button>
+        <button key={v} type="button" role="radio" aria-checked={(a.mode ?? "date") === v} className={cx("ek-btn", (a.mode ?? "date") === v && "is-active")} onClick={() => setAttrs({ mode: v === "date" ? undefined : v, ...(v === "evergreen" && !a.evergreenHours && !a.evergreenMinutes ? { evergreenHours: 24 } : {}) })}>{label}</button>
       ))}
     </div>
   );
@@ -533,9 +534,9 @@ function CountdownTimeFields({ attrs: a, setAttrs }: { attrs: Record<string, any
       {mode}
       <div className="ecx-ph-row">
         <label className="ecx-ph-inline-field"><span className="ecx-ph-label">{tp.countdownHours}</span>
-          <input className="ecx-input" type="number" min={0} max={2160} value={Number(a.evergreenHours ?? 0)} onChange={(e) => setAttrs({ evergreenHours: Math.max(0, Math.min(2160, Math.round(Number(e.target.value) || 0))) || undefined })} /></label>
+          <TextInput type="number" min={0} max={2160} value={Number(a.evergreenHours ?? 0)} onChange={(e) => setAttrs({ evergreenHours: Math.max(0, Math.min(2160, Math.round(Number(e.target.value) || 0))) || undefined })} /></label>
         <label className="ecx-ph-inline-field"><span className="ecx-ph-label">{tp.countdownMinutes}</span>
-          <input className="ecx-input" type="number" min={0} max={59} value={Number(a.evergreenMinutes ?? 0)} onChange={(e) => setAttrs({ evergreenMinutes: Math.max(0, Math.min(59, Math.round(Number(e.target.value) || 0))) || undefined })} /></label>
+          <TextInput type="number" min={0} max={59} value={Number(a.evergreenMinutes ?? 0)} onChange={(e) => setAttrs({ evergreenMinutes: Math.max(0, Math.min(59, Math.round(Number(e.target.value) || 0))) || undefined })} /></label>
       </div>
       <p className="ecx-placeholder-hint">{tp.countdownEvergreenHint}</p>
     </>
@@ -545,19 +546,19 @@ function CountdownTimeFields({ attrs: a, setAttrs }: { attrs: Record<string, any
       {mode}
       <label className="ecx-ph-row">
         <span className="ecx-ph-label">{tp.countdownTarget}</span>
-        <input className="ecx-input" type="datetime-local" value={tz ? String(a.target ?? "").slice(0, 16) : toLocalInput(a.target)}
+        <input className="ek-input" type="datetime-local" value={tz ? String(a.target ?? "").slice(0, 16) : toLocalInput(a.target)}
           onChange={(e) => setAttrs({ target: e.target.value ? (tz ? e.target.value : new Date(e.target.value).toISOString()) : undefined })} />
       </label>
       <label className="ecx-ph-row">
         <span className="ecx-ph-label">{tp.countdownZone}</span>
-        <select className="ecx-input" aria-label={tp.countdownZone} value={tz} onChange={(e) => {
+        <Select aria-label={tp.countdownZone} value={tz} onChange={(e) => {
           const next = e.target.value, ms = countdownTarget(a);
           // Đổi múi giờ giữ nguyên thời điểm đã đặt: giờ tường mới (hoặc ISO của máy khi về "Theo máy người xem")
           setAttrs({ timezone: next || undefined, ...(Number.isFinite(ms) ? { target: next ? wallInZone(ms, next) : new Date(ms).toISOString() } : {}) });
         }}>
           <option value="">{tp.countdownZoneLocal}</option>
           {COUNTDOWN_ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
-        </select>
+        </Select>
       </label>
     </>
   );
@@ -641,7 +642,7 @@ function CoverEdit({ block, blockProps, setAttrs, labels }: BlockEditProps) {
       <span className="ecx-chip-row" contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
         <span className="ecx-ph-label">{t.background}</span>
         {Object.entries(host.presets?.colors ?? { primary: "#1a597b", black: "#111", muted: "#757575" }).map(([name, c]) => (
-          <button key={name} type="button" className="ecx-chip ecx-chip-swatch" title={name} aria-label={`${t.background}: ${name}`} style={{ background: c }} onClick={() => setAttrs({ overlay: name, opacity: 100 })} />
+          <Chip key={name} className="ecx-chip-swatch" title={name} aria-label={`${t.background}: ${name}`} style={{ background: c }} onClick={() => setAttrs({ overlay: name, opacity: 100 })} />
         ))}
       </span>
     );
@@ -678,9 +679,9 @@ function TableSetup({ block, blockProps }: BlockEditProps) {
     <div {...merge(blockProps, "ecx-table ecx-media-placeholder ecx-ph-table")} data-ecx-placeholder="table">
       <p className="ecx-ph-title"><Table2 className="ecx-icon" aria-hidden />{tp.createTable}</p>
       <form className="ecx-ph-row" contentEditable={false} onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); create(Number(f.get("cols")), Number(f.get("rows"))); }}>
-        <label className="ecx-ph-field"><span className="ecx-ph-label">{tp.columns}</span><input className="ecx-input" name="cols" type="number" min={1} max={12} defaultValue={2} /></label>
-        <label className="ecx-ph-field"><span className="ecx-ph-label">{tp.rows}</span><input className="ecx-input" name="rows" type="number" min={1} max={50} defaultValue={2} /></label>
-        <button type="submit" className="ecx-btn ecx-btn-primary">{tp.create}</button>
+        <label className="ecx-ph-field"><span className="ecx-ph-label">{tp.columns}</span><TextInput name="cols" type="number" min={1} max={12} defaultValue={2} /></label>
+        <label className="ecx-ph-field"><span className="ecx-ph-label">{tp.rows}</span><TextInput name="rows" type="number" min={1} max={50} defaultValue={2} /></label>
+        <Button variant="primary" type="submit">{tp.create}</Button>
       </form>
     </div>
   );

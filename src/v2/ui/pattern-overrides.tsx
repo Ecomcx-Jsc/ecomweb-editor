@@ -5,6 +5,7 @@ import { docFromBlocks, type BNode } from "../core/model";
 import { useMsgs } from "../i18n";
 import { Field, cx } from "./attr-form";
 import { Section } from "./style-controls";
+import { TextInput } from "../../kit";
 
 const ATTR_LABEL = (t: Record<string, string>, attr: string) => t[`attr${attr[0].toUpperCase()}${attr.slice(1)}`] ?? attr;
 
@@ -17,13 +18,13 @@ export function OverrideKeySection({ block, setAttrs }: { block: BNode; setAttrs
   const key = typeof block.attrs.overrideKey === "string" ? block.attrs.overrideKey : "";
   return (
     <Section title={t.allowTitle} defaultOpen={!!key}>
-      <label className="ecx-check">
+      <label className="ek-check">
         <input type="checkbox" checked={!!key} onChange={(e) => setAttrs({ overrideKey: e.target.checked ? `o-${block.id.replace(/[^a-z0-9]/gi, "").toLowerCase().slice(-8)}` : undefined })} /> {t.allow}
       </label>
       <p className="ecx-muted">{t.allowHelp}</p>
       {key && (
         <Field label={t.key}>
-          <input className="ecx-input" value={key} aria-label={t.key} onChange={(e) => { const v = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40); if (OVERRIDE_KEY.test(v)) setAttrs({ overrideKey: v }); }} />
+          <TextInput value={key} aria-label={t.key} onChange={(e) => { const v = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40); if (OVERRIDE_KEY.test(v)) setAttrs({ overrideKey: v }); }} />
         </Field>
       )}
     </Section>
@@ -55,7 +56,7 @@ export function PatternOverridesSection({ block, setAttrs }: { block: BNode; set
           <span className="ecx-field-label">{registry.get(o.type)?.title ?? o.type}</span>
           {o.attrs.filter((a) => a in o.values || a === "content").map((attr) => (
             <Field key={attr} label={ATTR_LABEL(t as unknown as Record<string, string>, attr)}>
-              <input className={cx("ecx-input")} value={current[o.key]?.[attr] ?? ""} placeholder={o.values[attr] || t.followPattern} aria-label={`${o.key}: ${attr}`}
+              <input className={cx("ek-input")} value={current[o.key]?.[attr] ?? ""} placeholder={o.values[attr] || t.followPattern} aria-label={`${o.key}: ${attr}`}
                 onChange={(e) => set(o.key, attr, e.target.value.slice(0, 2000))} />
             </Field>
           ))}

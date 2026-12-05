@@ -3,6 +3,7 @@
 //   lower layers or the v2 foundation files (context, prefs, labels). `import type` may point anywhere except
 //   that core stays framework-free (no React / ProseMirror / DOM UI libraries, not even as types... except React types in registry).
 //   shared/ must not import legacy/ or v2/; legacy/ must not import v2/.
+//   kit/ (shared UI components, usable in any React project) imports nothing else from src/.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, dirname, resolve } from "node:path";
 
@@ -19,6 +20,7 @@ const errors = [];
 const layerOf = (rel) => {
   if (rel.startsWith("legacy/")) return { area: "legacy" };
   if (rel.startsWith("shared/")) return { area: "shared" };
+  if (rel.startsWith("kit/")) return { area: "kit" };
   if (rel.startsWith("v2/")) {
     const seg = rel.split("/")[1];
     const i = ORDER.indexOf(seg);
@@ -47,6 +49,7 @@ for (const file of files) {
     const target = relative(src, resolve(dirname(file), spec));
     const withExt = [target, `${target}.ts`, `${target}.tsx`, `${target}/index.ts`].find((t) => existsSync(join(src, t)) && statSync(join(src, t)).isFile()) ?? target;
     const them = layerOf(withExt);
+    if (me.area === "kit" && them.area !== "kit") errors.push(`${rel}: kit/ must stay standalone, not import ${target}`);
     if (me.area === "shared" && (them.area === "legacy" || them.area === "v2")) errors.push(`${rel}: shared/ must not import ${target}`);
     if (me.area === "legacy" && them.area === "v2") errors.push(`${rel}: legacy/ must not import ${target}`);
     if (me.area === "v2" && them.area === "v2" && !typeOnly && them.level > me.level && me.level >= 0)

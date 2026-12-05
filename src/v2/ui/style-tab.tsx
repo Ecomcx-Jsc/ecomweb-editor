@@ -11,6 +11,7 @@ import { Row, Section, Seg, StateTabs, cx } from "./style-controls";
 import { styleGroups, type StyleGroup } from "./style-supports";
 import { FourInput, SpacingControl, UnitInput } from "./unit-controls";
 import { useMsgs } from "../i18n";
+import { Checkbox, Select, TextInput, Textarea } from "../../kit";
 
 /**
  * Tab Kiểu dáng của khối (attrs.style, @ecomcx/ecomweb-content): một giao diện thống nhất cho chữ, màu, khoảng cách,
@@ -39,7 +40,7 @@ function CustomCssField({ value, onCommit, lt }: { value: string; onCommit(v: st
   const report = scopeCustomCss(draft, ".x");
   return (
     <>
-      <textarea className="ecx-input ecx-css-input" rows={6} spellCheck={false} aria-label={lt.customCss} placeholder={lt.customCssExample} maxLength={CUSTOM_CSS_MAX} value={draft}
+      <Textarea className="ecx-css-input" rows={6} spellCheck={false} aria-label={lt.customCss} placeholder={lt.customCssExample} maxLength={CUSTOM_CSS_MAX} value={draft}
         onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== value) onCommit(draft.trim() ? draft : undefined); }} />
       <p className="ecx-field-help">{lt.customCssHelp}</p>
       {report.dropped.length > 0 && <ul className="ecx-field-warn" role="alert">{report.dropped.map((d) => <li key={d}>{lt.customCssDropped}: {d}</li>)}</ul>}
@@ -58,7 +59,7 @@ function ValueInput({ value, onCommit, check, placeholder, label, inherited }: {
     setBad(false);
     if (v !== String(value ?? "")) onCommit(v);
   };
-  return <input type="text" className="ecx-input" value={text} placeholder={inherited ?? placeholder} aria-label={label} aria-invalid={bad || undefined}
+  return <TextInput type="text" value={text} placeholder={inherited ?? placeholder} aria-label={label} aria-invalid={bad || undefined}
     onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />;
 }
 
@@ -157,10 +158,10 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
   const setHover = (patch: NonNullable<BlockStyle["hover"]>) => set("hover", { ...style.hover, ...patch });
   const shadows = ["sm", "md", "lg", "xl", ...Object.keys(presets?.shadows ?? {}).filter((x) => !["sm", "md", "lg", "xl"].includes(x))];
   const shadowSelect = (value: string | undefined, onPick: (v: string | undefined) => void, label: string, none = true) => (
-    <select className="ecx-input" aria-label={label} value={value ?? ""} onChange={(e) => onPick(e.target.value || undefined)}>
+    <Select aria-label={label} value={value ?? ""} onChange={(e) => onPick(e.target.value || undefined)}>
       <option value="">—</option>{none && <option value="none">{lt.none}</option>}
       {shadows.map((x) => <option key={x} value={x}>{x.toUpperCase()}</option>)}
-    </select>
+    </Select>
   );
   const appearance = `${style.fontWeight ?? ""}${style.fontStyle === "italic" ? "i" : ""}`;
 
@@ -169,10 +170,10 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
     show("typography", TYPO) && <Section title={t.style_typography} modified={has(TYPO)} onReset={() => reset(TYPO)} moreOpen={has(["fontFamily", "letterSpacing", "textDecoration", "textTransform", "textShadow", "writingMode"])}
         more={<>
           {row("fontFamily", t.style_fontFamily,
-            <select className="ecx-input" value={style.fontFamily ?? ""} aria-label={t.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
+            <Select value={style.fontFamily ?? ""} aria-label={t.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
               <option value="">{t.default}</option>
               {fonts.map((f) => <option key={f} value={f}>{(t as unknown as Record<string, string>)[`font_${f}`] ?? f}</option>)}
-            </select>)}
+            </Select>)}
           {row("letterSpacing", t.style_letterSpacing, <ValueInput label={t.style_letterSpacing} value={get("letterSpacing")} inherited={inherited("letterSpacing")} check={ok("letterSpacing")} placeholder="1px, 0.05em" onCommit={(v) => set("letterSpacing", v)} />)}
           {row("decoration", t.style_decoration, <Seg label={t.style_decoration} value={style.textDecoration} onChange={(v) => set("textDecoration", v)}
             options={[["none", "—", t.none], ["underline", "U̲", t.underlineText], ["line-through", "S̶", t.strikeText]]} />)}
@@ -188,13 +189,13 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           <UnitInput label={`${t.style_fontSize}: ${t.custom}`} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} placeholder={inherited("fontSize") ?? "18px"} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
         </>)}
         {row("appearance", t.style_appearance,
-          <select className="ecx-input" value={appearance} aria-label={t.style_appearance} onChange={(e) => {
+          <Select value={appearance} aria-label={t.style_appearance} onChange={(e) => {
             const v = e.target.value;
             commit({ ...style, fontWeight: v.replace("i", "") || undefined, fontStyle: v.endsWith("i") ? "italic" : undefined });
           }}>
             <option value="">{t.default}</option>
             {WEIGHTS.flatMap((w) => [<option key={w} value={w}>{t[`weight_${w}` as keyof EditorLabels]}</option>, <option key={`${w}i`} value={`${w}i`}>{t[`weight_${w}` as keyof EditorLabels]} {t.italicSuffix}</option>])}
-          </select>)}
+          </Select>)}
         {row("lineHeight", t.style_lineHeight, <ValueInput label={t.style_lineHeight} value={get("lineHeight")} inherited={inherited("lineHeight")} check={ok("lineHeight")} placeholder="1.5" onCommit={(v) => set("lineHeight", v == null ? undefined : Number(v))} />)}
         {row("textAlign", t.textAlign, <Seg label={t.textAlign} value={get("textAlign")} onChange={(v) => set("textAlign", v)}
           options={[["left", AlignLeft, t.alignLeft], ["center", AlignCenter, t.alignCenter], ["right", AlignRight, t.alignRight], ["justify", AlignJustify, t.alignJustify]]} />)}
@@ -256,14 +257,14 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
         {(["width", "maxWidth", "minHeight", ...(container ? ["gap" as const] : [])] as const).map((k) =>
           row(k, t[`style_${k}`], <ValueInput label={t[`style_${k}`]} value={get(k)} inherited={inherited(k)} check={ok(k)} placeholder={k === "gap" ? "md, 24px" : "100%, 640px, 60vh"} onCommit={(v) => set(k, v)} />))}
         {container && ([["zIndex", -1, 9999], ["grow", 0, 10], ["order", -10, 10]] as const).map(([k, min, max]) =>
-          row(k, ct[k], <input className="ecx-input" type="number" min={min} max={max} step={1} aria-label={ct[k]} value={get(k) ?? ""} placeholder={inherited(k)}
+          row(k, ct[k], <TextInput type="number" min={min} max={max} step={1} aria-label={ct[k]} value={get(k) ?? ""} placeholder={inherited(k)}
             onChange={(e) => set(k, e.target.value === "" ? undefined : Number(e.target.value))} />))}
         {container && <p className="ecx-field-help">{ct.orderHelp}</p>}
         {fxOk && row("aspectRatio", lt.ratio,
-          <select className="ecx-input" aria-label={lt.ratio} value={style.aspectRatio ?? ""} onChange={(e) => set("aspectRatio", e.target.value || undefined)}>
+          <Select aria-label={lt.ratio} value={style.aspectRatio ?? ""} onChange={(e) => set("aspectRatio", e.target.value || undefined)}>
             <option value="">—</option>
             {["1/1", "4/3", "3/2", "16/9", "21/9", "3/4", "2/3", "9/16"].map((r) => <option key={r} value={r}>{r.replace("/", ":")}</option>)}
-          </select>)}
+          </Select>)}
       </Section>}
 
       {inPart("border") && (groups.has("border") || fxOk || has(["border", "radius"]) || !!(style.hover?.border || style.hover?.shadow || style.hover?.lift)) && <Section title={t.style_border} modified={has(["border", "radius", "shadow"]) || !!(style.hover?.border || style.hover?.shadow || style.hover?.lift)}
@@ -273,7 +274,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
         {hoverOk && borderState === "hover" ? <>
           <ColorInput label={t.style_borderColor} value={style.hover?.border?.color} onChange={(v) => setHover({ border: v ? { color: v } : undefined })} />
           <Row label={lt.shadow}>{shadowSelect(style.hover?.shadow, (v) => setHover({ shadow: v }), `${lt.hover} ${lt.shadow}`, false)}</Row>
-          <label className="ecx-check"><input type="checkbox" checked={!!style.hover?.lift} onChange={(e) => setHover({ lift: e.target.checked || undefined })} /> {lt.lift}</label>
+          <Checkbox checked={!!style.hover?.lift} onChange={(e) => setHover({ lift: e.target.checked || undefined })} label={lt.lift} />
         </> : <>
           {(groups.has("border") || has(["border", "radius"])) && <>
             <FourInput label={t.style_borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={style.border?.width} max={20} units={["px", "em", "rem"]} onChange={(v) => setGroup("border", "width", v)} />
@@ -298,13 +299,13 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
       </Section>}
 
       {part === "advanced" && fxOk && <Section title={lt.sticky} modified={!!style.position} defaultOpen={!!style.position}>
-        <label className="ecx-check"><input type="checkbox" checked={!!style.position} onChange={(e) => set("position", e.target.checked ? { type: "sticky" } : undefined)} /> {lt.sticky}</label>
+        <Checkbox checked={!!style.position} onChange={(e) => set("position", e.target.checked ? { type: "sticky" } : undefined)} label={lt.sticky} />
       </Section>}
 
       {part === "advanced" && <Section title={lt.audience} modified={!!style.audience} defaultOpen={!!style.audience} onReset={() => set("audience", undefined)}>
         <div className="ecx-seg" role="radiogroup" aria-label={lt.audience}>
           {([["", lt.audienceAll], ["guest", lt.audienceGuest], ["user", lt.audienceUser]] as const).map(([k, label]) => (
-            <label key={k} className="ecx-check"><input type="radio" name="ecx-audience" checked={(style.audience ?? "") === k} onChange={() => set("audience", k ? (k as "guest" | "user") : undefined)} /> {label}</label>))}
+            <label key={k} className="ek-check"><input type="radio" name="ecx-audience" checked={(style.audience ?? "") === k} onChange={() => set("audience", k ? (k as "guest" | "user") : undefined)} /> {label}</label>))}
         </div>
         <p className="ecx-field-help">{lt.audienceHelp}</p>
       </Section>}
@@ -315,7 +316,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           const d = iso ? new Date(iso) : null;
           const local = d && Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : "";
           return row(`schedule-${k}`, k === "from" ? lt.scheduleFrom : lt.scheduleUntil,
-            <input className="ecx-input" type="datetime-local" aria-label={k === "from" ? lt.scheduleFrom : lt.scheduleUntil} value={local}
+            <input className="ek-input" type="datetime-local" aria-label={k === "from" ? lt.scheduleFrom : lt.scheduleUntil} value={local}
               onChange={(e) => { const next = { ...(style.schedule ?? {}) }; if (e.target.value) next[k] = new Date(e.target.value).toISOString(); else delete next[k]; set("schedule", Object.keys(next).length ? next : undefined); }} />);
         })}
         <p className="ecx-field-help">{lt.scheduleHelp}</p>
@@ -329,7 +330,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
 
       {show("visibility", ["hide"]) && <Section title={t.style_visibility} modified={has(["hide"])} onReset={() => reset(["hide"])} defaultOpen={has(["hide"])}>
         {(["desktop", "tablet", "mobile"] as const).map((d) => (
-          <label key={d} className="ecx-check"><input type="checkbox" checked={!!style.hide?.includes(d)}
+          <label key={d} className="ek-check"><input type="checkbox" checked={!!style.hide?.includes(d)}
             onChange={(e) => set("hide", e.target.checked ? [...(style.hide ?? []), d] : (style.hide ?? []).filter((x) => x !== d))} /> {t[`hide_${d}`]}</label>
         ))}
       </Section>}

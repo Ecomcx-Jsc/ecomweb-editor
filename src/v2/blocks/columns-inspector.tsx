@@ -9,6 +9,7 @@ import { Row, Section, Seg, cx } from "../ui/style-controls";
 import { byStep } from "../ui/style-tab";
 import { UnitInput } from "../ui/unit-controls";
 import { makeBlock } from "../core/model";
+import { TextInput } from "../../kit";
 
 type Responsive<T> = T | Partial<Record<Device, T>>;
 /** Đọc / ghi giá trị theo khổ (một giá trị trần = base). */
@@ -206,11 +207,11 @@ export function ColumnInspector({ attrs, setAttrs }: BlockEditProps) {
     {/* Liên kết phủ cả cột (cả cột thành một vùng bấm) */}
     <Section title={t.overlayLink} modified={!!href} defaultOpen={!!href}>
       <Row label={t.linkUrl}>
-        <input className="ecx-input" type="url" inputMode="url" aria-label={t.overlayLink} placeholder="https://… / /duong-dan" value={href} onChange={(e) => setAttrs({ href: e.target.value || undefined })} />
+        <TextInput type="url" inputMode="url" aria-label={t.overlayLink} placeholder="https://… / /duong-dan" value={href} onChange={(e) => setAttrs({ href: e.target.value || undefined })} />
         {href && <>
           <p className="ecx-field-help">{t.overlayNote}</p>
           <label className="ecx-check-row"><input type="checkbox" role="switch" className="ecx-switch" checked={attrs.linkTarget === "_blank"} onChange={(e) => setAttrs({ linkTarget: e.target.checked ? "_blank" : undefined })} /> {t.newTab}</label>
-          <input className="ecx-input" aria-label={t.linkLabel} placeholder={t.linkLabel} value={typeof attrs.linkLabel === "string" ? attrs.linkLabel : ""} onChange={(e) => setAttrs({ linkLabel: e.target.value || undefined })} />
+          <TextInput aria-label={t.linkLabel} placeholder={t.linkLabel} value={typeof attrs.linkLabel === "string" ? attrs.linkLabel : ""} onChange={(e) => setAttrs({ linkLabel: e.target.value || undefined })} />
         </>}
       </Row>
     </Section>

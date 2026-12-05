@@ -10,6 +10,7 @@ import { inlineLength, makeBlock, type BNode } from "../core/model";
 import { charToPos, docToInline, inlineToDoc, sameInline, type SchemaKind } from "./rich-schema";
 import type { BlockProps } from "../core/registry";
 import type { EditorStore } from "../core/store";
+import { aiDecorations } from "./ai-decoration";
 import { pasteIntoBlock } from "./paste";
 import { flatten } from "../core/ops";
 
@@ -65,7 +66,7 @@ export function RichText(props: RichTextProps) {
 
   useLayoutEffect(() => {
     const el = elRef.current!;
-    const state = EditorState.create({ doc: inlineToDoc(lastValue.current, schemaKind(propsRef.current)), plugins: [richKeymap(store, ui, propsRef, () => ctx.prefs.get().keepCaretInsideBlock), selectionReporter(store, ui, propsRef)] });
+    const state = EditorState.create({ doc: inlineToDoc(lastValue.current, schemaKind(propsRef.current)), plugins: [richKeymap(store, ui, propsRef, () => ctx.prefs.get().keepCaretInsideBlock), selectionReporter(store, ui, propsRef), aiDecorations] });
     const view = new EditorView({ mount: el }, {
       state,
       editable: () => propsRef.current.editable !== false,
@@ -132,7 +133,7 @@ export function RichText(props: RichTextProps) {
       },
     });
     viewRef.current = view;
-    richViews.set(key, view);
+    if (editable) richViews.set(key, view);
     el.setAttribute("data-ecx-rich", "");
     if (propsRef.current.field) el.setAttribute("data-ecx-field", propsRef.current.field);
     syncEmpty(view);
@@ -143,7 +144,7 @@ export function RichText(props: RichTextProps) {
     };
     // Tạo lại khi đổi phần tử (h2 → h4: React thay thẻ mới); giá trị mới đồng bộ ở effect dưới
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, props.tagName]);
+  }, [key, props.tagName, editable]);
 
   // Giá trị đổi từ ngoài (hoàn tác, nối khối, cộng tác) → thay nội dung, giữ con trỏ trong giới hạn
   useLayoutEffect(() => {
@@ -215,7 +216,7 @@ type PropsRef = { current: RichTextProps };
  * Đọc lại vùng chọn từ DOM trước khi xử lý phím: phím di chuyển (End, Home, chuột) đổi vùng chọn của DOM nhưng
  * ProseMirror chỉ biết khi sự kiện selectionchange tới (bất đồng bộ) — gõ nhanh "End rồi Enter" sẽ dùng vùng chọn cũ.
  */
-function syncSelection(view: EditorView | undefined): EditorState | null {
+export function syncSelection(view: EditorView | undefined): EditorState | null {
   if (!view) return null;
   (view as unknown as { domObserver?: { flush?(): void } }).domObserver?.flush?.();
   return view.state;

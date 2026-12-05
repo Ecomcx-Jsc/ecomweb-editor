@@ -75,14 +75,22 @@ export interface EditorHost {
    * Trợ lý AI (ứng dụng gọi nhà cung cấp, trình soạn chỉ gửi chữ và nhận chữ). Không có → không hiện menu AI.
    * `task`: rewrite | shorten | expand | fix | summarize | translate | custom. Lỗi: ném Error có thông báo cho người dùng.
    */
+  /** Báo ngắn cho người dùng (toast của ứng dụng). Không có → trình soạn dùng hộp thoại của trình duyệt. */
+  notify?(message: string, tone?: "info" | "success" | "error"): void;
   ai?: {
-    run(task: string, text: string, opts?: { language?: string; instruction?: string }): Promise<string>;
+    run(task: string, text: string, opts?: { language?: string; instruction?: string; signal?: AbortSignal; onText?: AiStreamText }): Promise<string>;
     /** Viết nội dung mới theo yêu cầu; `nodes` là khối dạng lưu (tiêu đề, danh sách…) — có thì chèn đúng khối, không thì tách `text` thành đoạn văn. */
-    write?(prompt: string): Promise<{ text: string; nodes?: unknown[] }>;
+    write?(prompt: string, opts?: { signal?: AbortSignal; onText?: AiStreamText }): Promise<{ text: string; nodes?: unknown[] }>;
     /** Mô tả (alt) cho ảnh trong thư viện media; không có = khối Ảnh không hiện nút AI. */
     altText?(mediaId: number, language?: string): Promise<string>;
   };
 }
+
+/**
+ * Stream chữ của AI (không bắt buộc): gọi với TOÀN BỘ chữ đã nhận sau mỗi mẩu (markdown với `write`), "" = bắt đầu lại.
+ * Trình soạn vẽ ngay tại chỗ để người dùng thấy AI đang viết; kết quả cuối vẫn là giá trị trả về của run / write.
+ */
+export type AiStreamText = (text: string) => void;
 
 /** Nội dung lưu (ContentDoc của @ecomcx/ecomweb-content). */
 export interface SavedContent { version: number; blocks: Array<{ type: string; data: unknown; id?: string }> }

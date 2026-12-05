@@ -6,6 +6,7 @@ import { onAnimationsChange, pluginAnimations } from "../../shared/animation-sto
 import { useEditor, useEditorState } from "../context";
 import { useMsgs } from "../i18n";
 import { Row, Section, Seg, cx } from "./style-controls";
+import { Checkbox, Select } from "../../kit";
 
 /**
  * Mục "Chuyển động" của tab Kiểu dáng (attrs.style.motion, @ecomcx/ecomweb-content 1.16): hiệu ứng khi cuộn tới và khi rê chuột,
@@ -60,10 +61,10 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
           options={MOTION_IN.map((id) => ({ id, label: t.in[id], thumb: motionInThumb(id) }))}
           onChange={(v) => (v === undefined ? set({ in: undefined, duration: undefined, delay: undefined, repeat: undefined, stagger: undefined }) : set({ in: v }, true))} />
         {plugin.length > 0 && (
-          <select className="ecx-input" aria-label={t.more} value={isPlugin ? m.in : ""} onChange={(e) => e.target.value && set({ in: e.target.value }, true)}>
+          <Select aria-label={t.more} value={isPlugin ? m.in : ""} onChange={(e) => e.target.value && set({ in: e.target.value }, true)}>
             <option value="">{t.more}…</option>
             {[...groups].map(([g, list]) => <optgroup key={g} label={g}>{list.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</optgroup>)}
-          </select>
+          </Select>
         )}
         {isPlugin && !plugin.some((e) => e.id === m.in) && <p className="ecx-muted">{m.in}</p>}
       </Row>
@@ -75,17 +76,17 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
               options={[["fast", t.fast, t.fast], ["normal", t.normal, t.normal], ["slow", t.slow, t.slow]]} />
           </Row>
           <Row label={t.ease}>
-            <select className="ecx-input" aria-label={t.ease} value={m.ease ?? "smooth"} onChange={(e) => set({ ease: e.target.value === "smooth" ? undefined : (e.target.value as Motion["ease"]) }, true)}>
+            <Select aria-label={t.ease} value={m.ease ?? "smooth"} onChange={(e) => set({ ease: e.target.value === "smooth" ? undefined : (e.target.value as Motion["ease"]) }, true)}>
               {MOTION_EASE.map((id) => <option key={id} value={id}>{t.eases[id]}</option>)}
-            </select>
+            </Select>
           </Row>
           <Row label={t.delay}>
-            <select className="ecx-input" aria-label={t.delay} value={m.delay ?? 0} onChange={(e) => set({ delay: Number(e.target.value) || undefined }, true)}>
+            <Select aria-label={t.delay} value={m.delay ?? 0} onChange={(e) => set({ delay: Number(e.target.value) || undefined }, true)}>
               {[...new Set([...DELAYS, m.delay ?? 0])].sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d} ms</option>)}
-            </select>
+            </Select>
           </Row>
-          {container && <label className="ecx-check"><input type="checkbox" checked={!!m.stagger} onChange={(e) => set({ stagger: e.target.checked || undefined }, true)} /> {t.stagger}</label>}
-          <label className="ecx-check"><input type="checkbox" checked={!!m.repeat} onChange={(e) => set({ repeat: e.target.checked || undefined })} /> {t.repeat}</label>
+          {container && <Checkbox checked={!!m.stagger} onChange={(e) => set({ stagger: e.target.checked || undefined }, true)} label={t.stagger} />}
+          <Checkbox checked={!!m.repeat} onChange={(e) => set({ repeat: e.target.checked || undefined })} label={t.repeat} />
           <button type="button" className="ecx-link-btn" onClick={() => previewMotion(blockId ? ui.blockEl(blockId) : null, m)}><Play className="ecx-icon ecx-icon-sm" aria-hidden /> {t.preview}</button>
         </>
       )}
@@ -95,10 +96,10 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
       </Row>
       {!m.in && !m.loop && (
         <Row label={t.parallax}>
-          <select className="ecx-input" aria-label={t.parallax} value={m.parallax ?? ""} onChange={(e) => set({ parallax: (e.target.value || undefined) as Motion["parallax"] })}>
+          <Select aria-label={t.parallax} value={m.parallax ?? ""} onChange={(e) => set({ parallax: (e.target.value || undefined) as Motion["parallax"] })}>
             <option value="">{t.none}</option>
             {MOTION_PARALLAX.map((id) => <option key={id} value={id}>{t.parallaxes[id]}</option>)}
-          </select>
+          </Select>
         </Row>
       )}
       <Row label={t.hover}>

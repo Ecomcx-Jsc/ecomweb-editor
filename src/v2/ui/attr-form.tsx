@@ -13,6 +13,7 @@ import { PickTiles, frameThumb, iconHoverThumb } from "./option-thumbs";
 import { mediaSrcsets } from "../core/media";
 import { mediaAttrs } from "./media-actions";
 import type { MediaKind } from "../../shared/types";
+import { Button, Checkbox, Select, TextInput, Textarea } from "../../kit";
 
 export const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -91,13 +92,13 @@ function ChoiceField({ hint, attrs, value, set, label }: { hint: AttrHint; attrs
   const { labels } = useEditor();
   const list = useChoices(hint.choice?.kind, hint.choice?.args?.(attrs));
   const v = value == null ? "" : String(value);
-  if (list === null) return <input className="ecx-input" aria-label={label} value={v} onChange={(e) => set(e.target.value)} />;
+  if (list === null) return <TextInput aria-label={label} value={v} onChange={(e) => set(e.target.value)} />;
   return (
-    <select className="ecx-input" aria-label={label} value={v} disabled={list === undefined} onChange={(e) => set(e.target.value || undefined)}>
+    <Select aria-label={label} value={v} disabled={list === undefined} onChange={(e) => set(e.target.value || undefined)}>
       <option value="">{list === undefined ? labels.choiceLoading : labels.choiceSelect}</option>
       {list?.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
       {v && list && !list.some((c) => c.value === v) && <option value={v}>{v} {labels.choiceMissing}</option>}
-    </select>
+    </Select>
   );
 }
 
@@ -106,12 +107,12 @@ function MultiChoiceField({ hint, attrs, value, set, label }: { hint: AttrHint; 
   const { labels } = useEditor();
   const list = useChoices(hint.choice?.kind, hint.choice?.args?.(attrs));
   const picked = new Set(String(value ?? "").split(",").map((x) => x.trim()).filter(Boolean));
-  if (list === null) return <input className="ecx-input" aria-label={label} value={String(value ?? "")} onChange={(e) => set(e.target.value || undefined)} />;
+  if (list === null) return <TextInput aria-label={label} value={String(value ?? "")} onChange={(e) => set(e.target.value || undefined)} />;
   if (list === undefined) return <span className="ecx-muted">{labels.choiceLoading}</span>;
   const toggle = (v: string) => { const next = new Set(picked); if (next.has(v)) next.delete(v); else next.add(v); set(next.size ? [...next].join(",") : undefined); };
   return (
     <div className="ecx-multichoice" role="group" aria-label={label}>
-      {list.map((c) => <label key={c.value} className="ecx-check"><input type="checkbox" checked={picked.has(c.value)} onChange={() => toggle(c.value)} /> {c.label}</label>)}
+      {list.map((c) => <Checkbox key={c.value} checked={picked.has(c.value)} onChange={() => toggle(c.value)} label={c.label} />)}
       {!list.length && <span className="ecx-muted">{labels.choiceSelect}</span>}
     </div>
   );
@@ -146,7 +147,7 @@ function PickerField({ hint, attrs, value, set, label }: { hint: AttrHint; attrs
     Promise.resolve(host.choices(kind, { ...args, ids: missing })).then((l) => { if (live) setNames((n) => ({ ...n, ...Object.fromEntries(l.map((c) => [c.value, c.label])) })); }, () => {});
     return () => { live = false; };
   }, [kind, argKey, missing, host]);
-  if (results === null) return <input className="ecx-input" aria-label={label} value={String(value ?? "")} placeholder="12, 7, 31" onChange={(e) => set(e.target.value || undefined)} />;
+  if (results === null) return <TextInput aria-label={label} value={String(value ?? "")} placeholder="12, 7, 31" onChange={(e) => set(e.target.value || undefined)} />;
   const write = (next: string[]) => set(next.length ? next.join(",") : undefined);
   const move = (i: number, d: number) => { const n = ids.slice(); const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; write(n); };
   const free = (results ?? []).filter((c) => !ids.includes(c.value));
@@ -164,7 +165,7 @@ function PickerField({ hint, attrs, value, set, label }: { hint: AttrHint; attrs
           ))}
         </ol>
       )}
-      <input className="ecx-input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={labels.pickerSearch} aria-label={`${label}: ${labels.pickerSearch}`} />
+      <TextInput type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={labels.pickerSearch} aria-label={`${label}: ${labels.pickerSearch}`} />
       <ul className="ecx-picker-list" role="listbox" aria-label={label}>
         {results === undefined && <li className="ecx-muted">{labels.choiceLoading}</li>}
         {results && !free.length && <li className="ecx-muted">{labels.pickerEmpty}</li>}
@@ -189,7 +190,7 @@ function SizeField({ hint, value, set, label }: { hint: AttrHint; value: unknown
       </div>
       <span className="ecx-range-row">
         <input type="range" min={0} max={400} step={4} value={num ?? 0} aria-label={`${label} (px)`} onChange={(e) => set(Number(e.target.value) ? `${e.target.value}px` : undefined)} />
-        <input className="ecx-input ecx-size-num" type="number" min={0} max={2000} value={num ?? ""} placeholder="px" aria-label={`${label} (px)`} onChange={(e) => set(e.target.value === "" ? undefined : `${Math.max(0, Number(e.target.value))}px`)} />
+        <TextInput className="ecx-size-num" type="number" min={0} max={2000} value={num ?? ""} placeholder="px" aria-label={`${label} (px)`} onChange={(e) => set(e.target.value === "" ? undefined : `${Math.max(0, Number(e.target.value))}px`)} />
       </span>
       {v && !px && !presets.includes(v) && <span className="ecx-muted">{v}</span>}
     </div>
@@ -246,9 +247,9 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
         const parse = (v: string) => (v === "" ? undefined : num ? Number(v) : v);
         switch (hint.control ?? controlOf(spec)) {
           case "checkbox":
-            return <div key={k}><label className="ecx-check"><input type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} /> {label}</label>{help}</div>;
+            return <div key={k}><Checkbox checked={!!value} onChange={(e) => set(e.target.checked)} label={label} />{help}</div>;
           case "newTab":
-            return <label key={k} className="ecx-check"><input type="checkbox" checked={value === "_blank"} onChange={(e) => set(e.target.checked ? "_blank" : undefined)} /> {labels.openInNewTab}</label>;
+            return <Checkbox key={k} checked={value === "_blank"} onChange={(e) => set(e.target.checked ? "_blank" : undefined)} label={labels.openInNewTab} />;
           case "segmented": {
             // Ô có hình minh hoạ (khung icon, hiệu ứng rê chuột…): thẻ hình hai lớp thay cho dãy nút chữ
             const thumbs = ATTR_THUMBS[`${type.name}.${k}`];
@@ -262,10 +263,10 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
               return <Field key={k} label={label} group><SegText label={label} value={value == null ? undefined : String(value)} options={list} onChange={(v) => set(v === undefined ? undefined : parse(v))} />{help}</Field>;
             return (
               <Field key={k} label={label}>
-                <select className="ecx-input" value={value == null ? "" : String(value)} onChange={(e) => set(parse(e.target.value))}>
+                <Select value={value == null ? "" : String(value)} onChange={(e) => set(parse(e.target.value))}>
                   {spec.default === undefined && <option value="">—</option>}
                   {opts().map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-                </select>
+                </Select>
                 {help}
               </Field>
             );
@@ -297,32 +298,32 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
             const id = `ecx-sug-${type.name}-${k}`;
             return (
               <Field key={k} label={label}>
-                <input className="ecx-input" list={id} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} />
+                <TextInput list={id} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} />
                 <datalist id={id}>{hint.suggestions?.map((x) => <option key={x} value={x} />)}</datalist>
                 {help}
               </Field>
             );
           }
           case "number":
-            return <Field key={k} label={label}><input className="ecx-input" type="number" min={spec.min} max={spec.max} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />{help}</Field>;
+            return <Field key={k} label={label}><TextInput type="number" min={spec.min} max={spec.max} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />{help}</Field>;
           case "code":
-            return <Field key={k} label={label}><textarea className="ecx-input ecx-code-input" rows={6} spellCheck={false} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} />{help}</Field>;
+            return <Field key={k} label={label}><Textarea className="ecx-code-input" rows={6} spellCheck={false} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} />{help}</Field>;
           case "textarea":
-            return <Field key={k} label={label}><textarea className="ecx-input" rows={3} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} />{help}</Field>;
+            return <Field key={k} label={label}><Textarea rows={3} value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} />{help}</Field>;
           case "color":
             return <div key={k} className="ecx-field"><ColorInput label={label} value={value == null ? undefined : String(value)} onChange={(v) => set(v)} />{help}</div>;
           case "media":
             return (
               <Field key={k} label={label}>
                 <span className="ecx-color-row">
-                  <input className="ecx-input" type="url" value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} placeholder="https://…" />
-                  {host.media && <button type="button" className="ecx-btn" onClick={async () => { const tn = String((type as { name?: string }).name ?? type); const mk: MediaKind = MEDIA_KIND[`${tn}.${k}`] ?? "image"; const [m] = await host.media!.pick({ kind: mk, multiple: false }); if (m && mk !== "image") { onChange(k === "src" && mk !== "lottie" ? mediaAttrs(mk, [m]) : { [k]: m.url }); return; } if (m) onChange({ [k]: m.url, ...(k === "src" ? { mediaId: m.id, alt: attrs.alt ?? (m.alt || undefined), width: m.width ?? undefined, height: m.height ?? undefined, ...mediaSrcsets(m) } : {}) /* đổi ảnh thì kích thước khai báo theo ảnh mới (không giữ cỡ ảnh cũ → méo tỉ lệ / nhảy layout) */ }); }}>{MEDIA_KIND[`${String((type as { name?: string }).name ?? type)}.${k}`] ? labels.chooseFile : labels.chooseImage}</button>}
+                  <TextInput type="url" value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} placeholder="https://…" />
+                  {host.media && <Button onClick={async () => { const tn = String((type as { name?: string }).name ?? type); const mk: MediaKind = MEDIA_KIND[`${tn}.${k}`] ?? "image"; const [m] = await host.media!.pick({ kind: mk, multiple: false }); if (m && mk !== "image") { onChange(k === "src" && mk !== "lottie" ? mediaAttrs(mk, [m]) : { [k]: m.url }); return; } if (m) onChange({ [k]: m.url, ...(k === "src" ? { mediaId: m.id, alt: attrs.alt ?? (m.alt || undefined), width: m.width ?? undefined, height: m.height ?? undefined, ...mediaSrcsets(m) } : {}) /* đổi ảnh thì kích thước khai báo theo ảnh mới (không giữ cỡ ảnh cũ → méo tỉ lệ / nhảy layout) */ }); }}>{MEDIA_KIND[`${String((type as { name?: string }).name ?? type)}.${k}`] ? labels.chooseFile : labels.chooseImage}</Button>}
                 </span>
                 {help}
               </Field>
             );
           default:
-            return <Field key={k} label={label}><input className="ecx-input" type={controlOf(spec) === "url" ? "url" : "text"} value={value == null ? "" : String(value)} placeholder={hintText(hint, "placeholder", lang)} onChange={(e) => set(e.target.value)} />{help}</Field>;
+            return <Field key={k} label={label}><TextInput type={controlOf(spec) === "url" ? "url" : "text"} value={value == null ? "" : String(value)} placeholder={hintText(hint, "placeholder", lang)} onChange={(e) => set(e.target.value)} />{help}</Field>;
         }
   }
 }

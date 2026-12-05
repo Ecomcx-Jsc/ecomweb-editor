@@ -27,6 +27,8 @@ export function SectionAdder() {
     if (!doc) return;
     const move = (e: MouseEvent) => {
       if (ui.drag || ui.zoomOut || ui.inserter) return setSpot(null);
+      // Chuột đang ở trên giao diện nổi trong khung soạn (hộp AI…): nút nằm ở trang ngoài sẽ đè lên và cướp cú bấm
+      if ((e.target as Element | null)?.closest?.("[data-ecx-ui]")) return setSpot(null);
       const docId = store.activeDocId;
       const d = store.getState().docs[docId];
       if (!d || d.mode !== "default" || !d.blocks.length) return setSpot(null);

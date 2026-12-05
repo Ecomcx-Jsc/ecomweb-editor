@@ -4,6 +4,7 @@ import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { Row, Section, cx } from "./style-controls";
 import { UnitInput } from "./unit-controls";
+import { Select } from "../../kit";
 
 type State = "normal" | "hover" | "active";
 /** Ô rời mà phần (attrs.parts) chưa thay được — luôn hiện ở khối đã chia phần. */
@@ -82,10 +83,10 @@ function ControlField({ name, spec, value, device, onChange }: { name: string; s
   const opts = t.opt as Record<string, string>;
   return (
     <Row label={label} device={dev}>
-      <select className="ecx-input" aria-label={label} value={typeof v === "string" ? v : ""} onChange={(e) => set(e.target.value || undefined)}>
+      <Select aria-label={label} value={typeof v === "string" ? v : ""} onChange={(e) => set(e.target.value || undefined)}>
         <option value="">{typeof inherited === "string" ? `↳ ${opts[inherited] ?? inherited}` : "—"}</option>
         {spec.options?.map((o) => { const x = optionValue(o); return <option key={x} value={x}>{opts[x] ?? x}</option>; })}
-      </select>
+      </Select>
     </Row>
   );
 }

@@ -5,6 +5,7 @@ import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { GradientField } from "./layout-panel";
 import { Row, Section, Seg, StateTabs, cx } from "./style-controls";
+import { Button, Checkbox, Select, TextInput } from "../../kit";
 
 /** Điểm lấy nét chọn nhanh: lưới 3×3 (trên-trái … dưới-phải). */
 const POSITIONS = ["0% 0%", "50% 0%", "100% 0%", "0% 50%", "50% 50%", "100% 50%", "0% 100%", "50% 100%", "100% 100%"];
@@ -101,17 +102,17 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
       {!cover && ovShown === "image" && (
         <Row label={t.image}>
           <div className="ecx-bg-actions">
-            {host.media && <button type="button" className="ecx-btn" onClick={pickOverlayImage}>{bg.overlayImage ? t.replace : t.choose}</button>}
-            {bg.overlayImage && <button type="button" className="ecx-btn" onClick={() => setBg({ overlayImage: undefined })}>{t.remove}</button>}
+            {host.media && <Button onClick={pickOverlayImage}>{bg.overlayImage ? t.replace : t.choose}</Button>}
+            {bg.overlayImage && <Button onClick={() => setBg({ overlayImage: undefined })}>{t.remove}</Button>}
           </div>
         </Row>
       )}
       {!cover && hasOv && (
         <Row label={t.overlayBlend}>
-          <select className="ecx-input" aria-label={t.overlayBlend} value={bg.overlayBlend ?? ""} onChange={(e) => setBg({ overlayBlend: e.target.value || undefined })}>
+          <Select aria-label={t.overlayBlend} value={bg.overlayBlend ?? ""} onChange={(e) => setBg({ overlayBlend: e.target.value || undefined })}>
             <option value="">{t.blendNormal}</option>
             {BLENDS.map((x) => <option key={x} value={x}>{(t as Record<string, string>)[`blend_${x.replace(/-/g, "_")}`] ?? x}</option>)}
-          </select>
+          </Select>
         </Row>
       )}
       {(hasOv || (cover && attrs.src)) && (
@@ -153,11 +154,11 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
                 <div className="ecx-bg-image">
                   {(image ?? inherited) && <img src={image ?? inherited} alt="" className={cx("ecx-bg-thumb", !image && "is-inherited")} style={{ objectPosition: focal ?? bg.position?.base ?? "50% 50%" }} />}
                   <div className="ecx-bg-actions">
-                    {host.media && <button type="button" className="ecx-btn" onClick={pick}>{image ? t.replace : t.choose}</button>}
-                    {image && <button type="button" className="ecx-btn" onClick={() => setImage(undefined)}>{t.remove}</button>}
+                    {host.media && <Button onClick={pick}>{image ? t.replace : t.choose}</Button>}
+                    {image && <Button onClick={() => setImage(undefined)}>{t.remove}</Button>}
                   </div>
                   {!host.media && (
-                    <input className="ecx-input" value={url} placeholder="https://…" aria-label={t.url}
+                    <TextInput value={url} placeholder="https://…" aria-label={t.url}
                       onChange={(e) => setUrl(e.target.value)} onBlur={() => { setImage(url.trim() || undefined); setUrl(""); }} />
                   )}
                   {inherited && !image && <p className="ecx-muted">{t.inherited}</p>}
@@ -165,7 +166,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
               </Row>
               {!cover && (
                 <Row label={t.video}>
-                  <input className="ecx-input" type="url" inputMode="url" aria-label={t.video} placeholder="/uploads/video.mp4" value={bg.video ?? ""} onChange={(e) => setBg({ video: e.target.value.trim() || undefined })} />
+                  <TextInput type="url" inputMode="url" aria-label={t.video} placeholder="/uploads/video.mp4" value={bg.video ?? ""} onChange={(e) => setBg({ video: e.target.value.trim() || undefined })} />
                   <p className="ecx-field-help">{t.videoHint}</p>
                 </Row>
               )}
@@ -187,8 +188,8 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
                       })}
                     </div>
                   </Row>
-                  {!cover && <label className="ecx-check"><input type="checkbox" checked={!!bg.repeat} onChange={(e) => setBg({ repeat: e.target.checked || undefined })} /> {t.repeat}</label>}
-                  <label className="ecx-check"><input type="checkbox" checked={cover ? !!attrs.fixed : !!bg.fixed} onChange={(e) => (cover ? setAttrs({ fixed: e.target.checked || undefined }) : setBg({ fixed: e.target.checked || undefined }))} /> {t.fixed}</label>
+                  {!cover && <Checkbox checked={!!bg.repeat} onChange={(e) => setBg({ repeat: e.target.checked || undefined })} label={t.repeat} />}
+                  <Checkbox checked={cover ? !!attrs.fixed : !!bg.fixed} onChange={(e) => (cover ? setAttrs({ fixed: e.target.checked || undefined }) : setBg({ fixed: e.target.checked || undefined }))} label={t.fixed} />
                   {!cover && (
                     <>
                       <Row label={`${t.imageOpacity}: ${bg.imageOpacity ?? 100}%`}>
@@ -198,10 +199,10 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
                         <input type="range" min={0} max={40} step={1} value={bg.imageBlur ?? 0} aria-label={t.imageBlur} onChange={(e) => setBg({ imageBlur: Number(e.target.value) || undefined })} />
                       </Row>
                       <Row label={t.imageBlend}>
-                        <select className="ecx-input" aria-label={t.imageBlend} value={bg.imageBlend ?? ""} onChange={(e) => setBg({ imageBlend: e.target.value || undefined })}>
+                        <Select aria-label={t.imageBlend} value={bg.imageBlend ?? ""} onChange={(e) => setBg({ imageBlend: e.target.value || undefined })}>
                           <option value="">{t.blendNormal}</option>
                           {BLENDS.map((x) => <option key={x} value={x}>{(t as Record<string, string>)[`blend_${x.replace(/-/g, "_")}`] ?? x}</option>)}
-                        </select>
+                        </Select>
                       </Row>
                     </>
                   )}

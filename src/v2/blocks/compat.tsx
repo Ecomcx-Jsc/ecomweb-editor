@@ -10,6 +10,7 @@ import { InnerBlocks } from "../canvas/block-list";
 import { fromRich, makeBlock } from "../core/model";
 import type { BlockEditProps, BlockTypeRegistry } from "../core/registry";
 import { RichText } from "../text/rich-text";
+import { TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -62,8 +63,8 @@ function AutoField({ name, spec, label, value, required, set }: { name: string; 
     <label className="ecx-ph-field" htmlFor={id} data-field={name} contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
       {head}
       {control === "text" || control === "textarea"
-        ? <TextPlaceholder id={id} value={String(value ?? "")} onChange={(v) => set(v)} placeholder={`${label}…`} multiline={control === "textarea"} required={required} label={label} className="ecx-input" />
-        : <input id={id} className="ecx-input" type={num ? "number" : "url"} inputMode={num ? "decimal" : "url"} min={spec.min} max={spec.max} placeholder={num ? "0" : "https://…"} required={required}
+        ? <TextPlaceholder id={id} value={String(value ?? "")} onChange={(v) => set(v)} placeholder={`${label}…`} multiline={control === "textarea"} required={required} label={label} className="ek-input" />
+        : <TextInput id={id} type={num ? "number" : "url"} inputMode={num ? "decimal" : "url"} min={spec.min} max={spec.max} placeholder={num ? "0" : "https://…"} required={required}
             value={value == null ? "" : String(value)} aria-invalid={bad || undefined} onChange={(e) => set(e.target.value === "" ? undefined : num ? Number(e.target.value) : e.target.value.trim())} />}
       {bad && <span className="ecx-media-error" role="alert">{tp.linkInvalid}</span>}
     </label>

@@ -23,6 +23,7 @@ import { styleGroups } from "./style-supports";
 import { ColorInput } from "./color-field";
 import { UnitInput } from "./unit-controls";
 import { useMsgs } from "../i18n";
+import { Checkbox, Select, TextInput, Textarea } from "../../kit";
 
 // Nền của Nhóm / Cột nằm ở tab Kiểu dáng như bộ khối lớn; ảnh bìa: nền là nội dung chính nên ở Cài đặt
 const BG_IN_SETTINGS = new Set(["cover"]);
@@ -111,15 +112,15 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
               {styled && <StyleTab type={first.type} style={first.attrs.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="advanced"
                 structure={single && TAGGED.has(first.type) && (
                   <Row label={t.htmlTag} onReset={first.attrs.tagName ? () => setAttrs({ tagName: undefined }) : undefined}>
-                    <select className="ecx-input" aria-label={t.htmlTag} value={String(first.attrs.tagName ?? "div")} onChange={(e) => setAttrs({ tagName: e.target.value === "div" ? undefined : e.target.value })}>
+                    <Select aria-label={t.htmlTag} value={String(first.attrs.tagName ?? "div")} onChange={(e) => setAttrs({ tagName: e.target.value === "div" ? undefined : e.target.value })}>
                       {CONTAINER_TAGS.map((x) => <option key={x} value={x}>{x}</option>)}
-                    </select>
+                    </Select>
                   </Row>
                 )} />}
               {nodes.length === 1 && (
                 <Section title={t.advanced} defaultOpen>
-                  <Field label={attrName("anchor", labels.lang) ?? "anchor"}><input className="ecx-input" value={String(first.attrs.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>
-                  <Field label={attrName("className", labels.lang) ?? "className"}><input className="ecx-input" value={String(first.attrs.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>
+                  <Field label={attrName("anchor", labels.lang) ?? "anchor"}><TextInput value={String(first.attrs.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>
+                  <Field label={attrName("className", labels.lang) ?? "className"}><TextInput value={String(first.attrs.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>
                 </Section>
               )}
               {single && <OverrideKeySection block={first} setAttrs={setAttrs} />}
@@ -171,29 +172,29 @@ function ControlFields({ panel, attrs, setAttrs }: { panel: BlockPanel; attrs: R
         if (spec.type === "length") return <UnitInput key={name} label={label} value={v} onChange={set} />;
         if (spec.type === "enum") return (
           <Field key={name} label={label}>
-            <select className="ecx-input" value={v ?? ""} onChange={(e) => set(e.target.value)}>
+            <Select value={v ?? ""} onChange={(e) => set(e.target.value)}>
               <option value="">—</option>
               {spec.options?.map((o) => { const val = optionValue(o); return <option key={val} value={val}>{(typeof o === "object" && tr(o.label)) || val}</option>; })}
-            </select>
+            </Select>
           </Field>
         );
         // Kiểu chỉ có ô (content 1.23): giá trị không hợp lệ (controlValue) được báo, vẫn giữ để người soạn sửa
         const invalid = v !== undefined && v !== "" && controlValue(spec, v) === undefined;
         if (spec.type === "boolean") return (
-          <label key={name} className="ecx-check"><input type="checkbox" checked={v === true} onChange={(e) => set(e.target.checked || undefined)} /> {label}</label>
+          <Checkbox key={name} checked={v === true} onChange={(e) => set(e.target.checked || undefined)} label={label} />
         );
         if (spec.type === "string" || spec.type === "url" || spec.type === "textarea" || spec.type === "datetime") return (
           <Field key={name} label={label}>
             {spec.type === "textarea"
-              ? <textarea className="ecx-input" rows={4} maxLength={spec.maxLength ?? 5000} value={typeof v === "string" ? v : ""} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value)} />
+              ? <Textarea rows={4} maxLength={spec.maxLength ?? 5000} value={typeof v === "string" ? v : ""} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value)} />
               : spec.type === "datetime"
-                ? <input className="ecx-input" type="datetime-local" value={toLocal(v)} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value ? new Date(e.target.value).toISOString() : undefined)} />
-                : <input className="ecx-input" type={spec.type === "url" ? "url" : "text"} maxLength={spec.type === "string" ? spec.maxLength ?? 200 : 2048} value={typeof v === "string" ? v : ""} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value)} />}
+                ? <input className="ek-input" type="datetime-local" value={toLocal(v)} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value ? new Date(e.target.value).toISOString() : undefined)} />
+                : <TextInput type={spec.type === "url" ? "url" : "text"} maxLength={spec.type === "string" ? spec.maxLength ?? 200 : 2048} value={typeof v === "string" ? v : ""} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value)} />}
           </Field>
         );
         return (
           <Field key={name} label={label}>
-            <input className="ecx-input" type="number" min={spec.min} max={spec.max} value={v ?? ""} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />
+            <TextInput type="number" min={spec.min} max={spec.max} value={v ?? ""} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />
           </Field>
         );
       })}

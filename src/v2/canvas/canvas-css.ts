@@ -4,6 +4,27 @@
  */
 export const CANVAS_CSS = String.raw`
 :root { --ecx-ui-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif; --ecx-ui: #1a597b; --ecx-ui-nested: #f26251; --ecx-ui-soft: color-mix(in srgb, var(--ecx-ui) 8%, transparent); color-scheme: light; }
+.ecx-change-section { position: relative; margin-inline: auto; --ecx-change-color: var(--ecx-color-warning, #9b630a); }
+.ecx-change-section[data-ecx-change] { outline: 2px solid var(--ecx-change-color); outline-offset: -2px; }
+.ecx-change-section[data-ecx-change="new"] { --ecx-change-color: var(--ecx-color-success, #1b7b49); }
+.ecx-change-section[data-ecx-change="removed"] { --ecx-change-color: var(--ecx-color-danger, #aa3947); background: repeating-linear-gradient(-45deg, transparent 0 8px, rgb(127 127 127 / 13%) 8px 10px); }
+[data-ecx-change="removed"] > .ecx-change-content { opacity: .4; }
+/* Nhãn + nút duyệt từng phần: component dùng chung (kit); viền nhãn theo màu của loại thay đổi */
+.ecx-change-tools { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: end; gap: 5px; padding: 5px; }
+@media (prefers-reduced-motion: no-preference) { [data-ecx-building] > .ecx-change-tools .ek-badge { animation: ecx-building 1.6s ease-in-out infinite alternate; } }
+@keyframes ecx-building { to { opacity: .65; } }
+[data-ecx-review] :is(.ecx-block, .ecx-server-html) { pointer-events: none; }
+/* Hộp AI: chỉ vị trí; giao diện (nền, viền, nút, ô nhập) từ bộ component dùng chung (kit), màu theo trang ngoài */
+.ecx-ai-inline { position: absolute; z-index: 20; max-height: min(540px, 72vh); overflow: auto; }
+/* Bản AI đang viết ngay trong bài: chữ thật của theme, nền + viền nhạt để biết là chưa chèn; con trỏ nhấp nháy khi còn đang viết */
+.ecx-ai-ghost { position: relative; border-radius: 3px; outline: 1.5px dashed color-mix(in srgb, var(--ecx-ed-accent, #1a597b) 55%, transparent); outline-offset: 5px; background: color-mix(in srgb, var(--ecx-ed-accent, #1a597b) 6%, transparent); }
+.ecx-ai-ghost > :first-child { margin-top: 0; }
+.ecx-ai-ghost > :last-child { margin-bottom: 0; }
+.ecx-ai-ghost[data-writing] > :last-child:not(ul, ol)::after, .ecx-ai-ghost[data-writing] > :is(ul, ol):last-child > li:last-child::after { content: ""; display: inline-block; width: .5em; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; background: var(--ecx-ed-accent, #1a597b); animation: ecx-ai-caret 1s steps(1) infinite; }
+@keyframes ecx-ai-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ecx-ai-ghost[data-writing] > *::after, .ecx-ai-ghost[data-writing] li::after { animation: none; } }
+.ecx-ai-diff-remove { background: #f9dadd; color: #691622; text-decoration: line-through; }
+.ecx-ai-diff-add { background: #d8f4e4; color: #165232; }
 html, body { margin: 0; min-height: 100%; }
 body.ecx-canvas-body { padding: 0; }
 /* Nền trắng chỉ là mặc định (độ ưu tiên 0): theme nền tối / có màu nền riêng trên body thì canvas phải theo theme */
@@ -110,9 +131,6 @@ span[data-ecx-rich][data-empty][data-placeholder] { display: inline-block; verti
 .ecx-icon { width: 1em; height: 1em; flex: none; }
 .ecx-media-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .ecx-media-actions form { display: flex; gap: .5rem; flex: 1; min-width: 220px; }
-.ecx-input { flex: 1; min-width: 0; height: 32px; padding: 0 .6rem; border: 1px solid #e2e6ea; border-radius: 6px; font: 13px var(--ecx-ui-font); }
-.ecx-btn { height: 32px; padding: 0 .8rem; border: 1px solid #e2e6ea; border-radius: 6px; background: #fff; color: #0f1e29; font: 500 13px var(--ecx-ui-font); cursor: pointer; }
-.ecx-btn-primary { background: var(--ecx-ui); border-color: var(--ecx-ui); color: #fff; }
 .ecx-media-pick { display: inline-flex; align-items: center; gap: .4rem; padding: 2rem; width: 100%; justify-content: center; border: 1px dashed #c9d0d7; border-radius: 8px; background: #f5f6f8; color: #475561; font: 500 13px var(--ecx-ui-font); cursor: pointer; }
 .ecx-code-input { width: 100%; box-sizing: border-box; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: .75rem; border: 1px solid #e2e6ea; border-radius: 6px; }
 .ecx-html-preview { width: 100%; min-height: 80px; border: 0; pointer-events: none; }
@@ -250,7 +268,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-placeholder-hint { margin: 4px 0 10px; font: 13px/1.5 var(--ecx-ui-font); opacity: .75; }
 .ecx-media-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .ecx-media-actions form { display: flex; gap: 6px; margin-top: 8px; }
-.ecx-media-actions form .ecx-input { flex: 1; }
+.ecx-media-actions form .ek-input { flex: 1; }
 .ecx-media-error { color: #b42318; font: 12px var(--ecx-ui-font); margin: 6px 0 0; }
 .ecx-cover-placeholder { min-height: 220px; }
 /* Bảng: ô trống vẫn thấy lưới + có chỗ bấm dù theme bỏ viền bảng (chỉ trong trình soạn — outline không đổi bố cục) */
@@ -260,7 +278,6 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-canvas-root .ecx-tabs-list { min-height: 2.5em; }
 .ecx-canvas-root .ecx-tab-button { cursor: pointer; }
 .ecx-canvas-root .ecx-tab-button [data-ecx-rich] { display: inline-block; min-width: 3em; }
-.ecx-btn-ghost { background: none; border-color: transparent; }
 /* tay nắm cột / nút thêm cột định vị theo khối cột (website không cần); nút nằm trong khối cột, góc dưới phải: không tràn khung canvas (thanh cuộn ngang) và không bị thanh công cụ nổi (ở trên khối đang chọn) che */
 .ecx-canvas-root .ecx-columns { position: relative; }
 .ecx-add-column { position: absolute; right: 4px; bottom: 4px; z-index: 7; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: #0f1e29; color: #fff; font: 600 18px/1 var(--ecx-ui-font); cursor: pointer; box-shadow: 0 2px 6px rgb(0 0 0 / .2); }
@@ -280,11 +297,11 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-media-placeholder { color: #33414d; background: #f7f9fb; border-color: #b8c2cc; }
 .ecx-ph-link, .ecx-ph-pick, .ecx-ph-choose, .ecx-ph-table, .ecx-ph-inline { border: 2px dashed #b8c2cc; border-radius: 10px; padding: 16px; gap: 8px; }
 .ecx-ph-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font: 13px/1.4 var(--ecx-ui-font); }
-.ecx-ph-row .ecx-input { min-width: 0; }
-.ecx-ph-link .ecx-ph-row .ecx-input { flex: 1 1 220px; }
+.ecx-ph-row .ek-input { min-width: 0; }
+.ecx-ph-link .ecx-ph-row .ek-input { flex: 1 1 220px; }
 .ecx-ph-label { font: 600 12px/1.4 var(--ecx-ui-font); color: #33414d; }
 .ecx-ph-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; min-width: 0; }
-.ecx-ph-field .ecx-input { height: 36px; flex: none; width: 100%; box-sizing: border-box; }
+.ecx-ph-field .ek-input { height: 36px; flex: none; width: 100%; box-sizing: border-box; }
 .ecx-ph-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .ecx-ph-fields .is-media { grid-column: 1 / -1; }
 .ecx-ph-req { color: #b42318; }
@@ -317,7 +334,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-icon-list .ecx-ph-text { height: 1lh; padding-bottom: 0; } /* hàng danh sách cao bằng dòng chữ ngoài website */
 .ecx-ph-text::placeholder { color: inherit; opacity: .85; }
 .ecx-ph-text:focus { border-bottom-color: var(--ecx-ui); }
-.ecx-ph-field .ecx-ph-text.ecx-input { border: 1px solid #c9d0d7; border-radius: 6px; padding: 6px 8px; height: auto; min-height: 36px; background: #fff; color: #1f2d38; font: 14px/1.4 var(--ecx-ui-font); }
+.ecx-ph-field .ecx-ph-text.ek-input { border: 1px solid #c9d0d7; border-radius: 6px; padding: 6px 8px; height: auto; min-height: 36px; background: #fff; color: #1f2d38; font: 14px/1.4 var(--ecx-ui-font); }
 .ecx-ph-field .ecx-ph-text::placeholder { color: #5b6873; opacity: 1; }
 /* Nút "+ Thêm khối" giữa khối chứa trống, "+ Thêm …" cuối danh sách */
 .ecx-appender { gap: 6px; min-height: 56px; border: 2px dashed color-mix(in srgb, currentColor 35%, transparent); border-radius: 8px; font: 600 14px/1 var(--ecx-ui-font); opacity: .85; }
@@ -337,7 +354,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-icon-list > li.is-item-active { outline: 2px solid var(--ecx-ui); outline-offset: 2px; border-radius: 4px; }
 .ecx-countdown-setup { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; padding: 8px 10px; border: 1px dashed color-mix(in srgb, currentColor 25%, transparent); border-radius: 8px; font: 12px/1.3 var(--ecx-ui-font); }
 .ecx-countdown-setup .ecx-ph-row { display: flex; align-items: center; gap: 8px; margin: 0; }
-.ecx-countdown-setup .ecx-input { height: 30px; }
+.ecx-countdown-setup .ek-input { height: 30px; }
 .ecx-carousel-nav .ecx-carousel-del { margin-left: 4px; color: #b42318; }
 .ecx-carousel-nav .ecx-carousel-count { margin-left: auto; opacity: .6; font-weight: 500; }
 .ecx-carousel-nav { min-width: 0; padding-top: 4px; }
@@ -392,7 +409,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 /* Mã nguồn: chọn ngôn ngữ trên khối; danh sách số: số bắt đầu */
 .ecx-ph-corner { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 0 6px; font: 12px var(--ecx-ui-font); white-space: normal; }
 .ecx-ph-corner > label, .ecx-ph-corner > span { background: #fff; color: #33414d; border-radius: 4px; padding: 1px 6px; }
-.ecx-ph-corner .ecx-input { width: auto; height: 28px; font-size: 12px; }
+.ecx-ph-corner .ek-input { width: auto; height: 28px; font-size: 12px; }
 .ecx-ph-corner.is-list { list-style: none; justify-content: flex-start; margin: 6px 0 0; }
 .ecx-ph-corner.is-list input { width: 72px; }
 .ecx-ph-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -404,7 +421,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-ph-tab.is-active { background: var(--ecx-ui); border-color: var(--ecx-ui); color: #fff; }
 .ecx-ph-tab:disabled { opacity: .5; cursor: default; }
 .ecx-ph-inline-field { margin-top: 8px; justify-content: center; }
-.ecx-ph-inline-field .ecx-input { width: 110px; flex: none; }
+.ecx-ph-inline-field .ek-input { width: 110px; flex: none; }
 .ecx-ph-note { margin: .25rem 0; }
 .ecx-ph-table .ecx-ph-field { flex: 0 1 110px; }
 /* Khoảng trống: sọc mờ + kích thước; đường kẻ: vùng bấm cao ≥ 40px (không đổi bố cục) */
