@@ -516,7 +516,8 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-icon-picker { position: relative; }
 .ecx-icon-picker-btn { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-fg); font: inherit; cursor: pointer; transition: border-color .05s linear; }
 .ecx-icon-picker-btn:hover, .ecx-icon-picker-btn.is-open { border-color: var(--ecx-ed-accent); }
-.ecx-icon-picker-name { flex: 1; text-align: left; font-size: 12px; color: var(--ecx-ed-muted); }
+.ecx-icon-picker-btn > .ecx-muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.ecx-icon-picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 12px; color: var(--ecx-ed-muted); }
 .ecx-icon-pop { position: absolute; z-index: 25; top: calc(100% + 6px); left: 0; right: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--ecx-ed-line); border-radius: 10px; background: var(--ecx-ed-panel); box-shadow: var(--ecx-ed-shadow); animation: ecx-pop .1s linear; }
 .ecx-icon-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; max-height: 220px; overflow: auto; }
 .ecx-icon-cell { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--ecx-ed-fg); cursor: pointer; }
@@ -575,9 +576,12 @@ body.is-dragging .ecx-section-adder { display: none; }
 
 /* Hàng sửa một mục của danh sách (chữ; icon + liên kết + xoá) */
 .ecx-item-row { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; }
-.ecx-item-colors { grid-column: 1 / -1; display: flex; gap: 6px; }
-.ecx-item-colors > * { flex: 1; min-width: 0; }
-.ecx-item-row-sub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 4px; align-items: center; }
+.ecx-item-colors { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+.ecx-item-colors > * { min-width: 0; }
+/* Cột bên phải hẹp (~300px): icon + liên kết một hàng, chú thích một hàng riêng, màu xếp dọc; bảng icon rộng bằng cả hàng con (picker không tự làm mốc) */
+.ecx-item-row-sub { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: center; }
+.ecx-item-row-sub > .ecx-icon-picker { position: static; }
+.ecx-item-row-sub > :nth-child(3) { grid-column: 1 / -1; }
 
 .ecx-quick-colors { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; max-width: 200px; }
 .ecx-quick-colors .ecx-color-dot { width: 24px; height: 24px; border: 0; padding: 0; cursor: pointer; }

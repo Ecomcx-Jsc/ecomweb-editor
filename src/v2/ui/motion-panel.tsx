@@ -29,6 +29,8 @@ export function previewMotion(el: HTMLElement | null, m: Motion | undefined) {
   window.setTimeout(() => el.classList.remove("is-in"), total);
 }
 
+const STAGGER_ATOMS = new Set(["gallery", "iconList", "socialLinks"]);
+
 export function MotionPanel({ type, style: raw, onChange }: { type: string; style: unknown; onChange(style: BlockStyle | null): void }) {
   const { labels, registry, ui } = useEditor();
   const t = useMsgs("motion");
@@ -37,7 +39,8 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
   const blockId = sel.ids[0] ?? sel.editing;
   const style: BlockStyle = normalizeStyle(raw) ?? {};
   const m: Motion = style.motion ?? {};
-  const container = registry.get(type)?.kind === "container";
+  // Khối con hiện lần lượt: container, và khối dạng danh sách (mục / ảnh là phần tử con trực tiếp trên website)
+  const container = registry.get(type)?.kind === "container" || STAGGER_ATOMS.has(type);
 
   const set = (patch: Partial<Motion>, preview = false) => {
     const next: Record<string, unknown> = { ...m, ...patch };
@@ -100,6 +103,7 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
             <option value="">{t.none}</option>
             {MOTION_PARALLAX.map((id) => <option key={id} value={id}>{t.parallaxes[id]}</option>)}
           </Select>
+          <p className="ecx-muted">{t.parallaxHint}</p>
         </Row>
       )}
       <Row label={t.hover}>

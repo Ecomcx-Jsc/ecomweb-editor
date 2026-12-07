@@ -1,9 +1,9 @@
-/** Mẫu đồng bộ sửa riêng vài ô. */
+/** Mẫu dùng chung sửa riêng vài ô. */
 export const patternOverrides = {
   title: "Ô sửa riêng của mẫu",
   none: "Mẫu này chưa có khối nào cho sửa riêng. Mở mẫu, chọn khối rồi bật “Cho phép sửa riêng” ở tab Nâng cao.",
   followPattern: "Theo mẫu",
-  help: "Để trống = giống mẫu (đồng bộ). Nhập giá trị = chỉ chỗ dùng mẫu này khác đi.",
+  help: "Để trống = giống mẫu. Nhập giá trị = chỉ chỗ dùng mẫu này khác đi.",
   allowTitle: "Sửa riêng khi dùng mẫu",
   allow: "Cho phép sửa riêng ở mỗi chỗ dùng mẫu",
   allowHelp: "Chữ / ảnh / liên kết của khối này sẽ đặt riêng được ở từng chỗ dùng mẫu; kiểu dáng vẫn theo mẫu.",

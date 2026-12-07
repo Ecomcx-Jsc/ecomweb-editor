@@ -64,8 +64,8 @@ export class PrefsStore {
   countInsert(type: string) { this.set({ insertCounts: { ...this.prefs.insertCounts, [type]: (this.prefs.insertCounts[type] ?? 0) + 1 } }); }
 }
 
-/** Màn hình hẹp (điện thoại): thanh công cụ nổi đè lên dòng đang gõ và tràn mép → luôn ghim trên cùng (như WordPress trên điện thoại). */
-export const NARROW_QUERY = "(max-width: 640px)";
+/** Màn hình hẹp (điện thoại, máy tính bảng, cửa sổ thu nhỏ): thanh công cụ nổi đè lên tiêu đề / dòng đang gõ và tràn mép → luôn ghim trên cùng (như WordPress trên điện thoại). */
+export const NARROW_QUERY = "(max-width: 900px)";
 const narrowMq = typeof matchMedia === "function" ? matchMedia(NARROW_QUERY) : null;
 const subscribeNarrow = (l: () => void) => { narrowMq?.addEventListener("change", l); return () => narrowMq?.removeEventListener("change", l); };
 const isNarrow = () => !!narrowMq?.matches;

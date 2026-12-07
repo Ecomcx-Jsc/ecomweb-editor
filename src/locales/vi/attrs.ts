@@ -21,7 +21,7 @@ export const attrs = {
   text: "Chữ",
   background: "Màu nền",
   textColor: "Màu chữ",
-  padding: "Đệm",
+  padding: "Khoảng cách trong",
   verticalAlign: "Căn dọc",
   stack: "Xếp chồng trên điện thoại",
   tone: "Loại",

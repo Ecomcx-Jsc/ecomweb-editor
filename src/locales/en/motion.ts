@@ -19,6 +19,7 @@ export const motion = {
   loop: "Looping motion",
   loops: { float: "Float up and down", pulse: "Pulse", spin: "Spin", swing: "Gentle swing" },
   parallax: "Scroll parallax",
+  parallaxHint: "The block moves slower or faster than the page as you scroll, giving a sense of depth.",
   parallaxes: { slow: "Slow", fast: "Fast", reverse: "Reverse" },
   in: {
     fade: "Fade",
