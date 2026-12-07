@@ -129,6 +129,23 @@ function focusOpts(node: BNode) {
 }
 const firstTextId = (b: BNode): string | null => (b.inline ? b.id : (b.content ?? []).map(firstTextId).find(Boolean) ?? null);
 
+/**
+ * Cấp để chèn khối mới quanh khối đang chọn: trước hết cùng cấp (anh em), nếu cha của nó không nhận khối nào (mục danh sách chỉ nằm trong Danh sách,
+ * cột chỉ nằm trong Cột…) thì leo lên cấp trên — chèn ngay sau khối chứa. Trước đây ở những chỗ đó bảng chỉ hiện "Không tìm thấy khối".
+ */
+function insertLevel(store: ReturnType<typeof useEditor>["store"], all: InsertOption[], curId: string | undefined): { anchor: string | undefined; options: InsertOption[] } {
+  const loc = curId ? store.locate(curId) : null;
+  if (!curId || !loc) return { anchor: curId, options: all.filter((o) => canContain(null, o.type)) };
+  const chain = [curId, ...[...loc.ancestors].reverse()];
+  for (let i = 0; i < chain.length; i++) {
+    const parentId = loc.ancestors[loc.ancestors.length - 1 - i];
+    const parentType = parentId ? store.block(parentId)?.type ?? null : null;
+    const options = all.filter((o) => canContain(parentType, o.type));
+    if (options.length) return { anchor: chain[i], options };
+  }
+  return { anchor: curId, options: [] };
+}
+
 /** Các lựa chọn đặt được ở vị trí yêu cầu. */
 function useAllowed(req: InserterRequest | null, options: InsertOption[]) {
   const { store } = useEditor();
@@ -261,11 +278,9 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
   useUiTick();
   const all = useInsertOptions();
   // Khối có luật vị trí (vd "Tổng số bài" chỉ trong Query): ẩn khi từ chỗ đang chọn đi lên tới gốc không có cấp nào nhận
-  const cur = store.currentIds[store.currentIds.length - 1];
-  const loc = cur ? store.locate(cur) : null;
   // Chèn vào đúng cấp của khối đang chọn (anh em của nó) → chỉ xét cha trực tiếp; xét cả tổ tiên thì khối như "Tổng số bài" hiện ra nhưng bị loại lặng lẽ khi chèn
-  const parentType = loc?.ancestors.length ? store.block(loc.ancestors[loc.ancestors.length - 1])?.type ?? null : null;
-  const options = all.filter((o) => canContain(parentType, o.type));
+  const level = insertLevel(store, all, store.currentIds[store.currentIds.length - 1]);
+  const options = level.options;
   const panelRef = useRef<HTMLDivElement>(null);
   // Mở bảng (nút Thêm khối) → focus vào ô tìm của bảng như WordPress; người dùng bàn phím gõ tìm ngay, Tab đi trong bảng
   useEffect(() => { panelRef.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true }); }, []);
@@ -310,7 +325,7 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
     const node = freshWithDefaults(o.create());
     setHover(null);
     ctx.prefs.countInsert(o.type);
-    const cur = store.currentIds[store.currentIds.length - 1];
+    const cur = level.anchor;
     // Đoạn trống đang chọn mà chính lần chèn trước vừa tạo thì giữ lại (chèn tiếp ra sau nó); đoạn trống của người dùng thì thay như WordPress
     const curLoc0 = cur ? store.locate(cur) : null;
     // Khối rộng hết trang (Phần, Ảnh bìa hết trang) không nằm trong khối khác: đặt ngay sau khối cấp cao nhất đang chứa vùng chọn
@@ -321,7 +336,7 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
     const anchor = ctx.ui.insertAnchor;
     const sameSel = !!anchor && !!store.block(anchor.id) && store.currentIds.join(",") === anchor.sel && cur !== anchor.id;
     // Đang chọn khối chứa còn trống (Nhóm, Cột… vừa tạo): chèn VÀO trong nó — chèn ra sau thì phải kéo vào thêm một bước
-    if (curLoc && curBlock && Array.isArray(curBlock.content) && curBlock.content.length === 0 && canContain(curBlock.type, node.type)) store.insert(curLoc.docId, cur, 0, [node]);
+    if (curLoc && curBlock && Array.isArray(curBlock.content) && curBlock.content.length === 0 && canContain(curBlock.type, node.type)) store.insert(curLoc.docId, cur ?? null, 0, [node]);
     else if (sameSel && anchor && store.locate(anchor.id)) store.insertAfter(node.attrs.align === "full" && store.locate(anchor.id)!.ancestors.length ? store.locate(anchor.id)!.ancestors[0] : anchor.id, [node], { replaceEmpty: false });
     else if (cur && curLoc) store.insertAfter(top ?? cur, [node], { replaceEmpty: !top && cur !== lastInserted.current });
     else {

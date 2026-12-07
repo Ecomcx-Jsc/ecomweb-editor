@@ -55,3 +55,16 @@ test("Image Overlay chưa có ảnh: ô chọn ảnh và chữ không chồng l�
   const ph = await o.locator(".ecx-image-overlay-media").boundingBox(), title = await o.locator(".ecx-image-overlay-title").boundingBox();
   expect(title!.y).toBeGreaterThanOrEqual(ph!.y + ph!.height - 2); // chữ nằm dưới ô chọn ảnh
 });
+
+test("Đang chọn một mục danh sách: bảng Thêm khối vẫn liệt kê khối và khối mới nằm sau cả danh sách", async ({ page }) => {
+  await open(page, "?empty=1&content=1");
+  await page.evaluate(() => {
+    const p = (id: string, t: string) => ({ id, type: "paragraph", attrs: {}, inline: [{ type: "text", text: t }] });
+    const s = (window as any).__ecx.store;
+    s.insert("root", null, 0, [{ id: "ol", type: "orderedList", attrs: {}, content: [{ id: "i1", type: "listItem", attrs: {}, content: [p("p1", "Một")] }, { id: "i2", type: "listItem", attrs: {}, content: [p("p2", "Hai")] }] }]);
+    s.select(["i2"]);
+  });
+  await insert(page, "heading", "Tiêu đề");
+  expect(await tops(page)).toEqual(["orderedList", "heading"]);
+  expect(await page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks[0].content.length)).toBe(2);
+});

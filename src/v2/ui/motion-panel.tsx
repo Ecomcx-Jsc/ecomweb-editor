@@ -1,12 +1,12 @@
 import { MOTION_EASE, MOTION_HOVER, MOTION_IN, MOTION_LOOP, MOTION_PARALLAX, normalizeStyle, type BlockStyle } from "@ecomcx/ecomweb-content";
 import { PickTiles, motionHoverThumb, motionInThumb } from "./option-thumbs";
 import { Play } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { useEditor, useEditorState } from "../context";
 import { useMsgs } from "../i18n";
 import { Row, Section, Seg, cx } from "./style-controls";
-import { Checkbox, Select } from "../../kit";
+import { Checkbox, Select, TextInput } from "../../kit";
 
 /**
  * Mục "Chuyển động" của tab Kiểu dáng (attrs.style.motion, @ecomcx/ecomweb-content 1.16): hiệu ứng khi cuộn tới và khi rê chuột,
@@ -25,11 +25,34 @@ export function previewMotion(el: HTMLElement | null, m: Motion | undefined) {
   el.classList.remove("is-in");
   void el.offsetWidth; // đo lại để trình duyệt khởi động lại animation
   el.classList.add("is-in");
-  const total = DURATION_MS[m.duration ?? "normal"] + (m.delay ?? 0) + (m.stagger ? 12 * 80 : 0) + 100;
+  const total = (m.durationMs ?? DURATION_MS[m.duration ?? "normal"]) + (m.delay ?? 0) + (m.stagger ? 12 * (m.staggerStep ?? 80) : 0) + 100;
   window.setTimeout(() => el.classList.remove("is-in"), total);
 }
 
 const STAGGER_ATOMS = new Set(["gallery", "iconList", "socialLinks"]);
+
+/** Ô nhập số mili giây: gõ xong (Enter hoặc rời ô) mới áp, kẹp trong khoảng cho phép; để trống = về mặc định. */
+function MsField({ label, value, min, max, onCommit }: { label: string; value: number; min: number; max: number; onCommit(v: number | undefined): void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const t = text.trim();
+    if (!t) return onCommit(undefined);
+    const n = Math.round(Number(t));
+    if (!Number.isFinite(n)) return setText(String(value));
+    const v = Math.min(max, Math.max(min, n));
+    setText(String(v));
+    onCommit(v);
+  };
+  return (
+    <label className="ecx-ms">
+      <TextInput type="number" inputMode="numeric" min={min} max={max} step={10} value={text} aria-label={label} title={label} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
+      <span className="ecx-ms-unit" aria-hidden>ms</span>
+    </label>
+  );
+}
+
+const STEP_PRESETS = [40, 80, 160] as const;
 
 export function MotionPanel({ type, style: raw, onChange }: { type: string; style: unknown; onChange(style: BlockStyle | null): void }) {
   const { labels, registry, ui } = useEditor();
@@ -62,7 +85,7 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
       <Row label={t.scroll}>
         <PickTiles label={t.scroll} value={m.in && (MOTION_IN as readonly string[]).includes(m.in) ? m.in : undefined} none={{ label: t.none }}
           options={MOTION_IN.map((id) => ({ id, label: t.in[id], thumb: motionInThumb(id) }))}
-          onChange={(v) => (v === undefined ? set({ in: undefined, duration: undefined, delay: undefined, repeat: undefined, stagger: undefined }) : set({ in: v }, true))} />
+          onChange={(v) => (v === undefined ? set({ in: undefined, duration: undefined, durationMs: undefined, delay: undefined, repeat: undefined, stagger: undefined, staggerStep: undefined }) : set({ in: v }, true))} />
         {plugin.length > 0 && (
           <Select aria-label={t.more} value={isPlugin ? m.in : ""} onChange={(e) => e.target.value && set({ in: e.target.value }, true)}>
             <option value="">{t.more}…</option>
@@ -75,8 +98,9 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
       {m.in && (
         <>
           <Row label={t.speed}>
-            <Seg label={t.speed} value={m.duration ?? "normal"} onChange={(v) => set({ duration: !v || v === "normal" ? undefined : v }, true)}
+            <Seg label={t.speed} value={m.durationMs ? undefined : m.duration ?? "normal"} onChange={(v) => set({ duration: !v || v === "normal" ? undefined : v, durationMs: undefined }, true)}
               options={[["fast", t.fast, t.fast], ["normal", t.normal, t.normal], ["slow", t.slow, t.slow]]} />
+            <MsField label={t.custom} value={m.durationMs ?? DURATION_MS[m.duration ?? "normal"]} min={100} max={5000} onCommit={(v) => set({ duration: undefined, durationMs: v }, true)} />
           </Row>
           <Row label={t.ease}>
             <Select aria-label={t.ease} value={m.ease ?? "smooth"} onChange={(e) => set({ ease: e.target.value === "smooth" ? undefined : (e.target.value as Motion["ease"]) }, true)}>
@@ -84,11 +108,21 @@ export function MotionPanel({ type, style: raw, onChange }: { type: string; styl
             </Select>
           </Row>
           <Row label={t.delay}>
-            <Select aria-label={t.delay} value={m.delay ?? 0} onChange={(e) => set({ delay: Number(e.target.value) || undefined }, true)}>
-              {[...new Set([...DELAYS, m.delay ?? 0])].sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d} ms</option>)}
-            </Select>
+            <div className="ecx-ms-row">
+              <Select aria-label={t.delay} value={m.delay ?? 0} onChange={(e) => set({ delay: Number(e.target.value) || undefined }, true)}>
+                {[...new Set([...DELAYS, m.delay ?? 0])].sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d} ms</option>)}
+              </Select>
+              <MsField label={t.custom} value={m.delay ?? 0} min={0} max={3000} onCommit={(v) => set({ delay: v || undefined }, true)} />
+            </div>
           </Row>
-          {container && <Checkbox checked={!!m.stagger} onChange={(e) => set({ stagger: e.target.checked || undefined }, true)} label={t.stagger} />}
+          {container && <Checkbox checked={!!m.stagger} onChange={(e) => set({ stagger: e.target.checked || undefined, staggerStep: e.target.checked ? m.staggerStep : undefined }, true)} label={t.stagger} />}
+          {container && m.stagger && (
+            <Row label={t.step}>
+              <Seg label={t.step} value={m.staggerStep && !(STEP_PRESETS as readonly number[]).includes(m.staggerStep) ? undefined : String(m.staggerStep ?? 80)} onChange={(v) => set({ staggerStep: v && v !== "80" ? Number(v) : undefined }, true)}
+                options={[["40", t.stepTight, t.stepTight], ["80", t.stepNormal, t.stepNormal], ["160", t.stepLoose, t.stepLoose]]} />
+              <MsField label={t.custom} value={m.staggerStep ?? 80} min={10} max={1000} onCommit={(v) => set({ staggerStep: v }, true)} />
+            </Row>
+          )}
           <Checkbox checked={!!m.repeat} onChange={(e) => set({ repeat: e.target.checked || undefined })} label={t.repeat} />
           <button type="button" className="ecx-link-btn" onClick={() => previewMotion(blockId ? ui.blockEl(blockId) : null, m)}><Play className="ecx-icon ecx-icon-sm" aria-hidden /> {t.preview}</button>
         </>

@@ -47,6 +47,19 @@ test("Icon: SVG riêng — dán mã, script bị loại, màu thành currentColo
   expect(await svg.evaluate((e) => e.querySelector("script") === null && e.querySelector("path")!.getAttribute("fill"))).toBe("currentColor");
 });
 
+test("Icon: SVG riêng — nút Chọn file .svg mở hộp chọn file (hộp icon nằm trong <label> không được chặn) và nạp mã vào ô", async ({ page }) => {
+  await setup(page, { id: "x", type: "icon", attrs: { name: "star" } });
+  const insp = page.locator(".ecx-inspector");
+  await insp.getByRole("button", { name: /Tên|Icon/ }).first().click();
+  const pop = insp.locator(".ecx-icon-pop");
+  await pop.getByRole("tab", { name: "SVG riêng" }).click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 3000 }), pop.getByRole("button", { name: "Chọn file .svg" }).click()]);
+  await chooser.setFiles({ name: "k.svg", mimeType: "image/svg+xml", buffer: Buffer.from(SVG) });
+  await expect(pop.getByLabel("Mã SVG")).toHaveValue(/<svg/);
+  await expect(pop.getByRole("button", { name: "Dùng icon này" })).toBeEnabled();
+  await expect(pop).toBeVisible(); // chọn file không làm đóng hộp
+});
+
 test("Icon List: icon riêng từng mục chọn từ thư viện (mặc định / không icon / icon cụ thể)", async ({ page }) => {
   const c = await setup(page, { id: "x", type: "iconList", attrs: { items: [{ text: "Một" }, { text: "Hai" }] } });
   const insp = page.locator(".ecx-inspector");

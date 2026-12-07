@@ -528,6 +528,9 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-icon-svg { display: flex; flex-direction: column; gap: 8px; }
 .ecx-icon-svg textarea { font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
 .ecx-icon-svg-row { display: flex; align-items: center; gap: 12px; }
+/* Nút chọn file: icon cạnh chữ, viền như nút phụ (không giống đường link) */
+.ecx-icon-svg-file { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-fg); font: 500 12.5px var(--ecx-ed-font); cursor: pointer; transition: border-color .05s linear; }
+.ecx-icon-svg-file:hover { border-color: var(--ecx-ed-accent); color: var(--ecx-ed-accent); }
 .ecx-icon-svg-preview { margin-left: auto; display: grid; place-items: center; width: 40px; height: 40px; border: 1px dashed var(--ecx-ed-line); border-radius: 8px; }
 .ecx-icon-cell:hover { background: var(--ecx-ed-subtle); }
 .ecx-icon-cell.is-active { border-color: var(--ecx-ed-accent); background: var(--ecx-ed-accent-soft); color: var(--ecx-ed-accent); }
@@ -677,3 +680,11 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-size-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ecx-size-field .ecx-range-row { align-items: center; }
 .ecx-size-num { width: 84px; flex: none; }
+
+/* Ô nhập số mili giây cạnh các mức có sẵn của mục Chuyển động */
+.ecx-ms-row { display: flex; align-items: center; gap: 8px; }
+.ecx-ms-row > select { flex: 1; min-width: 0; }
+.ecx-ms { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+.ecx-ms-row > .ecx-ms { margin-top: 0; }
+.ecx-ms input { width: 84px; }
+.ecx-ms-unit { font-size: 12px; color: var(--ecx-ed-muted); }

@@ -65,20 +65,12 @@ function CodeEdit({ block, blockProps, editable, setAttrs }: BlockEditProps) {
   );
 }
 
-function ListEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
+function ListEdit({ block, blockProps }: BlockEditProps) {
   const Tag = block.type === "orderedList" ? "ol" : "ul";
   const start = Number(block.attrs.start);
-  const tp = useMsgs("placeholders");
-  const active = useActiveWithin(block.id);
   return (
     <Tag {...(blockProps as object)} className={`${blockProps.className}${block.type === "taskList" ? " ecx-task-list task-list" : ""}`} start={Tag === "ol" && start > 1 ? start : undefined}>
       <InnerBlocks parent={block} appender="none" />
-      {/* Số bắt đầu chỉnh ngay trên khối (chỉ khi đang thao tác trong danh sách số) */}
-      {Tag === "ol" && editable && active && (
-        <li className="ecx-ph-corner is-list" contentEditable={false} onMouseDown={(e) => e.stopPropagation()} role="presentation">
-          <label><span className="ecx-ph-label">{tp.startAt}</span> <TextInput type="number" min={1} value={start > 0 ? start : 1} onChange={(e) => setAttrs({ start: Math.max(1, Number(e.target.value) || 1) })} /></label>
-        </li>
-      )}
     </Tag>
   );
 }

@@ -108,8 +108,8 @@ function SvgTab({ value, onPick }: { value?: string; onPick(v: string | undefine
       <p className="ecx-pop-hint">{t.iconCustomHint}</p>
       <Textarea rows={5} spellCheck={false} placeholder={'<svg viewBox="0 0 24 24">…</svg>'} aria-label={t.iconCustomCode} value={code} onChange={(e) => setCode(e.target.value)} />
       <div className="ecx-icon-svg-row">
-        <button type="button" className="ecx-link-btn" onClick={() => file.current?.click()}><Upload className="ecx-icon ecx-icon-sm" aria-hidden /> {t.iconCustomFile}</button>
-        <input ref={file} type="file" accept=".svg,image/svg+xml" hidden onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = ""; }} />
+        <button type="button" className="ecx-icon-svg-file" onClick={() => file.current?.click()}><Upload className="ecx-icon ecx-icon-sm" aria-hidden /> {t.iconCustomFile}</button>
+        <input ref={file} type="file" accept=".svg,image/svg+xml" hidden onClick={(e) => e.stopPropagation()} onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = ""; }} />
         <span className="ecx-icon-svg-preview" aria-label={t.iconCustomPreview}>{parsed ? <IconSvg name={parsed} size={32} /> : isSvgIconValue(value) && !code ? <IconSvg name={value} size={32} /> : null}</span>
       </div>
       {(error || (code.trim() && !parsed)) && <p className="ecx-pop-hint" role="alert">{t.iconCustomInvalid.replace("{max}", String(SVG_ICON_MAX))}</p>}
