@@ -68,3 +68,17 @@ test("Đang chọn một mục danh sách: bảng Thêm khối vẫn liệt kê 
   expect(await tops(page)).toEqual(["orderedList", "heading"]);
   expect(await page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks[0].content.length)).toBe(2);
 });
+
+test("nhúng link ngoài danh sách: hỏi nguồn trước, từ chối thì không nhúng, đồng ý thì nhúng", async ({ page }) => {
+  await page.goto("/?empty=1&content=1");
+  await page.waitForFunction(() => (window as any).__ecx?.store);
+  await page.evaluate(() => { const s = (window as any).__ecx.store; s.insert("root", null, 0, [{ id: "em", type: "embed", attrs: {}, children: [] }]); s.select(["em"]); (window as any).__allowAnswer = false; });
+  const input = page.locator("input[type=url]").first();
+  await input.fill("https://example.com/widget");
+  await input.press("Enter");
+  expect(await page.evaluate(() => (window as any).__allowCalls)).toEqual([{ directive: "frame-src", origin: "https://example.com" }]);
+  expect(await page.evaluate(() => (window as any).__ecx.store.block("em").attrs.url)).toBeFalsy();
+  await page.evaluate(() => { (window as any).__allowAnswer = true; });
+  await input.press("Enter");
+  await expect.poll(() => page.evaluate(() => (window as any).__ecx.store.block("em").attrs.url)).toBe("https://example.com/widget");
+});

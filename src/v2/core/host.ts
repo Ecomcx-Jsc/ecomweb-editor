@@ -46,6 +46,12 @@ export interface EditorHost {
    * (trình soạn dùng giao diện của mình). Dùng cho khối có `serverRender` (khối động, khối plugin/theme không có `edit`).
    */
   renderBlock?(node: { type: string; attrs?: Record<string, unknown>; content?: unknown[] }): Promise<string | null>;
+  /**
+   * Hỏi người dùng có cho website tải nội dung từ nguồn ngoài này không (khung nhúng, font…). Trình quản trị hiện cửa sổ xác nhận và,
+   * nếu đồng ý, thêm nguồn vào chính sách bảo mật (CSP) của website. Trả true = được phép (đã có sẵn hoặc vừa đồng ý), false = từ chối.
+   * Không có → trình soạn cho nhúng luôn (website sẽ chặn nếu nguồn chưa được phép).
+   */
+  allowSource?(req: { directive: "frame-src" | "style-src" | "font-src" | "script-src" | "img-src" | "media-src" | "connect-src"; origin: string }): Promise<boolean>;
   /** Nơi đang soạn: "template" = template / phần dùng chung của theme (chèn được khối riêng của theme); mặc định = nội dung bài. */
   scope?: "template" | "content";
   /** Chỉ cho thử nghiệm / playground: hiện cả khối cũ đã gộp (người dùng thật không bao giờ thấy). */

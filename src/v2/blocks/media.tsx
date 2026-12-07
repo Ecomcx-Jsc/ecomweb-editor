@@ -1,8 +1,8 @@
 import { makeBlock } from "../core/model";
 import { SOCIAL_ICONS } from "./social-icons";
-import { blockShell, carouselConfig, carouselData, carouselVars, embedInfo, imageFx, isSafeUrl, sizedImage } from "@ecomcx/ecomweb-content";
+import { blockShell, carouselConfig, carouselData, carouselVars, embedCustom, embedInfo, imageFx, isSafeUrl, sizedImage } from "@ecomcx/ecomweb-content";
 import { ArrowDown, ArrowUp, Code2, File as FileIcon, Image as ImageIcon, Images, ListTree, Music, Plus, Share2, Video, Globe, X } from "lucide-react";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useEditor } from "../context";
 import { AiAltButton } from "../ui/ai";
 import type { BlockEditProps, BlockType } from "../core/registry";
@@ -126,14 +126,32 @@ function FileEdit({ block, blockProps }: BlockEditProps) {
 }
 
 function EmbedEdit({ block, blockProps, setAttrs }: BlockEditProps) {
+  const { host } = useEditor();
   const url = String(block.attrs.url ?? "");
-  const info = embedInfo(url);
+  const info = embedInfo(url) ?? embedCustom(url);
   const tp = useMsgs("placeholders");
-  if (!url) return <LinkPlaceholder blockProps={blockProps} icon={Globe} title={tp.pasteToEmbed} hint={tp.embedHint} embed onSubmit={(u) => setAttrs({ url: u })} />;
+  // Nguồn ngoài danh sách nhà cung cấp: hỏi người dùng có cho phép không (website chặn khung từ nguồn chưa được phép).
+  // Hỏi cả khi đổi link ở ô "Địa chỉ" bên cài đặt — chỉ với link đổi sau khi khối hiện ra (bài cũ mở lên không bị hỏi).
+  const seen = useRef(url);
+  useEffect(() => {
+    if (url === seen.current) return;
+    seen.current = url;
+    const custom = !embedInfo(url) && embedCustom(url);
+    if (!custom || !host.allowSource) return;
+    void host.allowSource({ directive: "frame-src", origin: custom.origin! }).then((ok) => { if (!ok) setAttrs({ url: "" }); });
+  }, [url]);
+  // Dán link ở ô giữ chỗ: hỏi trước khi nhúng
+  const submit = async (u: string) => {
+    const custom = !embedInfo(u) && embedCustom(u);
+    if (custom && host.allowSource && !(await host.allowSource({ directive: "frame-src", origin: custom.origin! }))) return;
+    seen.current = u;
+    setAttrs({ url: u });
+  };
+  if (!url) return <LinkPlaceholder blockProps={blockProps} icon={Globe} title={tp.pasteToEmbed} hint={tp.embedHint} embed onSubmit={(u) => void submit(u)} />;
   const shell = blockShell("embed", block.attrs); // vỏ dùng chung với website
   return (
     <figure {...blockProps} className={cx(blockProps.className, shell?.className ?? "ecx-embed")} style={{ ...(blockProps.style ?? {}), ...(shell?.style as CSSProperties | undefined) }}>
-      <div className="ecx-embed-preview"><Globe className="ecx-icon" /> {info?.provider ?? ""} <span className="ecx-embed-url">{url}</span></div>
+      <div className="ecx-embed-preview"><Globe className="ecx-icon" /> {info?.custom ? "" : info?.provider ?? ""} <span className="ecx-embed-url">{url}</span></div>
       {typeof block.attrs.caption === "string" && block.attrs.caption && <figcaption>{block.attrs.caption}</figcaption>}
     </figure>
   );

@@ -1,4 +1,4 @@
-import { embedInfo, isSafeUrl } from "@ecomcx/ecomweb-content";
+import { embedCustom, embedInfo, isSafeUrl } from "@ecomcx/ecomweb-content";
 import { File as FileIcon, Image as ImageIcon, Images, Link2, Music, Plus, Video } from "lucide-react";
 import { useId, useState, type ComponentType, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useEditor } from "../context";
@@ -123,7 +123,7 @@ export function LinkPlaceholder({ onSubmit, title, hint, embed, validate, button
   const submit = () => {
     const url = draft.trim();
     if (!isSafeUrl(url) || (validate && !validate(url))) return setError(t.linkInvalid);
-    if (embed && !embedInfo(url)) return setError(t.embedUnsupported);
+    if (embed && !embedInfo(url) && !embedCustom(url)) return setError(t.embedUnsupported);
     setError(null);
     onSubmit(url);
   };

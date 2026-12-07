@@ -80,6 +80,8 @@ const POSTS = [
   { title: "Hướng dẫn chọn size", date: "20/10/2026", terms: ["huong-dan"] },
 ];
 const host: EditorHost = {
+  // Giả lập cửa sổ xác nhận nguồn ngoài: ghi lại lời hỏi, trả lời theo window.__allowAnswer (mặc định đồng ý) — cho test E2E
+  allowSource: async (req) => { const w = window as unknown as { __allowCalls?: unknown[]; __allowAnswer?: boolean }; (w.__allowCalls ??= []).push(req); return w.__allowAnswer ?? true; },
   // ?content=1 thử như soạn bài thật (bảng chèn gọn); mặc định hiện hết để các test cũ chèn được mọi khối
   showAllBlocks: !params.get("content"),
   canvasStyles: [contentCss, { css: "body { font-family: Georgia, serif; color: #222; } .ecx-site-title { font-weight: 700; } .ecx-navigation-menu { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0; } header .ecx-group { display: flex; justify-content: space-between; align-items: center; }" }, ...(params.get("css") ? [{ css: params.get("css")! }] : [])],
