@@ -316,6 +316,10 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-ph-badge.is-missing { background: #fff4e5; color: #8a2c0d; border: 1px solid #f59e0b; }
 .ecx-ph-theme { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 8px; background: #fffaf3; color: #33414d; font: 13px/1.4 var(--ecx-ui-font); }
 .ecx-featured-image .ecx-ph-theme { height: 100%; box-sizing: border-box; justify-content: center; align-items: center; text-align: center; }
+.ecx-ph-theme .ecx-ph-drop.is-compact { min-height: 0; padding: 8px; gap: 4px; align-self: stretch; }
+.ecx-ph-theme .ecx-ph-drop.is-compact .ecx-ph-icon { width: 20px; height: 20px; }
+.ecx-ph-theme .ecx-ph-drop.is-compact .ecx-ph-title { font-size: 13px; }
+.ecx-ph-theme .ecx-ph-drop.is-compact .ecx-placeholder-hint { display: none; }
 .ecx-ph-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .ecx-ph-choice { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; min-width: 96px; padding: 14px 12px; border: 1px solid #c9d0d7; border-radius: 8px; background: #fff; color: #1f2d38; font: 600 13px var(--ecx-ui-font); cursor: pointer; }
 .ecx-ph-choice:hover, .ecx-ph-choice:focus-visible { border-color: var(--ecx-ui); color: var(--ecx-ui); }

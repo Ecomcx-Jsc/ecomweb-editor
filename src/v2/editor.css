@@ -96,6 +96,17 @@
 
 /* Menu, popover */
 .ecx-dropdown { position: relative; display: flex; }
+.ecx-color-trigger { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.ecx-color-trigger i { display: block; width: 14px; height: 3px; border-radius: 1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+.ecx-swatch-panel { padding: 8px; min-width: 180px; }
+.ecx-swatches { display: grid; grid-template-columns: repeat(4, 28px); gap: 8px; margin-bottom: 8px; }
+.ecx-swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); cursor: pointer; }
+.ecx-swatch:hover { transform: scale(1.08); }
+.ecx-swatch.is-active { outline: 2px solid var(--ecx-ui, #1a597b); outline-offset: 2px; }
+.ecx-swatch-custom { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 13px; }
+.ecx-swatch-custom input { width: 32px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.ecx-swatch-panel .ecx-menu-item { width: 100%; padding-left: 0; }
+.ecx-swatch-panel .ecx-menu-item:disabled { opacity: .45; cursor: default; }
 .ecx-menu.is-floating { position: fixed; z-index: 60; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; }
 .ecx-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 210px; padding: 4px; background: var(--ecx-ed-panel); border: 1px solid var(--ecx-ed-line);
   border-radius: 8px; box-shadow: var(--ecx-ed-shadow); animation: ecx-pop .16s var(--ecx-ed-ease); }
@@ -238,6 +249,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-crumb { display: inline-flex; align-items: center; }
 .ecx-menu-wide { min-width: 280px; }
 .ecx-menu-group-label { padding: 6px 8px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ecx-ed-faint); }
+.ecx-menu-label { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ecx-ed-muted, #6b7280); }
 .ecx-menu-sep { height: 1px; margin: 4px -4px; background: var(--ecx-ed-line); }
 .ecx-more-menu .ecx-menu { left: auto; right: 0; }
 .ecx-menu-pref { height: auto; min-height: 32px; padding-top: 6px; padding-bottom: 6px; align-items: flex-start; }

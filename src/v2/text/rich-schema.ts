@@ -1,4 +1,4 @@
-import { isSafeUrl, linkRel } from "@ecomcx/ecomweb-content";
+import { isSafeUrl, linkRel, TEXT_SIZES, TEXT_TRANSFORMS } from "@ecomcx/ecomweb-content";
 import type { RichMark, RichNode } from "@ecomcx/ecomweb-content";
 import { Fragment, Schema, type Mark, type MarkSpec, type Node as PMNode } from "prosemirror-model";
 
@@ -29,7 +29,16 @@ const marks: Record<string, MarkSpec> = {
   subscript: { ...simple("sub"), excludes: "superscript" },
   superscript: { ...simple("sup"), excludes: "subscript" },
   highlight: { attrs: { color: { default: null } }, parseDOM: [{ tag: "mark" }], toDOM: (m) => ["mark", m.attrs.color ? { style: `background:${m.attrs.color}` } : {}, 0] },
-  textStyle: { attrs: { color: { default: null } }, parseDOM: [{ tag: "span[style]" }], toDOM: (m) => ["span", m.attrs.color ? { style: `color:${m.attrs.color}` } : {}, 0] },
+  // Màu, cỡ chữ (tên trong TEXT_SIZES), kiểu chữ (TEXT_TRANSFORMS): cùng dạng lưu và cùng style với website
+  textStyle: {
+    attrs: { color: { default: null }, size: { default: null }, transform: { default: null } },
+    parseDOM: [{ tag: "span[style]" }],
+    toDOM: (m) => {
+      const a = m.attrs as { color: string | null; size: keyof typeof TEXT_SIZES | null; transform: string | null };
+      const style = [a.color && `color:${a.color}`, a.size && TEXT_SIZES[a.size] && `font-size:${TEXT_SIZES[a.size]}`, a.transform && (TEXT_TRANSFORMS as readonly string[]).includes(a.transform) && `text-transform:${a.transform}`].filter(Boolean).join(";");
+      return ["span", style ? { style } : {}, 0];
+    },
+  },
   unknownMark: { attrs: { json: { default: null } }, excludes: "", toDOM: () => ["span", { "data-ecx-mark": "" }, 0] },
 };
 const inlineNodes = (pre: boolean) => ({

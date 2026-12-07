@@ -1,7 +1,7 @@
-import { WIDE_BLOCKS, CONTENT_VERSION } from "@ecomcx/ecomweb-content";
+import { WIDE_BLOCKS, CONTENT_VERSION, TEXT_SIZES, TEXT_TRANSFORMS } from "@ecomcx/ecomweb-content";
 import { addColumn, addRow, canMerge, canSplit, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, selectedCellRect, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
 import { AiTools } from "./ai";
-import { Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
+import { Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -89,6 +89,10 @@ export function MenuItem({ icon: Icon, label, onClick, danger, shortcut }: { ico
 }
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+/** Bảng màu theo màu thương hiệu (teal, coral, xám) cộng vài màu chữ dễ đọc; muốn màu khác thì chọn "Màu khác". */
+const TEXT_COLORS = ["#1f2937", "#6b7280", "#1a597b", "#f26251", "#2e7d32", "#b7791f", "#c62828", "#ffffff"];
+const BG_COLORS = ["#fff3a3", "#d6e8f1", "#fde0da", "#d7f0dc", "#e5e7eb", "#fde6b8"];
+
 const mod = isMac ? "⌘" : "Ctrl+";
 
 /** Thanh công cụ nổi phía trên khối đang chọn / đang gõ. */
@@ -253,8 +257,8 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
         {view && !type?.plain && !type?.multiline && <MarkTools view={view} onLink={() => setLink(ui.activeRich ?? sel.editing)} />}
         {listItem && (
           <div className="ecx-tool-group">
-            <ToolButton label="Outdent" onClick={() => store.outdentItem(listItem.id, true)}><IndentDecrease className="ecx-icon" /></ToolButton>
-            <ToolButton label="Indent" onClick={() => store.indentItem(listItem.id)}><IndentIncrease className="ecx-icon" /></ToolButton>
+            <ToolButton label={labels.outdent} onClick={() => store.outdentItem(listItem.id, true)}><IndentDecrease className="ecx-icon" /></ToolButton>
+            <ToolButton label={labels.indent} onClick={() => store.indentItem(listItem.id)}><IndentIncrease className="ecx-icon" /></ToolButton>
           </div>
         )}
         {Extra && <div className="ecx-tool-group"><Extra {...editProps} /></div>}
@@ -371,15 +375,90 @@ function MarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
     view.dispatch(tr);
     view.focus();
   };
+  /** Màu hiện tại của đoạn chữ đang chọn (đầu vùng chọn / vị trí con trỏ). */
+  const colorOf = (name: "textStyle" | "highlight"): string | null => {
+    const type = state.schema.marks[name];
+    if (!type) return null;
+    const { empty, $from } = state.selection;
+    const m = (empty ? state.storedMarks ?? $from.marks() : $from.marks()).find((x) => x.type === type);
+    return (m?.attrs.color as string | null) ?? null;
+  };
+  /** Sửa MỘT thuộc tính của mark textStyle (màu / cỡ / kiểu chữ), giữ các thuộc tính kia; đặt null = bỏ thuộc tính. Không bôi đen thì áp cho chữ gõ tiếp theo. */
+  const setTextStyle = (key: "color" | "size" | "transform", value: string | null) => {
+    const type = view.state.schema.marks.textStyle;
+    const { from, to, empty, $from } = view.state.selection;
+    const tr = view.state.tr;
+    const current = (empty ? view.state.storedMarks ?? $from.marks() : $from.marks()).find((m) => m.type === type)?.attrs ?? {};
+    const attrs = { color: null, size: null, transform: null, ...current, [key]: value };
+    const keep = attrs.color || attrs.size || attrs.transform;
+    if (empty) {
+      const rest = (view.state.storedMarks ?? $from.marks()).filter((m) => m.type !== type);
+      tr.setStoredMarks(keep ? [...rest, type.create(attrs)] : rest);
+    } else { tr.removeMark(from, to, type); if (keep) tr.addMark(from, to, type.create(attrs)); }
+    view.dispatch(tr);
+    view.focus();
+  };
+  const applyColor = (name: "textStyle" | "highlight", color: string | null) => {
+    if (name === "textStyle") return setTextStyle("color", color);
+    const type = view.state.schema.marks[name];
+    const { from, to, empty, $from } = view.state.selection;
+    const tr = view.state.tr;
+    if (empty) {
+      const rest = (view.state.storedMarks ?? $from.marks()).filter((m) => m.type !== type);
+      tr.setStoredMarks(color ? [...rest, type.create({ color })] : rest);
+    } else { tr.removeMark(from, to, type); if (color) tr.addMark(from, to, type.create({ color })); }
+    view.dispatch(tr);
+    view.focus();
+  };
+  /** Xoá mọi định dạng chữ (đậm, màu, nền, cỡ…) của đoạn bôi đen; giữ liên kết. */
+  const clearFormats = () => {
+    const { from, to, empty } = view.state.selection;
+    if (empty) { view.dispatch(view.state.tr.setStoredMarks([])); view.focus(); return; }
+    const tr = view.state.tr;
+    for (const t of Object.values(view.state.schema.marks)) if (t.name !== "link" && t.name !== "unknownMark") tr.removeMark(from, to, t);
+    view.dispatch(tr);
+    view.focus();
+  };
+  const textStyleAttr = (key: "size" | "transform"): string | null => ((state.selection.empty ? state.storedMarks ?? state.selection.$from.marks() : state.selection.$from.marks()).find((m) => m.type === state.schema.marks.textStyle)?.attrs[key] as string | null) ?? null;
+  const colorMenu = (name: "textStyle" | "highlight", palette: string[]) => (close: () => void) => {
+    const cur = colorOf(name);
+    return (
+      <div className="ecx-swatch-panel">
+        <div className="ecx-swatches">
+          {palette.map((c) => <button key={c} type="button" className={cx("ecx-swatch", cur?.toLowerCase() === c && "is-active")} style={{ background: c }} aria-label={c} title={c}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); applyColor(name, c); }} />)}
+        </div>
+        <label className="ecx-swatch-custom"><span>{labels.customColor}</span>
+          <input type="color" value={/^#[0-9a-f]{6}$/i.test(cur ?? "") ? cur! : "#1a597b"} onChange={(e) => applyColor(name, e.target.value)} /></label>
+        <button type="button" className="ecx-menu-item" disabled={!cur} onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); applyColor(name, null); }}>{labels.clearColor}</button>
+      </div>
+    );
+  };
   const main: Array<[string, typeof Bold, string, string]> = [["bold", Bold, labels.bold, `${mod}B`], ["italic", Italic, labels.italic, `${mod}I`], ["underline", Underline, labels.underline, `${mod}U`]];
-  const more: Array<[string, typeof Bold, string]> = [["strike", Strikethrough, labels.strike], ["code", Code, labels.code], ["kbd", Keyboard, labels.kbd], ["footnote", StickyNote, labels.footnote], ["subscript", Subscript, labels.subscript], ["superscript", Superscript, labels.superscript], ["highlight", Highlighter, labels.highlight]];
+  const more: Array<[string, typeof Bold, string]> = [["strike", Strikethrough, labels.strike], ["code", Code, labels.code], ["kbd", Keyboard, labels.kbd], ["footnote", StickyNote, labels.footnote], ["subscript", Subscript, labels.subscript], ["superscript", Superscript, labels.superscript]];
   if (inlineImg) return <InlineImageTools view={view} img={inlineImg} />;
   return (
     <div className="ecx-tool-group">
       {main.map(([name, I, l, k]) => <ToolButton key={name} label={`${l} (${k})`} active={isActive(name)} onClick={() => toggle(name)}><I className="ecx-icon" /></ToolButton>)}
       <ToolButton label={`${labels.link} (${mod}K)`} active={isActive("link")} onClick={onLink}><Link2 className="ecx-icon" /></ToolButton>
+      {state.schema.marks.textStyle && <Dropdown label={labels.textColor} trigger={<span className="ecx-color-trigger"><Baseline className="ecx-icon" /><i style={{ background: colorOf("textStyle") ?? "currentColor" }} /></span>}>{colorMenu("textStyle", TEXT_COLORS)}</Dropdown>}
+      {state.schema.marks.highlight && <Dropdown label={labels.highlightColor} trigger={<span className="ecx-color-trigger"><Highlighter className="ecx-icon" /><i style={{ background: colorOf("highlight") ?? "transparent" }} /></span>}>{colorMenu("highlight", BG_COLORS)}</Dropdown>}
       <Dropdown label={labels.moreFormats} trigger={<ChevronDown className="ecx-icon ecx-icon-sm" />}>
-        {(close) => <>{more.map(([name, I, l]) => <MenuItem key={name} icon={I} label={isActive(name) ? `✓ ${l}` : l} onClick={() => { close(); toggle(name); }} />)}{host.media && state.schema.nodes.inlineAtom && <MenuItem icon={ImageIcon} label={labels.inlineImage} onClick={() => { close(); void insertImage(); }} />}</>}
+        {(close) => <>{more.map(([name, I, l]) => <MenuItem key={name} icon={I} label={isActive(name) ? `✓ ${l}` : l} onClick={() => { close(); toggle(name); }} />)}{state.schema.marks.textStyle && <>
+          <div className="ecx-menu-sep" role="separator" />
+          <div className="ecx-menu-label">{labels.textSize}</div>
+          {([["", labels.sizeNormal], ["small", labels.sizeSmall], ["large", labels.sizeLarge], ["xlarge", labels.sizeXLarge], ["huge", labels.sizeHuge]] as const).map(([v, l]) => (
+            <MenuItem key={v || "normal"} icon={Type} label={(((textStyleAttr("size") ?? "") === v) ? "✓ " : "") + l} onClick={() => { close(); setTextStyle("size", v || null); }} />
+          ))}
+          <div className="ecx-menu-sep" role="separator" />
+          <div className="ecx-menu-label">{labels.textCase}</div>
+          {([["", labels.caseNormal], ["uppercase", labels.caseUpper], ["lowercase", labels.caseLower], ["capitalize", labels.caseTitle]] as const).map(([v, l]) => (
+            <MenuItem key={v || "normal"} icon={CaseSensitive} label={(((textStyleAttr("transform") ?? "") === v) ? "✓ " : "") + l} onClick={() => { close(); setTextStyle("transform", v || null); }} />
+          ))}
+        </>}
+        <div className="ecx-menu-sep" role="separator" />
+        <MenuItem icon={RemoveFormatting} label={labels.clearFormats} onClick={() => { close(); clearFormats(); }} />
+        {host.media && state.schema.nodes.inlineAtom && <MenuItem icon={ImageIcon} label={labels.inlineImage} onClick={() => { close(); void insertImage(); }} />}</>}
       </Dropdown>
     </div>
   );

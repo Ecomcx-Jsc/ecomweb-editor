@@ -226,9 +226,11 @@ export function Breadcrumbs() {
   const loc = id ? store.locate(id) : null;
   const chain: BNode[] = loc ? [...loc.ancestors.map((a) => store.block(a)!).filter(Boolean), loc.block] : [];
   const doc = loc ? store.doc(loc.docId) : null;
+  // Chưa chọn khối: gốc đường dẫn là tên tài liệu gốc (host đặt, vd tên loại nội dung), không có thì "Tài liệu"
+  const rootTitle = useEditorState((s) => s.docs[s.rootId]?.title);
   return (
     <nav className="ecx-breadcrumbs" aria-label={labels.showBreadcrumbs}>
-      <button type="button" onClick={() => store.clearSelection()}>{doc?.title ?? labels.documentRoot}</button>
+      <button type="button" onClick={() => store.clearSelection()}>{doc?.title ?? rootTitle ?? labels.documentRoot}</button>
       {chain.map((b, i) => (
         <span key={b.id} className="ecx-crumb"><ChevronRight className="ecx-icon-sm" />
           <button type="button" aria-current={i === chain.length - 1 ? "true" : undefined} onClick={() => store.select([b.id], { editing: null })}>{blockLabel(b, registry.get(b.type)).split(" · ")[0]}</button>
