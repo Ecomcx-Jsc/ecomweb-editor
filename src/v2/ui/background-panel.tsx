@@ -1,6 +1,8 @@
 import { normalizeStyle, type BlockBackground, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
 import { useState } from "react";
+import type { MediaItem } from "../../shared/types";
 import { useEditor } from "../context";
+import { mediaSrcsets } from "../core/media";
 import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { GradientField } from "./layout-panel";
@@ -40,7 +42,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
     const r: Record<string, string | undefined> = { ...(bg[k] ?? {}) };
     if (v && k === "image") v = sameOriginPath(v);
     if (v) r[device] = v; else delete r[device];
-    setBg({ [k]: Object.keys(r).length ? r : undefined });
+    setBg({ [k]: Object.keys(r).length ? r : undefined, ...(k === "image" && device === "base" ? { imageSet: undefined } : {}) });
   };
   /** Màu riêng của khổ tablet / điện thoại (máy tính dùng style.color.background). */
   const setBgColorAt = (v: string | undefined) => {
@@ -63,9 +65,15 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
   const setImage = (src: string | undefined, item?: { alt?: string; id?: unknown }) => cover
     ? setAttrs({ src: src ? sameOriginPath(src) : undefined, ...(item ? { alt: item.alt || undefined, mediaId: item.id } : src ? {} : { mediaId: undefined }) })
     : setAt("image", src);
+  /** Ảnh nền máy tính chọn từ thư viện: ghi kèm các cỡ thật của ảnh → website chọn file vừa màn hình (ảnh gốc là cỡ lớn nhất). */
+  const pickBase = (item: MediaItem) => {
+    const set = mediaSrcsets(item).srcset?.split(",").map((p) => { const [u, w] = p.trim().split(/\s+/); return `${sameOriginPath(u)} ${w}`; }).join(", ");
+    setBg({ image: { ...(bg.image ?? {}), base: sameOriginPath(item.url) }, imageSet: set });
+  };
   const pick = async () => {
     const [item] = (await host.media?.pick({ kind: "image", multiple: false })) ?? [];
-    if (item) setImage(item.sizes?.large?.url ?? item.url, item);
+    if (!item) return;
+    if (!cover && device === "base") pickBase(item); else setImage(item.sizes?.large?.url ?? item.url, item);
   };
   const overlay = cover ? attrs.overlay : bg.overlay;
   const opacity = cover ? Number(attrs.opacity ?? 50) : bg.overlayOpacity ?? 50;
