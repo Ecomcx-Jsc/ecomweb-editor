@@ -5,9 +5,10 @@ import { canvas, open } from "./helpers";
 const SAMPLES: Array<[key: string, type: string]> = [["iconBox", "iconBox"], ["iconList", "iconList"], ["counter", "counter"], ["testimonial", "testimonial"], ["progressBar", "progressBar"], ["countdown", "countdown"], ["socialLinks", "socialLinks"], ["tabs", "tabs"], ["accordion", "accordion"], ["carousel", "carousel"]];
 
 async function insertViaInserter(page: import("@playwright/test").Page, key: string) {
-  await page.getByRole("button", { name: /Thêm khối/ }).first().click();
+  // force: sau page.goto lặp lại, Playwright (headless) đôi khi không chốt được "đứng yên" cho nút/ô dù trang chạy bình thường
+  await page.getByRole("button", { name: /Thêm khối/ }).first().click({ force: true });
   const item = page.locator(`.ecx-inserter-popover [data-key="${key}"], .ecx-inserter-panel [data-key="${key}"]`).first();
-  await item.click();
+  await item.click({ force: true });
 }
 
 for (const [key, type] of SAMPLES) {

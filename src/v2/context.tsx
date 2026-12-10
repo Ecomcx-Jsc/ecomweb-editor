@@ -123,7 +123,11 @@ export class EditorUi {
     let tries = 0;
     const attempt = () => {
       if (this.pickIds.has(id)) return;
-      if (this.selectSelf.has(id)) { this.currentIds().includes(id) || setTimeout(() => this.selectBlock?.(id), 0); return; }
+      if (this.selectSelf.has(id)) {
+        // Chọn nguyên khối — trừ khi người dùng đã kịp đặt con trỏ vào chữ trong khối (không chọn đè lên chỗ họ vừa bấm)
+        setTimeout(() => { const el = this.blockEl(id), act = el?.ownerDocument.activeElement; if (!this.currentIds().includes(id) && !(act && act !== el?.ownerDocument.body && el?.contains(act) && (act as HTMLElement).isContentEditable)) this.selectBlock?.(id); }, 0);
+        return;
+      }
       const el = this.blockEl(id);
       if (!el) { if (++tries < 8) setTimeout(attempt, 40); return; }
       const doc = el.ownerDocument, active = doc.activeElement as HTMLElement | null;
