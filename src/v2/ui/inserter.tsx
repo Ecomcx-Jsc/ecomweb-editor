@@ -130,7 +130,7 @@ function afterInsert(ctx: ReturnType<typeof useEditor>, node: BNode, variation =
   ctx.ui.markInsertAnchor(node.id);
 }
 /** Khối chứa nhiều khối con: chèn xong chọn chính khối. Khối kiểu mục (Nhóm nút, Đánh giá, Danh sách biểu tượng, Biểu mẫu) vẫn vào mục đầu để gõ ngay. */
-const SELECT_SELF = new Set(["tabs", "accordion", "cover", "popup", "carousel", "group", "table"]);
+const SELECT_SELF = new Set(["tabs", "accordion", "popup", "carousel", "table"]); // Nhóm và Ảnh bìa không: chèn xong gõ chữ ngay vào ô đầu là hành vi có chủ đích (e2e layout/lock/compose)
 function focusOpts(node: BNode) {
   const text = firstTextId(node);
   return text ? { select: { ids: [], editing: text }, caret: { id: text, offset: 0 } } : { select: { ids: [node.id], editing: null }, caret: null };
