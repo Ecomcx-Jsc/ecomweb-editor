@@ -1,7 +1,9 @@
 import { embedCustom, embedInfo, isSafeUrl } from "@ecomcx/ecomweb-content";
 import { File as FileIcon, Image as ImageIcon, Images, Link2, Music, Plus, Video } from "lucide-react";
 import { useId, useState, type ComponentType, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { useEditor } from "../context";
+import { useEditor, useEditorState } from "../context";
+import { bindingsOf } from "../core/bindings";
+import { useBindingPreview } from "./bindings";
 import { useMsgs } from "../i18n";
 import { MediaActions, useFileDrop } from "./media-actions";
 import type { BlockProps } from "../core/registry";
@@ -38,7 +40,33 @@ export interface MediaPlaceholderProps {
 }
 
 /** Vùng kéo thả media: viền nét đứt luôn thấy; rê chuột → màu chính; kéo tệp vào → nền xanh, viền liền, "Thả để tải lên". */
-export function MediaPlaceholder({ kind, onSelect, onUrl, title, icon, accept, extra, className, style, blockProps, compact }: MediaPlaceholderProps) {
+export function MediaPlaceholder(props: MediaPlaceholderProps) {
+  // Khối media gắn dữ liệu cho ảnh / tệp (src): không hiện ô kéo thả mà hiện ảnh / tên nguồn sẽ được lấy tự động
+  const { store } = useEditor();
+  const id = (props.blockProps as Record<string, unknown> | undefined)?.["data-ecx-block"] as string | undefined;
+  const bound = useEditorState((): boolean => { const b = id ? store.block(id) : undefined; return !!(b && bindingsOf(b)?.src); });
+  if (id && bound) return <BoundMedia blockId={id} {...props} />;
+  return <MediaDropZone {...props} />;
+}
+
+function BoundMedia({ blockId, kind, icon, blockProps, className, style }: MediaPlaceholderProps & { blockId: string }) {
+  const { store } = useEditor();
+  const bt = useMsgs("bindings");
+  const p = useBindingPreview(store.block(blockId)!, "src");
+  const I = icon ?? KIND_ICON[kind] ?? ImageIcon;
+  const isUrl = !!p.value && /^(https?:)?\/\//.test(p.value);
+  return (
+    <div {...(blockProps ?? {})} data-ecx-bound="" className={cx(blockProps?.className, "ecx-media-placeholder ecx-ph-bound", className)} style={{ ...(blockProps?.style ?? {}), ...style }} title={p.label}>
+      {isUrl && (kind === "image" || kind === "gallery") ? <img src={p.value} alt="" style={{ maxWidth: "100%", display: "block" }} /> : <>
+        <I className="ecx-icon ecx-ph-icon" />
+        <p className="ecx-ph-title">{bt.autoMedia}</p>
+        <p className="ecx-placeholder-hint">{p.label}</p>
+      </>}
+    </div>
+  );
+}
+
+function MediaDropZone({ kind, onSelect, onUrl, title, icon, accept, extra, className, style, blockProps, compact }: MediaPlaceholderProps) {
   const t = useMsgs("placeholders");
   const drop = useFileDrop(kind, onSelect);
   const I = icon ?? KIND_ICON[kind] ?? ImageIcon;

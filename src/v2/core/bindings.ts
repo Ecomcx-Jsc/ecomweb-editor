@@ -13,15 +13,22 @@ export interface EditorBindingSource {
   name: string;
   label: string;
   /** Trường chọn được (đặt vào args[argKey]). Không có → ô nhập tự do. */
-  fields?: Array<{ value: string; label: string }>;
+  /** `kind`: loại giá trị (chữ / ngày / liên kết / ảnh) — bảng cài đặt chỉ cho chọn trường hợp loại với ô đang gắn (không gắn tiêu đề bài vào ô ảnh). Không khai báo = hợp mọi ô. */
+  fields?: Array<{ value: string; label: string; kind?: BindingKind }>;
   /** Tham số do ô chọn / ô nhập đặt (mặc định "field"). */
   argKey?: string;
   /** Chỉ cho các thuộc tính này (vd ["src"] cho nguồn ảnh). Mặc định mọi thuộc tính gắn được. */
   attributes?: string[];
+  /**
+   * Giá trị MẪU đúng kiểu, hiện khi `preview` chưa có dữ liệu thật (bài chưa có tóm tắt, chưa chọn bài…) — để thấy hình dạng ngoài website.
+   * Theo trường đang chọn (args[argKey]). Không có → hiện tên nguồn trong ngoặc vuông.
+   */
+  sample?(args: Record<string, string | number | boolean>): string | undefined;
   /** Giá trị xem trước trong trình soạn (dữ liệu mẫu của trang đang sửa). */
   preview?(args: Record<string, string | number | boolean>, ctx: { dynamic?: DynamicData }): string | undefined | Promise<string | undefined>;
 }
 
+export type BindingKind = "text" | "date" | "link" | "image";
 export interface Binding { source: string; args?: Record<string, string | number | boolean> }
 
 /** Thuộc tính gắn được của khối lõi; khối plugin khai báo bằng BlockType.bindable. */
@@ -40,14 +47,19 @@ export const subscribeBindingSources = (l: () => void) => { listeners.add(l); re
 /** Nguồn lõi (trùng tên với CORE_BINDING_SOURCES của theme-sdk). Nhãn theo ngôn ngữ. */
 export function registerCoreBindingSources(lang: string) {
   const t = msgs("bindings", lang);
+  const SAMPLE_POST: Record<string, string> = {
+    title: t.sampleTitle, excerpt: t.sampleExcerpt, date: new Date().toLocaleDateString(lang === "en" ? "en" : "vi"), modified: new Date().toLocaleDateString(lang === "en" ? "en" : "vi"),
+    author: t.sampleAuthor, authorBio: t.sampleAuthorBio, category: t.sampleCategory, comments: "12", link: "/bai-viet-mau", slug: "bai-viet-mau", id: "123",
+  };
   registerBindingSource({
     name: "core/post", label: t.srcPost,
     fields: [
-      { value: "title", label: t.fTitle }, { value: "excerpt", label: t.fExcerpt }, { value: "date", label: t.fDate },
-      { value: "author", label: t.fAuthor }, { value: "link", label: t.fLink }, { value: "featuredImage", label: t.fFeaturedImage },
-      { value: "featuredImageAlt", label: t.fFeaturedImageAlt }, { value: "category", label: t.fCategory }, { value: "modified", label: t.fModified },
-      { value: "comments", label: t.fComments }, { value: "authorAvatar", label: t.fAuthorAvatar }, { value: "authorBio", label: t.fAuthorBio }, { value: "slug", label: t.fSlug }, { value: "id", label: "ID" },
+      { value: "title", label: t.fTitle, kind: "text" }, { value: "excerpt", label: t.fExcerpt, kind: "text" }, { value: "date", label: t.fDate, kind: "date" },
+      { value: "author", label: t.fAuthor, kind: "text" }, { value: "link", label: t.fLink, kind: "link" }, { value: "featuredImage", label: t.fFeaturedImage, kind: "image" },
+      { value: "featuredImageAlt", label: t.fFeaturedImageAlt, kind: "text" }, { value: "category", label: t.fCategory, kind: "text" }, { value: "modified", label: t.fModified, kind: "date" },
+      { value: "comments", label: t.fComments, kind: "text" }, { value: "authorAvatar", label: t.fAuthorAvatar, kind: "image" }, { value: "authorBio", label: t.fAuthorBio, kind: "text" }, { value: "slug", label: t.fSlug, kind: "text" }, { value: "id", label: "ID", kind: "text" },
     ],
+    sample: (args) => SAMPLE_POST[String(args.field)],
     preview: (args, { dynamic }) => {
       const p = dynamic?.post;
       switch (args.field) {
@@ -59,10 +71,11 @@ export function registerCoreBindingSources(lang: string) {
       }
     },
   });
-  registerBindingSource({ name: "core/post-meta", label: t.srcPostMeta, argKey: "key", preview: (args) => (args.key ? `{${args.key}}` : undefined) });
+  registerBindingSource({ name: "core/post-meta", label: t.srcPostMeta, argKey: "key", sample: () => t.sampleMeta, preview: (args) => (args.key ? `{${args.key}}` : undefined) });
   registerBindingSource({
     name: "core/site", label: t.srcSite,
-    fields: [{ value: "title", label: t.fSiteTitle }, { value: "tagline", label: t.fTagline }, { value: "url", label: "URL" }, { value: "logo", label: "Logo" }],
+    fields: [{ value: "title", label: t.fSiteTitle, kind: "text" }, { value: "tagline", label: t.fTagline, kind: "text" }, { value: "url", label: "URL", kind: "link" }, { value: "logo", label: "Logo", kind: "image" }],
+    sample: (args) => (args.field === "title" ? t.sampleSiteTitle : args.field === "tagline" ? t.sampleTagline : args.field === "url" ? "https://example.com" : undefined),
     preview: (args, { dynamic }) => (args.field === "title" ? dynamic?.site?.title : args.field === "tagline" ? dynamic?.site?.tagline : args.field === "logo" ? dynamic?.site?.logo ?? undefined : undefined),
   });
 }

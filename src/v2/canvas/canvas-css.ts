@@ -234,8 +234,13 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-block.is-locked:not(.ecx-frame-content) { cursor: default; }
 
 [data-ecx-bound] { cursor: default; }
+/* Giá trị mẫu (chưa có dữ liệu thật): gạch chấm nhạt để biết chữ này sẽ được thay bằng dữ liệu thật */
+.ecx-bound.is-sample { text-decoration: underline dotted color-mix(in srgb, var(--ecx-ui) 55%, transparent); text-underline-offset: 4px; }
 .ecx-bound { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ecx-ui) 55%, transparent); }
 .ecx-bound.is-empty { color: color-mix(in srgb, currentColor 55%, transparent); font-style: italic; }
+.ecx-ph-bound { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 160px; text-align: center; border: 1px dashed color-mix(in srgb, var(--ecx-ui) 55%, transparent); background: color-mix(in srgb, var(--ecx-ui) 6%, transparent); color: var(--ecx-ui); border-radius: 6px; padding: 16px; }
+.ecx-ph-bound .ecx-ph-title { margin: 0; font-weight: 600; }
+.ecx-ph-bound .ecx-placeholder-hint { margin: 0; opacity: .75; font-size: .85em; }
 .ecx-bound-media { display: flex; align-items: center; justify-content: center; min-height: 160px; border: 1px dashed color-mix(in srgb, var(--ecx-ui) 60%, transparent); border-radius: 8px; box-shadow: none; }
 img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, transparent); outline-offset: -2px; }
 

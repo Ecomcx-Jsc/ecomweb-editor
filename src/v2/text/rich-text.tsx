@@ -7,6 +7,8 @@ import { createElement, useLayoutEffect, useRef, type CSSProperties, type Ref } 
 import { flushSync } from "react-dom";
 import { useEditor, useEditorState, type EditorUi } from "../context";
 import { inlineLength, makeBlock, type BNode } from "../core/model";
+import { bindingsOf } from "../core/bindings";
+import { BoundText, useBindingPreview } from "../ui/bindings";
 import { charToPos, docToInline, inlineToDoc, sameInline, type SchemaKind } from "./rich-schema";
 import type { BlockProps } from "../core/registry";
 import type { EditorStore } from "../core/store";
@@ -53,7 +55,25 @@ const schemaKind = (p: RichTextProps): SchemaKind => (p.plain || p.multiline ? "
 const toInline = (v: RichNode[] | string | undefined): RichNode[] => (typeof v === "string" ? (v ? [{ type: "text", text: v }] : []) : v ?? []);
 const toPlainString = (inline: RichNode[]) => inline.map((n) => (n.type === "text" ? n.text ?? "" : n.type === "hardBreak" ? "\n" : "")).join("");
 
+/**
+ * Ô chữ của khối. Thuộc tính (field + onChange) đang được gắn dữ liệu thì không sửa tay: hiện giá trị xem trước (hoặc mẫu đúng kiểu) —
+ * một chỗ chung cho mọi khối có ô chữ thuộc tính (Hộp biểu tượng, Số đếm, Lời đánh giá…), không phải sửa từng khối.
+ */
 export function RichText(props: RichTextProps) {
+  const { store } = useEditor();
+  const attr = props.field && props.onChange ? props.field : undefined;
+  const bound = useEditorState((): boolean => { const b = attr ? store.block(props.blockId) : undefined; return !!(b && bindingsOf(b)?.[attr!]); });
+  if (attr && bound) return <BoundField {...props} attr={attr} />;
+  return <RichTextEditor {...props} />;
+}
+
+function BoundField({ attr, ...p }: RichTextProps & { attr: string }) {
+  const { store } = useEditor();
+  const preview = useBindingPreview(store.block(p.blockId)!, attr);
+  return <BoundText tagName={p.tagName ?? "span"} preview={preview} blockProps={p.blockProps} style={p.style} className={p.className} />;
+}
+
+function RichTextEditor(props: RichTextProps) {
   const ctx = useEditor();
   const { store, ui } = ctx;
   const elRef = useRef<HTMLElement | null>(null);

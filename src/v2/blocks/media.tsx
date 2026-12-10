@@ -33,7 +33,7 @@ function ImageEdit({ block, blockProps, setAttrs, editable, selected }: BlockEdi
   const bSrc = useBindingPreview(block, "src"), bAlt = useBindingPreview(block, "alt"), bCap = useBindingPreview(block, "caption");
   const sz = bSrc.bound ? null : sizedImage(a); // cỡ Nhỏ / Vừa: giống website (bản thu nhỏ, đúng cỡ)
   const src = bSrc.bound ? safe(bSrc.value) : safe(sz?.src ?? a.src);
-  if (bSrc.bound && !src) return <figure {...blockProps} className={cx(blockProps.className, "ecx-image cms-image")}><BoundText tagName="div" className="ecx-bound-media" preview={bSrc} /></figure>;
+  if (bSrc.bound && !src) return <MediaDrop blockId={block.id} kind="image" blockProps={blockProps} />; // chưa có ảnh thật: ô "lấy tự động" (xem BoundMedia)
   if (!src) return <MediaDrop blockId={block.id} kind="image" blockProps={blockProps} />;
   const cls = blockShell("image", a)!.className;
   return (
