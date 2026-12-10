@@ -79,6 +79,15 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
                 </Select>
               : <TextInput aria-label={`${label}: ${argKey}`} placeholder={argKey} value={String(b.args?.[argKey] ?? "")}
                   onChange={(e) => set(attr, { ...b, args: { ...b.args, [argKey]: e.target.value.replace(/[^\w.-]/g, "").slice(0, 200) } })} />)}
+            {b && src?.name === "core/post" && ["date", "modified"].includes(String(b.args?.field)) && (
+              <Select aria-label={`${label}: ${t.dateFormat}`} value={String(b.args?.format ?? "")} onChange={(e) => { const { format: _f, ...rest } = b.args ?? {}; set(attr, { ...b, args: e.target.value ? { ...rest, format: e.target.value } : rest }); }}>
+                <option value="">{t.dateShort}</option><option value="numeric">{t.dateNumeric}</option><option value="long">{t.dateLong}</option>
+              </Select>
+            )}
+            {b && !["src", "href", "poster"].includes(attr) && (
+              <TextInput aria-label={`${label}: ${t.fallback}`} placeholder={t.fallback} value={String(b.args?.fallback ?? "")}
+                onChange={(e) => { const { fallback: _d, ...rest } = b.args ?? {}; const v = e.target.value.slice(0, 200); set(attr, { ...b, args: v ? { ...rest, fallback: v } : rest }); }} />
+            )}
             {b && !["src", "href", "poster"].includes(attr) && (
               <Checkbox checked={b.args?.hideIfEmpty === true} onChange={(e) => { const { hideIfEmpty: _drop, ...rest } = b.args ?? {}; set(attr, { ...b, args: e.target.checked ? { ...rest, hideIfEmpty: true } : rest }); }} label={t.hideIfEmpty} />
             )}

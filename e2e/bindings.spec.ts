@@ -78,3 +78,18 @@ test("ảnh gắn ảnh đại diện của bài: chưa có ảnh mẫu → khun
   expect(img.attrs.bindings).toEqual({ alt: { source: "core/post", args: { field: "title" } }, src: { source: "core/post", args: { field: "featuredImage" } } });
   expect(img.attrs.src).toContain("sample.svg");
 });
+
+test("gắn ngày: có ô chọn kiểu ngày; mọi ô chữ có ô 'nếu trống thì hiện' — lưu vào args, xoá thì bỏ", async ({ page }) => {
+  const c = await open(page, "?doc=bind&post=1");
+  await c.locator("[data-ecx-bound]").nth(2).click(); // dòng ngày
+  // mục đã tự mở vì khối đã gắn dữ liệu — không bấm lại (sẽ đóng)
+  const fmt = page.getByLabel("Nội dung: Kiểu ngày");
+  await expect(fmt).toHaveCount(1);
+  await fmt.selectOption("long");
+  await page.getByLabel("Nội dung: Nếu trống thì hiện chữ này…").fill("Chưa rõ");
+  const find = async () => (await state(page)).docs.root.blocks.flatMap(function w(b: any): any[] { return [b, ...(b.content ?? []).flatMap(w)]; }).find((b: any) => b.attrs?.bindings?.content?.args?.field === "date");
+  expect((await find()).attrs.bindings.content.args).toMatchObject({ field: "date", format: "long", fallback: "Chưa rõ" });
+  await fmt.selectOption("");
+  await page.getByLabel("Nội dung: Nếu trống thì hiện chữ này…").fill("");
+  expect((await find()).attrs.bindings.content.args).toEqual({ field: "date" });
+});

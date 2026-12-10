@@ -56,3 +56,24 @@ test("bài thiếu dữ liệu (không ảnh đại diện, không tóm tắt): 
   expect(html).toContain("Chỉ có tiêu đề");
   expect(html).not.toContain("<img src=\"\"");
 });
+
+test("kiểu ngày và chữ dự phòng: ngày hiện theo kiểu đã chọn; trống thì hiện chữ dự phòng, không có dự phòng thì giữ chữ gõ tay", async () => {
+  const renderContent = await loadSiteRenderer();
+  const bound = (args: Record<string, unknown>, text = "gõ tay") => ({ type: "paragraph", attrs: { bindings: { content: { source: "core/post", args } } }, content: [{ type: "text", text }] });
+  const content = { version: 1, blocks: [{ type: "richtext", data: { type: "doc", content: [
+    bound({ field: "date", format: "numeric" }), bound({ field: "date", format: "long" }), bound({ field: "date" }),
+    bound({ field: "excerpt", fallback: "Chưa có tóm tắt" }, "chữ cũ"), bound({ field: "excerpt" }, "chữ cũ 2"),
+  ] } }] };
+  const run = async (p: unknown) => renderToStaticMarkup(await renderContent(content, {
+    site, resolve: { shortcode: async () => null, block: async () => null },
+    binding: async (source: string, args: Record<string, string | number | boolean>) => CORE_BINDING_SOURCES[source]?.(args, { site, post: p as never }),
+  } as never) as never);
+  const html = await run({ ...post(5), excerpt: undefined });
+  expect(html).toContain("05/12/2026");
+  expect(html).toMatch(/5 tháng 12/);
+  expect(html).toContain("Chưa có tóm tắt");
+  expect(html).toContain("chữ cũ 2"); // không dự phòng → giữ chữ gõ tay như trước
+  expect(html).not.toContain("chữ cũ<");
+  const full = await run(post(5));
+  expect(full).toContain("Tóm tắt riêng của bài 5"); expect(full).not.toContain("Chưa có tóm tắt");
+});

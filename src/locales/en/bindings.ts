@@ -2,6 +2,7 @@
 export const bindings = {
   panelTitle: "Bind data",
   panelHelp: "Show a value from site data at render time (post title, meta field, plugin data…) instead of typed text.",
+  dateFormat: "Date style", dateShort: "Short (by language)", dateNumeric: "Numeric: 05/12/2026", dateLong: "Long: December 5, 2026", fallback: "If empty, show this text…",
   notBound: "— Not bound —", hideIfEmpty: "Hide the block when the source has no value",
   unbind: "Unbind",
   source: "source",

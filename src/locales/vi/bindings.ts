@@ -2,6 +2,7 @@
 export const bindings = {
   panelTitle: "Lấy nội dung tự động",
   panelHelp: "Thay chữ gõ tay bằng nội dung có sẵn của website (tiêu đề bài, tóm tắt, ảnh đại diện, thông tin từ tiện ích…). Khung soạn hiện ví dụ; ngoài website sẽ là nội dung thật của từng bài.",
+  dateFormat: "Kiểu ngày", dateShort: "Ngắn (theo ngôn ngữ)", dateNumeric: "Số: 05/12/2026", dateLong: "Chữ: 5 tháng 12, 2026", fallback: "Nếu trống thì hiện chữ này…",
   notBound: "— Không gắn —", hideIfEmpty: "Ẩn nếu bài không có nội dung này",
   unbind: "Bỏ gắn",
   source: "lấy từ",
