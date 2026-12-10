@@ -143,6 +143,50 @@
 .ecx-block-tile .ecx-icon.ecx-duo { width: 28px; height: 28px; }
 .ecx-block-tile:hover { background: var(--ecx-ed-hover); border-color: var(--ecx-ed-line); }
 .ecx-block-tile:hover .ecx-icon { color: var(--ecx-ed-accent); }
+/* Icon khối động khi rê chuột lên ô trong bảng chèn (chỉ khi người dùng không tắt chuyển động) */
+@media (prefers-reduced-motion: no-preference) {
+  .ecx-ia { transform-box: fill-box; transform-origin: center; }
+  .ecx-block-tile:hover .ecx-ia-flip, .ecx-block-tile:focus-visible .ecx-ia-flip { animation: ecx-ia-flip 1.8s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-open { transform-origin: top; animation: ecx-ia-open 1.8s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-drop { animation: ecx-ia-drop 1.8s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-tab-off { animation: ecx-ia-tabsoff 2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-tab-on { animation: ecx-ia-tabfill 2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-swap { animation: ecx-ia-swap 2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-slide { animation: ecx-ia-slide 2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-dot-off { animation: ecx-ia-tabsoff 2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-dot-on { animation: ecx-ia-tabfill 2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-rise { animation: ecx-ia-rise 1.6s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-rise2 { animation: ecx-ia-rise 1.6s ease-in-out .25s infinite; }
+  .ecx-block-tile:hover .ecx-ia-nudge { animation: ecx-ia-nudge 1.2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-stretch { animation: ecx-ia-stretch 1.6s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-pop { animation: ecx-ia-pop 1.8s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-spin { transform-origin: 12px 13px; transform-box: view-box; animation: ecx-ia-spin 2.4s linear infinite; }
+  .ecx-block-tile:hover .ecx-ia-tick1 { animation: ecx-ia-tick 1.4s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-tick2 { animation: ecx-ia-tick 1.4s ease-in-out .15s infinite; }
+  .ecx-block-tile:hover .ecx-ia-tick3 { animation: ecx-ia-tick 1.4s ease-in-out .3s infinite; }
+  .ecx-block-tile:hover .ecx-ia-fill { transform-origin: left; animation: ecx-ia-fill 2s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-fill2 { transform-origin: left; animation: ecx-ia-fill 2s ease-in-out .3s infinite; }
+  .ecx-block-tile:hover .ecx-ia-pulse1 { animation: ecx-ia-pulse 1.5s ease-in-out infinite; }
+  .ecx-block-tile:hover .ecx-ia-pulse2 { animation: ecx-ia-pulse 1.5s ease-in-out .2s infinite; }
+  .ecx-block-tile:hover .ecx-ia-pulse3 { animation: ecx-ia-pulse 1.5s ease-in-out .4s infinite; }
+}
+@keyframes ecx-ia-flip { 0%, 15% { transform: rotate(0); } 45%, 70% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
+@keyframes ecx-ia-open { 0%, 15% { transform: scaleY(1); } 45%, 70% { transform: scaleY(1.7); } 100% { transform: scaleY(1); } }
+@keyframes ecx-ia-drop { 0%, 15% { transform: translateY(0); } 45%, 70% { transform: translateY(4px); } 100% { transform: translateY(0); } }
+@keyframes ecx-ia-tabsoff { 0%, 20% { opacity: 1; } 45%, 70% { opacity: .22; } 100% { opacity: 1; } }
+@keyframes ecx-ia-tabson { 0%, 20% { opacity: .22; } 45%, 70% { opacity: 1; } 100% { opacity: .22; } }
+@keyframes ecx-ia-tabfill { 0%, 20% { fill: var(--ecx-ico-b); } 45%, 70% { fill: var(--ecx-ico-a); } 100% { fill: var(--ecx-ico-b); } }
+@keyframes ecx-ia-swap { 0%, 20% { opacity: 1; transform: translateX(0); } 40% { opacity: 0; transform: translateX(-3px); } 55% { opacity: 0; transform: translateX(3px); } 75%, 100% { opacity: 1; transform: translateX(0); } }
+@keyframes ecx-ia-slide { 0%, 20% { transform: translateX(0); } 45%, 60% { transform: translateX(-2.5px); } 100% { transform: translateX(0); } }
+@keyframes ecx-ia-rise { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.8px); } }
+@keyframes ecx-ia-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(2px); } }
+@keyframes ecx-ia-stretch { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.45); } }
+@keyframes ecx-ia-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(.82); } }
+@keyframes ecx-ia-spin { to { transform: rotate(360deg); } }
+@keyframes ecx-ia-tick { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-2.2px); } }
+@keyframes ecx-ia-fill { 0% { transform: scaleX(.25); } 60%, 100% { transform: scaleX(1); } }
+@keyframes ecx-ia-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+
 .ecx-pattern-card { display: flex; flex-direction: column; gap: 2px; width: 100%; margin-bottom: 6px; padding: 10px 12px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel);
   color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .12s ease, box-shadow .2s ease, transform .2s var(--ecx-ed-ease); }
 .ecx-pattern-card:hover { border-color: var(--ecx-ed-accent); box-shadow: var(--ecx-ed-shadow); transform: translateY(-1px); }

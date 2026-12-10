@@ -96,6 +96,7 @@ export function EditorProvider({ store: given, value, kind, title, host = {}, la
   }, [frame, store]);
   const ui = useMemo(() => new EditorUi(), []);
   ui.currentIds = () => store.currentIds;
+  ui.selectBlock = (id) => store.select([id]);
   const ownPrefs = useMemo(() => (givenPrefs ? null : new PrefsStore(prefsStorage)), [givenPrefs, prefsStorage]);
   const prefs = givenPrefs ?? ownPrefs!;
   // Đang mở trình soạn: focus không ở ô nhập nào (vd Tab ra khỏi khung soạn) thì Backspace / ⌘← / ⌘→ là lệnh quay lại /

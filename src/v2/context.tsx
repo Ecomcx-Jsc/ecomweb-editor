@@ -100,6 +100,7 @@ export class EditorUi {
   insertAnchor: { id: string; sel: string } | null = null;
   /** Cầu nối tới vùng chọn hiện tại của store (EditorProvider gắn vào). */
   currentIds: () => readonly string[] = () => [];
+  selectBlock?: (id: string) => void;
   private anchorTimer: ReturnType<typeof setTimeout> | null = null;
   markInsertAnchor(id: string, delay = 500) {
     this.insertAnchor = null;
@@ -108,6 +109,8 @@ export class EditorUi {
   }
   /** Khối vừa chèn đang chờ chọn bố cục (không lưu vào nội dung). */
   pickIds = new Set<string>();
+  /** Khối vừa chèn được chọn nguyên khối (không đưa con trỏ vào ô con). */
+  selectSelf = new Set<string>();
   requestPick(id: string) { this.pickIds.add(id); this.bump(); }
   // Chọn / bỏ qua bố cục xong khối vẫn được chọn (bảng phải hiện lưới bố cục vừa chọn) — không đẩy con trỏ vào chữ
   // `focus`: "Bỏ qua" = dùng bố cục mặc định và gõ luôn → con trỏ vào ô chữ đầu; chọn một thẻ thì giữ khối được chọn để bảng phải hiện thẻ đó
@@ -120,6 +123,7 @@ export class EditorUi {
     let tries = 0;
     const attempt = () => {
       if (this.pickIds.has(id)) return;
+      if (this.selectSelf.has(id)) { this.currentIds().includes(id) || setTimeout(() => this.selectBlock?.(id), 0); return; }
       const el = this.blockEl(id);
       if (!el) { if (++tries < 8) setTimeout(attempt, 40); return; }
       const doc = el.ownerDocument, active = doc.activeElement as HTMLElement | null;

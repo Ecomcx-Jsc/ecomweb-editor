@@ -120,9 +120,13 @@ function afterInsert(ctx: ReturnType<typeof useEditor>, node: BNode, variation =
   const t = ctx.registry.get(node.type);
   // Ô biến thể (Slider ảnh bìa…) đã chọn sẵn kiểu: không hỏi bố cục nữa
   if (!variation && t?.layouts?.length && t.layoutsOnInsert !== false) ctx.ui.requestPick(node.id);
-  ctx.ui.focusFirstField(node.id);
+  // Khối chứa (Thẻ tab, Mục xổ ra, Nhóm…): chọn chính khối để bảng phải hiện cài đặt của nó, như Kadence — không đẩy con trỏ vào đoạn văn bên trong
+  if (SELECT_SELF.has(node.type)) { ctx.ui.selectSelf.add(node.id); setTimeout(() => ctx.store.select([node.id]), 70); }
+  else ctx.ui.focusFirstField(node.id);
   ctx.ui.markInsertAnchor(node.id);
 }
+/** Khối chứa nhiều khối con: chèn xong chọn chính khối. Khối kiểu mục (Nhóm nút, Đánh giá, Danh sách biểu tượng, Biểu mẫu) vẫn vào mục đầu để gõ ngay. */
+const SELECT_SELF = new Set(["tabs", "accordion", "cover", "popup", "carousel", "group", "table"]);
 function focusOpts(node: BNode) {
   const text = firstTextId(node);
   return text ? { select: { ids: [], editing: text }, caret: { id: text, offset: 0 } } : { select: { ids: [node.id], editing: null }, caret: null };
