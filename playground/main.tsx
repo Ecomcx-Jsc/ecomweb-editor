@@ -79,6 +79,11 @@ const POSTS = [
   { title: "Giảm giá cuối tuần", date: "25/10/2026", terms: ["tin-tuc"] },
   { title: "Hướng dẫn chọn size", date: "20/10/2026", terms: ["huong-dan"] },
 ];
+const DEMO_POSTS: Record<number, { title: string; date: string; author: string; excerpt: string; image: string; category: string; comments: number }> = {
+  1: { title: "5 cách chọn quà sinh nhật cho bé trai", date: "12/11/2026", author: "Minh Anh", category: "Mẹo mua sắm", comments: 8, image: `${location.origin}/demo-post-1.svg`, excerpt: "Không biết chọn quà gì cho bé? Dưới đây là năm gợi ý dễ mua, an toàn và được các bé yêu thích nhất trong năm nay." },
+  2: { title: "Hướng dẫn giặt đồ len không bị co", date: "03/12/2026", author: "Thanh Hà", category: "Chăm sóc quần áo", comments: 21, image: `${location.origin}/demo-post-2.svg`, excerpt: "Giặt tay hay giặt máy? Nước lạnh hay nước ấm? Bài viết giải thích từng bước để áo len luôn mềm và giữ form như mới." },
+  3: { title: "Khuyến mãi cuối năm: giảm đến 40%", date: "08/12/2026", author: "Admin", category: "Tin khuyến mãi", comments: 0, image: `${location.origin}/demo-post-3.svg`, excerpt: "Từ 10 đến 25/12, toàn bộ sản phẩm giảm đến 40% và miễn phí giao hàng cho đơn từ 500.000đ." },
+};
 const host: EditorHost = {
   // Giả lập cửa sổ xác nhận nguồn ngoài: ghi lại lời hỏi, trả lời theo window.__allowAnswer (mặc định đồng ý) — cho test E2E
   allowSource: async (req) => { const w = window as unknown as { __allowCalls?: unknown[]; __allowAnswer?: boolean }; (w.__allowCalls ??= []).push(req); return w.__allowAnswer ?? true; },
@@ -91,7 +96,8 @@ const host: EditorHost = {
   dynamic: {
     site: { title: "ECOMCX Demo", tagline: "Website mẫu" },
     menus: { primary: [{ title: "Trang chủ" }, { title: "Giới thiệu" }, { title: "Liên hệ" }] },
-    post: { title: "Bài viết mẫu", date: "01/11/2026", author: "Admin", excerpt: "Tóm tắt bài viết mẫu.", ...(params.has("postCategory") ? { category: params.get("postCategory") || undefined } : {}) },
+    // ?post=1|2|3: chọn bài mẫu để xem cùng một mẫu trang hiện ra khác nhau theo từng bài (mặc định: bài mẫu ngắn)
+    post: { ...(DEMO_POSTS[Number(params.get("post"))] ?? { title: "Bài viết mẫu", date: "01/11/2026", author: "Admin", excerpt: "Tóm tắt bài viết mẫu." }), ...(params.has("postCategory") ? { category: params.get("postCategory") || undefined } : {}) },
   },
   // ?ai=1: AI giả lập — "custom" với mảng JSON thì trả mảng chữ hoa (thư viện mẫu), còn lại trả chữ hoa
   ...(params.get("ai") ? { ai: {
@@ -179,12 +185,21 @@ const bigDoc = big ? { type: "doc", content: Array.from({ length: big }, (_, i) 
   : i % 30 === 0 ? { type: "group", content: [p(`Nhóm ${i}`), p("Chữ trong nhóm")] }
   : p(`Đoạn ${i}: Tiếng Việt có dấu để đo tốc độ gõ và vẽ lại khi tài liệu rất dài.`)) } : null;
 const doc = params.get("doc");
+// ?doc=bind&post=1|2|3: mẫu trang bài viết dùng gắn dữ liệu — tiêu đề, tác giả, ngày, ảnh, tóm tắt đều lấy từ bài (đổi post= để thấy nội dung đổi)
+const bnd = (field: string) => ({ source: "core/post", args: { field } });
+const bindDemo = { type: "doc", content: [
+  { type: "heading", attrs: { level: 1, bindings: { content: bnd("title") } }, content: [{ type: "text", text: "Tiêu đề" }] },
+  { type: "paragraph", attrs: { bindings: { content: bnd("author") } }, content: [{ type: "text", text: "Tác giả" }] },
+  { type: "paragraph", attrs: { bindings: { content: bnd("date") } }, content: [{ type: "text", text: "Ngày" }] },
+  { type: "image", attrs: { src: "", alt: "", bindings: { src: bnd("featuredImage"), alt: bnd("title") } } },
+  { type: "paragraph", attrs: { bindings: { content: bnd("excerpt") } }, content: [{ type: "text", text: "Tóm tắt" }] },
+] };
 // ?doc=loop: template có "Danh sách bài" (bài lấy qua host.queryPosts)
 const loop = { type: "doc", content: [h(1, "Tin tức"), { type: "query", attrs: { inherit: false, perPage: 3 }, content: [{ type: "postTemplate", attrs: { layout: "list" }, content: [{ type: "postTitle", attrs: { level: 2 } }, { type: "postDate" }, p("Đọc thêm")] }, { type: "pagination" }] }] };
 // Test parity: nội dung nạp từ ngoài (window.__INJECT_DOC__) để so với website
 const injected = (window as unknown as { __INJECT_DOC__?: unknown }).__INJECT_DOC__;
-const initial = injected ?? bigDoc ?? (params.get("empty") ? null : doc === "post" || params.get("frame") ? post : doc === "rich" ? rich : doc === "loop" ? loop : template);
-const store = new EditorStore({ kind: injected || doc === "post" || doc === "rich" || params.get("frame") ? "post" : "template", title: "Trang chủ", blocks: blocksFromContent(initial) });
+const initial = injected ?? bigDoc ?? (params.get("empty") ? null : doc === "post" || params.get("frame") ? post : doc === "rich" ? rich : doc === "loop" ? loop : doc === "bind" ? bindDemo : template);
+const store = new EditorStore({ kind: injected || doc === "post" || doc === "rich" || doc === "bind" || params.get("frame") ? "post" : "template", title: "Trang chủ", blocks: blocksFromContent(initial) });
 const frame = params.get("frame") ? { content: frameTemplate, title: "Trang đơn" } : undefined;
 let changes = 0;
 /** Kiểm tra bất biến (test fuzz): cây hợp lệ, định danh không trùng, chữ trên màn hình khớp dữ liệu từng khối. */

@@ -9,12 +9,14 @@ test.describe("gắn dữ liệu", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Tiêu đề bài");
     await panel(page).locator("summary").click();
+    await expect(panel(page)).toContainText("Ví dụ:"); // có câu ví dụ giải thích khi nào dùng
     await page.getByLabel("Nội dung: lấy từ").selectOption("core/post");
     await expect(page.getByLabel("Nội dung: mục")).toHaveValue("title");
     expect((await state(page)).docs.root.blocks[0].attrs.bindings).toEqual({ content: { source: "core/post", args: { field: "title" } } });
     const bound = c.locator("h2[data-ecx-bound]");
     await expect(bound).toHaveText("Bài viết mẫu");
     await expect(bound).toHaveAttribute("title", "Bài đang xem › Tiêu đề");
+    await expect(bound).toHaveAttribute("data-ecx-bound-label", "Tự động"); // nhãn nhỏ ở góc khối: nhìn là biết chữ lấy tự động
     await expect(c.locator("h2 [contenteditable]")).toHaveCount(0);
     await page.getByLabel("Nội dung: mục").selectOption("author");
     await expect(bound).toHaveText("Admin");

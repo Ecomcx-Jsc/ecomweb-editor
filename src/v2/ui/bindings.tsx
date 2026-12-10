@@ -1,6 +1,6 @@
 import { Database, Unlink } from "lucide-react";
 import { createElement, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { useDynamicData } from "../context";
+import { useDynamicData, useEditor } from "../context";
 import { useMsgs } from "../i18n";
 import { bindingSource, bindingSources, bindingsOf, subscribeBindingSources, type Binding, type BindingKind, type EditorBindingSource } from "../core/bindings";
 import type { BNode } from "../core/model";
@@ -38,6 +38,7 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
   const all = useSyncExternalStore(subscribeBindingSources, bindingSources, bindingSources);
   const current = bindingsOf(block) ?? {};
   const t = useMsgs("bindings");
+  const { host } = useEditor();
   const ATTR: Record<string, string> = {
     content: t.attrContent, src: t.attrSrc, alt: t.attrAlt, caption: t.attrCaption, text: t.attrText, href: t.attrHref,
     title: t.attrTitle, subtitle: t.attrSubtitle, quote: t.attrQuote, name: t.attrName, role: t.attrRole, poster: t.attrPoster, address: t.attrAddress,
@@ -50,9 +51,10 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
     onChange(Object.keys(next).length ? next : undefined);
   };
   return (
-    <details className="ecx-advanced ecx-bindings" open={Object.keys(current).length > 0}>
+    <details className="ecx-advanced ecx-bindings" open={Object.keys(current).length > 0 || host.scope === "template"}>
       <summary><Database className="ecx-icon ecx-icon-sm" /> {t.panelTitle}</summary>
       <p className="ecx-muted">{t.panelHelp}</p>
+      <p className="ecx-muted ecx-binding-example">{t.panelExample}</p>
       {bindable.map((attr) => {
         const b = current[attr];
         const src = b ? all.find((s) => s.name === b.source) : undefined;
@@ -93,8 +95,10 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
  */
 export function BoundText({ tagName = "span", preview, blockProps, style, className }: { tagName?: string; preview: { value?: string; label?: string; sample?: string }; blockProps?: BlockProps; style?: CSSProperties; className?: string }) {
   const props: Partial<BlockProps> = blockProps ?? {};
+  const bt = useMsgs("bindings");
   return createElement(tagName, {
     ...props,
+    "data-ecx-bound-label": bt.autoBadge,
     className: [props.className, className, "ecx-bound", !preview.value && !preview.sample && "is-empty", !preview.value && preview.sample && "is-sample"].filter(Boolean).join(" "),
     style: { ...props.style, ...style },
     "data-ecx-bound": "",

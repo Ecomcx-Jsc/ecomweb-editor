@@ -16,6 +16,7 @@ export const bindings = {
   attrPlaceholder: "Chữ gợi ý", attrButtonText: "Chữ trên nút", attrSummary: "Tiêu đề mục", attrCitation: "Nguồn trích dẫn", attrLabel: "Nhãn", attrTooltip: "Chú thích khi rê chuột",
   attrPrefix: "Tiền tố", attrSuffix: "Hậu tố", attrTarget: "Thời điểm đích",
   fFeaturedImageAlt: "Mô tả ảnh đại diện", fCategory: "Chuyên mục đầu tiên", fModified: "Ngày cập nhật", fComments: "Số bình luận", fAuthorAvatar: "Ảnh tác giả", fAuthorBio: "Giới thiệu tác giả", fSlug: "Đường dẫn rút gọn",
+  autoBadge: "Tự động", panelExample: "Ví dụ: ở mẫu trang bài viết, gắn Tiêu đề vào “Bài đang xem › Tiêu đề” thì bài nào cũng tự hiện tiêu đề riêng của nó. Trang thường (giới thiệu, liên hệ) thì cứ gõ chữ, không cần gắn.",
   autoMedia: "Lấy tự động từ dữ liệu",
   sampleTitle: "Tiêu đề bài viết mẫu",
   sampleExcerpt: "Đoạn tóm tắt ngắn của bài viết sẽ hiện ở chỗ này, đủ hai đến ba dòng để bạn hình dung bố cục.",

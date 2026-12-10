@@ -40,6 +40,21 @@ export function patternNodes(p: Pattern): Array<Record<string, unknown>> {
 
 // Lõi không còn mẫu dựng sẵn (xoá 16/11 để thiết kế lại từng mẫu có nghiên cứu); mẫu của theme / plugin vẫn đăng ký bằng registerPattern.
 /** Giữ API cũ: ứng dụng vẫn gọi, hiện không có mẫu lõi nào để đăng ký. */
-export function registerCorePatterns(_locale = "vi") {}
+export function registerCorePatterns(locale = "vi") {
+  // Mẫu duy nhất của lõi: trang bài viết dùng gắn dữ liệu (tiêu đề, tác giả, ngày, ảnh, tóm tắt lấy từ bài đang xem) — người dùng thấy ngay cách làm mẫu.
+  const bnd = (field: string) => ({ source: "core/post", args: { field } });
+  const en = locale === "en";
+  registerPattern({
+    name: "core/post-page", category: "post", keywords: "bai viet mau tieu de tac gia ngay anh tom tat post template",
+    title: en ? "Post page" : "Trang bài viết", description: en ? "Title, author, date, image and summary filled automatically from each post." : "Tiêu đề, tác giả, ngày, ảnh và tóm tắt tự lấy từ từng bài viết.",
+    content: { type: "doc", content: [
+      { type: "heading", attrs: { level: 1, bindings: { content: bnd("title") } }, content: [{ type: "text", text: en ? "Post title" : "Tiêu đề bài viết" }] },
+      { type: "paragraph", attrs: { bindings: { content: bnd("author") } }, content: [{ type: "text", text: en ? "Author" : "Tác giả" }] },
+      { type: "paragraph", attrs: { bindings: { content: bnd("date") } }, content: [{ type: "text", text: en ? "Date" : "Ngày đăng" }] },
+      { type: "image", attrs: { src: "", alt: "", bindings: { src: bnd("featuredImage"), alt: bnd("title") } } },
+      { type: "paragraph", attrs: { bindings: { content: bnd("excerpt") } }, content: [{ type: "text", text: en ? "Summary" : "Tóm tắt" }] },
+    ] },
+  });
+}
 
-export const PATTERN_CATEGORIES = ["hero", "features", "stats", "steps", "cta", "pricing", "testimonials", "faq", "team", "logos", "contact", "text", "gallery", "header", "footer"];
+export const PATTERN_CATEGORIES = ["post", "hero", "features", "stats", "steps", "cta", "pricing", "testimonials", "faq", "team", "logos", "contact", "text", "gallery", "header", "footer"];

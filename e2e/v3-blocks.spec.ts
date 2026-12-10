@@ -508,16 +508,19 @@ test("form: Cc, tiêu đề email, chuyển trang; ô 1/3 hàng + tự điền",
 });
 
 test.describe("thư viện mẫu", () => {
-  test("lõi không có mẫu dựng sẵn: thư viện báo trống, trình chèn không có thẻ mẫu", async ({ page }) => {
+  test("lõi chỉ có một mẫu dựng sẵn — Trang bài viết (gắn dữ liệu); chèn ra 5 khối lấy dữ liệu tự động", async ({ page }) => {
     await open(page, "?doc=post");
     await page.getByRole("button", { name: "Thư viện mẫu" }).click();
     const lib = page.getByRole("dialog", { name: "Thư viện mẫu" });
     await expect(lib).toBeVisible();
-    await expect(lib.locator(".ecx-lib-card")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Thêm khối" }).first().click();
-    await page.locator(".ecx-inserter-panel").getByRole("tab", { name: "Mẫu" }).click();
-    await expect(page.locator(".ecx-pattern-card")).toHaveCount(0);
+    await expect(lib.locator(".ecx-lib-card")).toHaveCount(1);
+    await expect(lib.locator(".ecx-lib-card-name")).toContainText("Trang bài viết");
+    const before = (await state(page)).docs.root.blocks.length;
+    await lib.locator(".ecx-lib-card").first().click();
+    await expect(lib).toHaveCount(0);
+    const blocks = (await state(page)).docs.root.blocks.slice(before);
+    expect(blocks.length).toBe(5);
+    expect(blocks.filter((b: { attrs: { bindings?: unknown } }) => b.attrs.bindings).length).toBe(5);
   });
 
   test("chèn mẫu đã đăng ký theo danh mục; kiểu màu tối bọc mẫu trong nhóm nền tối", async ({ page }) => {
