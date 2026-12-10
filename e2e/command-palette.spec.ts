@@ -44,8 +44,8 @@ test("nhảy tới khối theo chữ trong trang; chèn khối theo tên cũ ('n
   await expect.poll(() => page.evaluate(() => { const s = (window as any).__ecx.store; return s.block(s.getState().selection.ids[0])?.inline?.map((n: any) => n.text).join("") ?? ""; })).toContain("thứ hai");
   await page.keyboard.press(`${mod}+Shift+P`);
   await pal(page).getByRole("combobox").fill("nhom");
-  await pal(page).getByRole("option", { name: /Chèn: Group/ }).click();
-  await expect(page.locator(".ecx-inserter-panel .ecx-search")).toHaveValue("Group");
+  await pal(page).getByRole("option", { name: /Chèn: Nhóm/ }).click();
+  await expect(page.locator(".ecx-inserter-panel .ecx-search")).toHaveValue("Nhóm");
 });
 
 test("Row: Alt + kéo tay nắm giữa hai cột đổi khoảng cách cột (ô Khoảng giữa các cột), kéo thường vẫn đổi độ rộng", async ({ page }) => {

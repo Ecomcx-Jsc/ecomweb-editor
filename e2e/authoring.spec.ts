@@ -12,7 +12,7 @@ test.describe("trải nghiệm soạn", () => {
     const pop = page.locator(".ecx-inserter-popover");
     await expect(pop.locator(".ecx-quick-grid .ecx-block-tile")).toHaveCount(6);
     await pop.getByRole("searchbox").or(pop.locator("input.ecx-search")).first().fill("bang");
-    await expect(pop.locator(".ecx-inserter-list [role=option]").first()).toContainText("Table");
+    await expect(pop.locator(".ecx-inserter-list [role=option]").first()).toContainText("Bảng");
     await pop.locator("input.ecx-search").fill("");
     await pop.getByRole("button", { name: "Xem tất cả" }).click();
     await expect(page.locator(".ecx-inserter-panel")).toBeVisible();
@@ -156,7 +156,7 @@ test.describe("trải nghiệm soạn", () => {
     await clickEnd(c, "Nội dung bài viết.");
     const insp = page.locator(".ecx-inspector");
     await insp.getByRole("tab", { name: "Nâng cao" }).click(); // khoảng cách: lớp chung của mọi khối (như Advanced của Elementor)
-    const L = "Khoảng đệm (padding)";
+    const L = "Khoảng cách trong";
     await insp.getByRole("button", { name: `${L} trên: –` }).click(); // ô 4 cạnh: đang liên kết thì đặt cả 4
     await insp.locator(".ecx-box4-pop").getByRole("radio", { name: "LG" }).click();
     expect((await blocks(page))[1].attrs.style).toMatchObject({ padding: { base: "lg" } });
@@ -172,6 +172,6 @@ test.describe("trải nghiệm soạn", () => {
     await open(page, "?doc=post");
     await page.locator(".ecx-topbar").getByRole("button", { name: "Thêm khối" }).click();
     await page.locator('.ecx-inserter-panel .ecx-block-tile[data-key="accordion"]').first().hover();
-    await expect(page.locator(".ecx-block-preview")).toContainText("Accordion");
+    await expect(page.locator(".ecx-block-preview")).toContainText("Mục xổ ra");
   });
 });

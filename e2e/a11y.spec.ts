@@ -46,7 +46,7 @@ test.describe("trợ năng (axe)", () => {
     await page.getByRole("button", { name: "Tuỳ chọn", exact: true }).click();
     expect(await audit(page, [".ecx-menu"])).toEqual([]);
     await page.getByRole("menu").getByText("Tuỳ chọn trình soạn…").click();
-    for (const tab of ["Chung", "Giao diện", "Trợ năng", "Khối"]) {
+    for (const tab of ["Chung", "Giao diện", "Hỗ trợ người khó nhìn / khó thao tác", "Khối"]) {
       await page.getByRole("dialog").getByRole("tab", { name: tab }).click();
       expect(await audit(page, [".ecx-modal"]), tab).toEqual([]);
     }

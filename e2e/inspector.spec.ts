@@ -31,7 +31,7 @@ test.describe("bảng cài đặt khối", () => {
   test("Danh sách bài: chuyên mục chọn từ danh sách thật; bật “Theo trang đang xem” thì ẩn các thiết lập truy vấn", async ({ page }) => {
     const c = await open(page, "?doc=loop");
     await page.getByRole("button", { name: "Cây khối" }).click();
-    await page.locator(".ecx-list-row", { hasText: "Posts (Query Loop)" }).first().click();
+    await page.locator(".ecx-list-row", { hasText: "Danh sách bài" }).first().click();
     const cat = insp(page).getByLabel("Chuyên mục", { exact: true });
     await expect(cat.locator("option")).toHaveText(["— Chọn —", "Tin tức", "Sản phẩm", "Hướng dẫn"]);
     await cat.selectOption("tin-tuc");

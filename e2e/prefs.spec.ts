@@ -24,10 +24,10 @@ test.describe("tuỳ chọn trình soạn (menu ⋮)", () => {
 
   test("không phân tâm: ẩn thư viện, cây khối, bảng cài đặt; tắt lại hiện đủ", async ({ page }) => {
     await open(page, "?doc=post");
-    await menu(page, "Không phân tâm");
+    await menu(page, "Tập trung viết");
     await expect(page.locator(".ecx-right")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Thêm khối" })).toHaveCount(0);
-    await menu(page, "Không phân tâm");
+    await menu(page, "Tập trung viết");
     await expect(page.locator(".ecx-right")).toBeVisible();
   });
 
@@ -90,7 +90,7 @@ test.describe("tuỳ chọn trình soạn (menu ⋮)", () => {
     const c = await open(page, "?doc=post");
     await menu(page, "Tuỳ chọn trình soạn…");
     const dlg = page.getByRole("dialog");
-    await dlg.getByRole("tab", { name: "Trợ năng" }).click();
+    await dlg.getByRole("tab", { name: "Hỗ trợ người khó nhìn / khó thao tác" }).click();
     await dlg.getByLabel("Giữ con trỏ trong khối").check();
     await page.keyboard.press("Escape");
     await clickEnd(c, "Nội dung bài viết.");
@@ -109,7 +109,7 @@ test.describe("tuỳ chọn trình soạn (menu ⋮)", () => {
     const columns = st.docs.root.blocks.find((b: { type: string }) => b.type === "columns");
     expect(st.selection.ids).toEqual([columns.id]);
     await menu(page, "Tuỳ chọn trình soạn…");
-    await page.getByRole("dialog").getByRole("tab", { name: "Trợ năng" }).click();
+    await page.getByRole("dialog").getByRole("tab", { name: "Hỗ trợ người khó nhìn / khó thao tác" }).click();
     await page.getByRole("dialog").getByLabel("Hiện chữ trên nút").check();
     await page.keyboard.press("Escape");
     await showToolbar(page);

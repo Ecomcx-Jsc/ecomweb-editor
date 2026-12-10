@@ -349,7 +349,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-chevron.is-open { transform: rotate(90deg); }
 /* Hàng điều khiển: nhãn · ↶ · (công cụ) · cụm khổ màn hình */
 .ecx-row-head { display: flex; align-items: center; gap: 4px; min-height: 20px; }
-.ecx-row-head .ecx-field-label { flex: none; }
+.ecx-row-head .ecx-field-label { flex: 0 1 auto; min-width: 0; } /* nhãn dài tự xuống dòng, không đẩy cụm nút thiết bị ra ngoài mép bảng */
+.ecx-row-head .ecx-row-tools { flex: none; }
 .ecx-row-tools { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .ecx-row-reset { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e8890c; cursor: pointer; }
 .ecx-row-reset:hover { background: var(--ecx-ed-subtle); }

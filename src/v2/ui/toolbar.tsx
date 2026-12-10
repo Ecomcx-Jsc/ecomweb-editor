@@ -659,7 +659,7 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
   return (
     <form className="ecx-popover ecx-link-popover" style={{ top, left }} onSubmit={(e) => { e.preventDefault(); apply(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); view.focus(); } }}>
       <input ref={input} className="ecx-search" type="text" inputMode="url" placeholder={host.searchLinks ? labels.linkSearchPlaceholder : "https://…"} value={href} onChange={(e) => setHref(e.target.value)} aria-label={labels.linkUrl}
-        role={host.searchLinks ? "combobox" : undefined} aria-expanded={hits.length > 0} aria-autocomplete="list"
+        role={host.searchLinks ? "combobox" : undefined} aria-expanded={host.searchLinks ? hits.length > 0 : undefined} aria-autocomplete={host.searchLinks ? "list" : undefined}
         onKeyDown={(e) => {
           if (!hits.length) return;
           if (e.key === "ArrowDown") { e.preventDefault(); setPick((i) => (i + 1) % hits.length); }

@@ -49,9 +49,9 @@ test.describe("gắn dữ liệu", () => {
     test.skip(!(await btn.count()), "playground không có khối nút");
     await btn.click();
     await panel(page).locator("summary").click();
-    await page.getByLabel("Chữ trên nút: nguồn").selectOption("acme/product");
+    await page.getByLabel("Chữ: nguồn").selectOption("acme/product");
     await expect(c.locator(".ecx-button [data-ecx-bound]").first()).toHaveText("199.000 ₫");
-    await page.getByLabel("Chữ trên nút: trường").selectOption("stock");
+    await page.getByLabel("Chữ: trường").selectOption("stock");
     await expect(c.locator(".ecx-button [data-ecx-bound]").first()).toHaveText("12 cái");
   });
 });

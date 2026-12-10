@@ -47,7 +47,7 @@ test("Nhóm: 'Liên kết cả khối' hiện ô tab mới / tên liên kết ch
   await expect(insp.getByText("Tên liên kết (cho người đọc màn hình)")).toHaveCount(0);
 });
 
-test("Section: bảng phải ghi 'Section'; tab Kiểu dáng mở đầu bằng Màu / Nền (không phải Kiểu chữ); khối chữ vẫn mở đầu bằng Kiểu chữ", async ({ page }) => {
+test("Section: bảng phải ghi 'Phần'; tab Kiểu dáng mở đầu bằng Màu / Nền (không phải Kiểu chữ); khối chữ vẫn mở đầu bằng Kiểu chữ", async ({ page }) => {
   await open(page, "?doc=post");
   await page.evaluate(() => { const s = (window as any).__ecx.store; s.insert("root", null, s.getState().docs.root.blocks.length, [
     { id: "sx", type: "group", attrs: { align: "full", constrained: true, padding: "large" }, content: [{ id: "sp", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "Phần" }] }] },
@@ -56,7 +56,7 @@ test("Section: bảng phải ghi 'Section'; tab Kiểu dáng mở đầu bằng 
   const insp = page.locator(".ecx-inspector");
   await page.evaluate(() => (window as any).__ecx.store.select(["sx"]));
   await page.waitForTimeout(300);
-  await expect(insp.locator("strong").first()).toHaveText("Section");
+  await expect(insp.locator("strong").first()).toHaveText("Phần");
   await insp.getByRole("tab", { name: "Kiểu dáng" }).click();
   const heads = await insp.locator(".ecx-section-head, [data-section-title], .ecx-style-tab h3, .ecx-style-tab summary, .ecx-style-tab button[aria-expanded]").allInnerTexts();
   const order = heads.map((h) => h.trim().split("\n")[0]);
@@ -64,5 +64,5 @@ test("Section: bảng phải ghi 'Section'; tab Kiểu dáng mở đầu bằng 
   expect(order.indexOf("Màu")).toBeLessThan(order.indexOf("Kiểu chữ")); // khối chứa: Màu trước Kiểu chữ
   await page.evaluate(() => (window as any).__ecx.store.select(["gx"]));
   await page.waitForTimeout(300);
-  await expect(insp.locator("strong").first()).toHaveText("Group"); // Group thường vẫn là Group
+  await expect(insp.locator("strong").first()).toHaveText("Nhóm"); // Nhóm thường vẫn là Nhóm
 });

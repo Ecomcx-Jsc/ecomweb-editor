@@ -35,12 +35,12 @@ test.describe("chọn khối + thanh công cụ", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
     await tool(page, "Đổi loại khối").click();
-    await page.getByRole("menuitem", { name: /Heading H3/ }).click();
+    await page.getByRole("menuitem", { name: /Tiêu đề H3/ }).click();
     let st = await state(page);
     expect(st.docs.root.blocks[2]).toMatchObject({ type: "heading", attrs: { level: 3 } });
     await clickEnd(c, "Đoạn thứ hai.");
     await tool(page, "Đổi loại khối").click();
-    await page.getByRole("menuitem", { name: "List", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Danh sách", exact: true }).click();
     expect(((await shape(page)) as unknown[])[2]).toEqual({ bulletList: [{ listItem: ["paragraph"] }] });
     st = await state(page);
     expect(st.docs.root.blocks[2].content[0].content[0].inline[0].text).toBe("Đoạn thứ hai.");
@@ -174,8 +174,8 @@ test.describe("chèn khối", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Nội dung bài viết.");
     await page.getByRole("button", { name: "Thêm khối" }).first().click();
-    await page.locator(".ecx-inserter-panel .ecx-search").fill("duong ke"); // tên cũ "Đường kẻ" vẫn tìm ra Spacer
-    await page.locator(".ecx-block-tile", { hasText: "Spacer" }).first().click();
+    await page.locator(".ecx-inserter-panel .ecx-search").fill("duong ke"); // tên cũ "Đường kẻ" vẫn tìm ra Khoảng cách / Đường kẻ
+    await page.locator(".ecx-block-tile", { hasText: "Khoảng cách / Đường kẻ" }).first().click();
     expect(((await shape(page)) as unknown[]).slice(0, 4)).toEqual(["heading", "paragraph", "spacer", "paragraph"]);
   });
 

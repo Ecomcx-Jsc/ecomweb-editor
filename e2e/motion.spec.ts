@@ -22,8 +22,8 @@ async function groupInspector(page: Page) {
 test.describe("chuyển động", () => {
   test("nhịp chạy, chuyển động lặp, thị sai, hiệu ứng vào / rê chuột mới: lưu đúng, lặp chạy thật trên khung soạn", async ({ page }) => {
     const { c, insp } = await groupInspector(page);
-    await expect(insp.getByLabel("Thị sai khi cuộn")).toBeVisible();
-    await insp.getByLabel("Thị sai khi cuộn").selectOption("fast");
+    await expect(insp.getByLabel("Parallax khi cuộn")).toBeVisible();
+    await insp.getByLabel("Parallax khi cuộn").selectOption("fast");
     expect((await groupOf(page)).attrs.style.motion).toEqual({ parallax: "fast" });
     await insp.getByRole("radio", { name: "Nảy vào" }).click(); // có hiệu ứng vào → thị sai bị bỏ
     await insp.getByLabel("Nhịp chạy").selectOption("bounce");
@@ -45,7 +45,7 @@ test.describe("chuyển động", () => {
     await insp.getByRole("radio", { name: "Chậm" }).click();
     await insp.getByLabel("Độ trễ").selectOption("200");
     await insp.getByLabel("Chạy lại mỗi lần cuộn tới").check();
-    await insp.getByLabel("Hiện lần lượt từng khối con").check(); // nhóm là khối chứa nên có tuỳ chọn này
+    await insp.getByLabel("Hiện lần lượt từng phần bên trong").check(); // nhóm là khối chứa nên có tuỳ chọn này
     g = await groupOf(page);
     expect(g.attrs.style.motion).toEqual({ in: "slide-up", duration: "slow", delay: 200, repeat: true, stagger: true });
 

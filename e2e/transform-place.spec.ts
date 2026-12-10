@@ -35,10 +35,10 @@ test("Vị trí tuyệt đối: chọn kiểu + lệch trên / phải → khối
 
 test("Biến đổi: xoay 15° + phóng 1.2 thành transform thật trên khung soạn; điểm gốc đổi; đặt lại xoá sạch", async ({ page }) => {
   const { c, insp } = await setup(page);
-  await insp.getByRole("button", { name: /^Biến đổi/ }).click();
+  await insp.getByRole("button", { name: /^Xoay, phóng to, dịch/ }).click();
   await insp.getByRole("slider", { name: "Xoay" }).fill("15");
   await insp.getByRole("slider", { name: "Phóng to / thu nhỏ" }).fill("1.2");
-  await insp.getByLabel("Điểm gốc").selectOption("top left");
+  await insp.getByLabel("Điểm xoay").selectOption("top left");
   const st = await style(page);
   expect(st.transform).toMatchObject({ rotate: { base: 15 }, scale: { base: 1.2 }, origin: "top left" });
   const el = c.locator('[data-ecx-block="x"]');

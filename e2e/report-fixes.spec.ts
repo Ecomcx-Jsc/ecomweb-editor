@@ -86,7 +86,7 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Nội dung bài viết.");
     await insp(page).getByRole("tab", { name: "Nâng cao" }).click();
-    const L = "Khoảng đệm (padding)";
+    const L = "Khoảng cách trong";
     await insp(page).getByRole("button", { name: `${L}: Chỉnh từng cạnh` }).click();
     for (const side of ["trên", "phải", "dưới", "trái"]) await expect(insp(page).getByRole("button", { name: `${L} ${side}: –` })).toBeVisible();
     await insp(page).getByRole("button", { name: `${L} dưới: –` }).click();
