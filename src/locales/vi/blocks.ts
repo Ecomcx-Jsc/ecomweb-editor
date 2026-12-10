@@ -82,6 +82,7 @@ export const blocks = {
   layoutBoxTop: "Icon trên", layoutBoxCircle: "Icon tròn", layoutBoxLeft: "Icon trái", layoutBoxRight: "Icon phải",
   layoutMedia1: "Ảnh trái 50%", layoutMedia2: "Ảnh trái 33%", layoutMedia3: "Ảnh phải 50%", layoutMedia4: "Ảnh phải 33%",
   layoutBarAbove: "Chữ phía trên", layoutBarInside: "Chữ trong thanh", layoutBarBelow: "Chữ phía dưới",
+  tabsInitial: "Tab mở sẵn khi vào trang",
   tabsItems: "Các tab", tabTitleField: "Tiêu đề tab", tabSubtitleField: "Phụ đề", tabIconField: "Icon", tabNoIcon: "Không icon",
   aiwTone: "Giọng văn", aiwToneAuto: "Tự chọn", aiwToneFriendly: "Thân thiện", aiwTonePro: "Chuyên nghiệp", aiwToneSell: "Thuyết phục",
   aiwLength: "Độ dài", aiwLenShort: "Ngắn", aiwLenMedium: "Vừa", aiwLenLong: "Dài, có tiêu đề mục",

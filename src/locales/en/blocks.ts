@@ -82,6 +82,7 @@ export const blocks = {
   layoutBoxTop: "Icon on top", layoutBoxCircle: "Round icon", layoutBoxLeft: "Icon left", layoutBoxRight: "Icon right",
   layoutMedia1: "Image left 50%", layoutMedia2: "Image left 33%", layoutMedia3: "Image right 50%", layoutMedia4: "Image right 33%",
   layoutBarAbove: "Text above", layoutBarInside: "Text inside", layoutBarBelow: "Text below",
+  tabsInitial: "Tab open on load",
   tabsItems: "Tabs", tabTitleField: "Tab title", tabSubtitleField: "Subtitle", tabIconField: "Icon", tabNoIcon: "No icon",
   aiwTone: "Tone", aiwToneAuto: "Auto", aiwToneFriendly: "Friendly", aiwTonePro: "Professional", aiwToneSell: "Persuasive",
   aiwLength: "Length", aiwLenShort: "Short", aiwLenMedium: "Medium", aiwLenLong: "Long, with section headings",

@@ -90,11 +90,11 @@ test.describe("v3: sửa lỗi bảng bên phải (báo cáo 13, mục 1)", () =
   };
   const tab = (page: Page, name: string) => insp(page).locator(".ecx-tabs").getByRole("tab", { name }).click();
 
-  test("tab: có cài đặt — căn tiêu đề tab, tab mở đầu tiên", async ({ page }) => {
+  test("tab: có cài đặt — căn tiêu đề tab, tab mở sẵn (chọn theo tên tab)", async ({ page }) => {
     const c = await insert(page, "/tabs", "tabs");
     await insp(page).getByRole("radiogroup", { name: "Căn tiêu đề tab" }).getByRole("radio", { name: "Giữa" }).click();
     await expect(c.locator(".ecx-tabs [role=tablist]")).toHaveCSS("justify-content", "center");
-    await insp(page).getByLabel("Tab mở đầu tiên (số thứ tự)").fill("2");
+    await insp(page).getByLabel("Tab mở sẵn khi vào trang").selectOption("2");
     expect((await find(page, "tabs")).attrs.initial).toBe(2);
     // ô rời mà phần chưa thay: khoảng giữa tiêu đề tab vẫn còn ở Kiểu dáng
     await tab(page, "Kiểu dáng");

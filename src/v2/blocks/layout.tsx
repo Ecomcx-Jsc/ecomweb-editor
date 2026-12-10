@@ -26,7 +26,7 @@ import type { MediaItem } from "../../shared/types";
 import { Copy, LayoutGrid, Rows3, Columns3 as RowIcon, MoveHorizontal, Palette, Trash2 } from "lucide-react";
 import { useMsgs } from "../i18n";
 import { Section } from "../ui/style-controls";
-import { Button, Chip, Select, TextInput } from "../../kit";
+import { Button, Chip, Field, Select, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 /** Gộp props của khối với class + style inline riêng; `attrs` có `style` thì bỏ phần inline mà kiểu dáng đã thay (khớp website). */
@@ -295,6 +295,13 @@ function TabsInspector({ block }: BlockEditProps) {
   const set = (id: string, a: Record<string, unknown>) => store.setAttrs([id], a);
   return (
     <Section title={t.tabsItems} defaultOpen>
+      {tabs.length > 1 && (
+        <Field label={t.tabsInitial}>
+          <Select aria-label={t.tabsInitial} value={String(Math.min(Math.max(Number(block.attrs.initial) || 1, 1), tabs.length))} onChange={(e) => store.setAttrs([block.id], { initial: Number(e.target.value) === 1 ? undefined : Number(e.target.value) })}>
+            {tabs.map((tab, i) => <option key={tab.id} value={i + 1}>{`${i + 1}. ${String(tab.attrs.title ?? "").trim() || `Tab ${i + 1}`}`}</option>)}
+          </Select>
+        </Field>
+      )}
       {tabs.map((tab, i) => (
         <div key={tab.id} className={cx("ecx-item-row", i === active && "is-active")} data-tab-row onFocusCapture={() => setOpenTab(block.id, i)} onMouseDown={() => setOpenTab(block.id, i)}>
           <div className="ecx-item-row-head">
@@ -830,7 +837,7 @@ export function layoutBlocks(lang?: string): BlockType[] {
     {
       name: "tabs", title: "Tabs", icon: PanelTop, category: "text", keywords: "tabs the tab chuyen doi noi dung", kind: "container", edit: TabsEdit,
       attributes: { tabsAlign: { type: "string", enum: ["flex-start", "center", "flex-end", "space-between"] }, initial: { type: "number", min: 1 }, orientation: { type: "string", enum: ["horizontal", "vertical"], default: "horizontal" }, mobileAccordion: { type: "boolean", default: false }, iconPosition: { type: "string", enum: ["left", "right", "top"], default: "left" }, iconOnly: { type: "boolean", default: false } },
-      layouts: tabsLayouts(m), layoutOwns: ["orientation"], inspector: TabsInspector, create: () => makeBlock("tabs", {}, [makeBlock("tab", { title: m.sampleTab1 }, [p(m.sampleTabBody)]), makeBlock("tab", { title: m.sampleTab2 }, [p(m.sampleTabBody)])]), contextToolbar: TabsTools, supports: { style: true, anchor: true, className: true },
+      layouts: tabsLayouts(m), layoutOwns: ["orientation", "initial"], inspector: TabsInspector, create: () => makeBlock("tabs", {}, [makeBlock("tab", { title: m.sampleTab1 }, [p(m.sampleTabBody)]), makeBlock("tab", { title: m.sampleTab2 }, [p(m.sampleTabBody)])]), contextToolbar: TabsTools, supports: { style: true, anchor: true, className: true },
     },
     {
       name: "tab", title: "Tab", icon: PanelTop, category: "text", keywords: "tab", kind: "container", edit: TabEdit, hidden: true, structure: { parents: ["tabs"] },
