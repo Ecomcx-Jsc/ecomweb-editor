@@ -79,6 +79,8 @@ test("nhúng link ngoài danh sách: hỏi nguồn trước, từ chối thì kh
   expect(await page.evaluate(() => (window as any).__allowCalls)).toEqual([{ directive: "frame-src", origin: "https://example.com" }]);
   expect(await page.evaluate(() => (window as any).__ecx.store.block("em").attrs.url)).toBeFalsy();
   await page.evaluate(() => { (window as any).__allowAnswer = true; });
+  // Bị từ chối thì ô "Địa chỉ" về trống (link bị gỡ) → nhập lại rồi mới đồng ý
+  await input.fill("https://example.com/widget");
   await input.press("Enter");
   await expect.poll(() => page.evaluate(() => (window as any).__ecx.store.block("em").attrs.url)).toBe("https://example.com/widget");
 });

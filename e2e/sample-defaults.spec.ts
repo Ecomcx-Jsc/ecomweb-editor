@@ -80,6 +80,9 @@ test("đoạn trống: bấm giữa chữ gợi ý thì con trỏ về đầu ô
   await page.evaluate(() => { const st = (window as any).__ecx.store; st.insert("root", null, 0, [{ id: "p1", type: "paragraph", attrs: {}, inline: [] }, { id: "p2", type: "paragraph", attrs: {}, inline: [] }]); });
   await page.waitForTimeout(300);
   for (const [id, dx] of [["p1", 30], ["p1", 140], ["p2", 220]] as const) {
+    // Bỏ vùng chọn trước: thanh công cụ của khối đang soạn (lật xuống dưới khi sát đầu trang) không che chỗ bấm
+    await page.evaluate(() => { (window as any).__ecx.store.clearSelection(); });
+    await page.waitForTimeout(150);
     const b = (await c.locator(`[data-ecx-block="${id}"]`).boundingBox())!;
     await page.mouse.click(b.x + dx, b.y + b.height / 2);
     await page.waitForTimeout(150);
@@ -140,6 +143,7 @@ test("bảng chèn gọn khi soạn bài: khối cũ đã gộp và khối giao 
   await page.getByRole("button", { name: /Thêm khối/ }).first().click();
   const keys = await page.locator(".ecx-inserter-popover [data-key], .ecx-inserter-panel [data-key]").evaluateAll((els) => els.map((e) => e.getAttribute("data-key")));
   expect(keys.filter((k) => /^(group|columns)\//.test(k!)), "ô biến thể Nhóm / Cột").toEqual(["group/section"]);
-  for (const k of ["details", "siteTitle", "postTitle", "comments", "navigation"]) expect(keys, k).not.toContain(k);
+  // postTitle / query / search… nằm trong PAGE_THEME_BLOCKS: được dùng ngay trong trang nên không thuộc nhóm phải ẩn
+  for (const k of ["details", "siteTitle", "comments", "navigation"]) expect(keys, k).not.toContain(k);
   for (const k of ["paragraph", "heading", "image", "tabs", "accordion", "carousel", "query", "search", "iconBox", "buttons"]) expect(keys, k).toContain(k);
 });
