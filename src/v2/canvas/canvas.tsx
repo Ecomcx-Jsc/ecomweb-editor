@@ -1,4 +1,4 @@
-import { collectStyles, controlsCss, normalizeStyle, presetCss, type BlockStyle } from "@ecomcx/ecomweb-content";
+import { collectStyles, controlsCss, normalizeStyle, presetCss, tableRowCss, type BlockStyle } from "@ecomcx/ecomweb-content";
 import { blockAssets, blockControls, blockReadyFns, onBlockPanelsChange } from "../../shared/panel-store";
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
@@ -285,6 +285,8 @@ function useCanvasStyles(doc: Document) {
     // Ô điều khiển khai CSS của plugin — cùng hàm controlsCss website dùng
     const ctrl = new Map<string, string>();
     if (controls.length) for (const d of Object.values(docs)) for (const b of flatten(d.blocks)) { const c = controlsCss(controls, b.type, b.attrs); if (c) ctrl.set(c.cls, c.css); }
+    // Hàng bảng: padding của <tr> không có tác dụng → CSS riêng chuyển xuống các ô (cùng hàm website dùng)
+    for (const d of Object.values(docs)) for (const b of flatten(d.blocks)) if (b.type === "tableRow" && b.attrs.style && typeof b.attrs.style === "object") { const st = normalizeStyle(b.attrs.style); const c = st && tableRowCss(st); if (c) ctrl.set(`tr:${c}`, c); }
     for (const d of Object.values(docs)) {
       let list = perTree.current.get(d.blocks);
       if (!list) {

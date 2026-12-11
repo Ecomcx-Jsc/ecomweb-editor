@@ -80,6 +80,17 @@ test.describe("kiểu dáng khối kiểu Elementor", () => {
     await shot(page, "tabs-table-canvas");
   });
 
+  test("hàng bảng: khoảng cách trong của hàng đẩy nội dung các ô vào (CSS bỏ qua padding của <tr>)", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await insert(page, [{ id: "tb", type: "table", attrs: {}, content: [{ id: "r1", type: "tableRow", attrs: { style: { padding: { base: { top: "23px", right: "23px", bottom: "23px", left: "23px" } } } }, content: [{ id: "c1", type: "tableCell", attrs: {}, content: [p("cp1", "A")] }, { id: "c2", type: "tableCell", attrs: {}, content: [p("cp2", "B")] }, { id: "c3", type: "tableCell", attrs: { style: { padding: { base: "4px" } } }, content: [p("cp3", "C")] }] }] }]);
+    const pad = (id: string) => c.locator(`[data-ecx-block="${id}"]`).evaluate((n) => { const s = getComputedStyle(n); return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(" "); });
+    await expect.poll(() => pad("c1")).toMatch(/^23px \S+ 23px 23px$/); // ô đầu: trên, dưới, trái
+    expect(await pad("c2")).toMatch(/^23px \S+ 23px \S+$/);
+    expect(await pad("c3")).toBe("4px 4px 4px 4px"); // ô có khoảng cách riêng vẫn thắng
+    await page.evaluate(() => (window as any).__ecx.store.select(["r1"]));
+    await shot(page, "table-row-padding");
+  });
+
   test("ảnh bìa: ảnh phủ kín khối dù theme đặt img { height:auto }, lớp phủ + chữ nằm trên", async ({ page }) => {
     const css = encodeURIComponent("img { height: auto; max-width: 100%; }");
     const c = await open(page, `?doc=post&css=${css}`);
