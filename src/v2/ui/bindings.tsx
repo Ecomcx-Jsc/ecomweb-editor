@@ -1,11 +1,12 @@
 import { Database, Unlink } from "lucide-react";
-import { createElement, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { useDynamicData, useEditor } from "../context";
+import { useSyncExternalStore } from "react";
+import { useEditor } from "../context";
 import { useMsgs } from "../i18n";
-import { bindingSource, bindingSources, bindingsOf, subscribeBindingSources, type Binding, type BindingKind, type EditorBindingSource } from "../core/bindings";
+import { bindingSources, bindingsOf, subscribeBindingSources, type Binding, type BindingKind, type EditorBindingSource } from "../core/bindings";
 import type { BNode } from "../core/model";
-import type { BlockProps } from "../core/registry";
 import { Checkbox, Select, TextInput } from "../../kit";
+// Xem trước giá trị gắn dữ liệu ở tầng text (ô chữ dùng); xuất lại cho ai đang lấy từ đây
+export { BoundText, useBindingPreview } from "../text/bound-text";
 
 export { CORE_BINDABLE, registerBindingSource, unregisterBindingSource, bindingSources, type Binding, type EditorBindingSource } from "../core/bindings";
 
@@ -13,25 +14,6 @@ export { CORE_BINDABLE, registerBindingSource, unregisterBindingSource, bindingS
 const ATTR_ACCEPTS = (attr: string): BindingKind[] => attr === "src" || attr === "poster" ? ["image"] : attr === "href" ? ["link"] : attr === "target" ? ["date"] : ["text", "date"];
 const fieldsFor = (src: EditorBindingSource | undefined, attr: string) => src?.fields?.filter((f) => !f.kind || ATTR_ACCEPTS(attr).includes(f.kind));
 
-/** Giá trị xem trước của thuộc tính được gắn (undefined = chưa gắn / nguồn chưa có dữ liệu mẫu). */
-export function useBindingPreview(block: BNode, attr: string): { bound: boolean; value?: string; label?: string; sample?: string } {
-  const dynamic = useDynamicData();
-  useSyncExternalStore(subscribeBindingSources, bindingSources, bindingSources);
-  const b = bindingsOf(block)?.[attr];
-  const src = b ? bindingSource(b.source) : undefined;
-  const [value, setValue] = useState<string | undefined>(undefined);
-  const key = JSON.stringify(b ?? null);
-  useEffect(() => {
-    let alive = true;
-    if (!b || !src?.preview) { setValue(undefined); return; }
-    Promise.resolve(src.preview(b.args ?? {}, { dynamic })).then((v) => { if (alive) setValue(v == null || v === "" ? undefined : String(v)); }, () => { if (alive) setValue(undefined); });
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, src, dynamic]);
-  if (!b) return { bound: false };
-  const field = src?.fields?.find((f) => f.value === b.args?.[src.argKey ?? "field"])?.label ?? String(b.args?.[src?.argKey ?? "field"] ?? "");
-  return { bound: true, value, label: `${src?.label ?? b.source}${field ? ` › ${field}` : ""}` };
-}
 
 /** Mục "Gắn dữ liệu" của bảng cài đặt: mỗi thuộc tính gắn được một dòng chọn nguồn + trường. */
 export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bindable: string[]; onChange(bindings: Record<string, Binding> | undefined): void }) {
@@ -98,19 +80,3 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
   );
 }
 
-/**
- * Chữ được gắn dữ liệu trong khung soạn: hiện giá trị xem trước (hoặc tên nguồn khi chưa có dữ liệu mẫu), không sửa tay được.
- * Bỏ gắn ở bảng cài đặt để gõ lại.
- */
-export function BoundText({ tagName = "span", preview, blockProps, style, className }: { tagName?: string; preview: { value?: string; label?: string; sample?: string }; blockProps?: BlockProps; style?: CSSProperties; className?: string }) {
-  const props: Partial<BlockProps> = blockProps ?? {};
-  const bt = useMsgs("bindings");
-  return createElement(tagName, {
-    ...props,
-    "data-ecx-bound-label": bt.autoBadge,
-    className: [props.className, className, "ecx-bound", !preview.value && !preview.sample && "is-empty", !preview.value && preview.sample && "is-sample"].filter(Boolean).join(" "),
-    style: { ...props.style, ...style },
-    "data-ecx-bound": "",
-    title: preview.label,
-  }, preview.value ?? preview.sample ?? `[${preview.label}]`);
-}

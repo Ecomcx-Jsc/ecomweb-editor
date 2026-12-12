@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { useEditor, useEditorState, type EditorUi } from "../context";
 import { inlineLength, makeBlock, type BNode } from "../core/model";
 import { bindingsOf } from "../core/bindings";
-import { BoundText, useBindingPreview } from "../ui/bindings";
+import { BoundText, useBindingPreview } from "./bound-text";
 import { charToPos, docToInline, inlineToDoc, sameInline, type SchemaKind } from "./rich-schema";
 import type { BlockProps } from "../core/registry";
 import type { EditorStore } from "../core/store";
