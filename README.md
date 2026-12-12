@@ -78,6 +78,13 @@ Trình chèn có tab **Mẫu**: đoạn nội dung dựng sẵn theo nhóm (ản
 
 Mọi khối có thuộc tính `blockStyle` (class `ecx-is-…`), `anchor` (id), `className`. `BlockInspector` nhận `presets` (preset của theme — bảng màu, cỡ chữ, khoảng cách, phông trong tab Kiểu dáng) và `blockStyles` (biến thể của theme theo loại khối; cộng với biến thể có sẵn `CORE_BLOCK_STYLES`); tab Cài đặt có mục Nâng cao (neo HTML, class CSS riêng). `<Editor presets>` áp biến `--ecx-*` vào vùng soạn — cùng giá trị với website.
 
+**Ẩn bớt ô của bảng tinh chỉnh** (1.44): nơi dùng editor chọn mục / ô nào hiện mà không phải sửa editor. `host.controls.hide` ẩn cho cả trình soạn, `supports.hideControls` ẩn cho một loại khối; hai danh sách cộng lại, không khai thì hiện đủ. Mã ổn định, không theo ngôn ngữ — danh sách ở `STYLE_CONTROL_IDS` (mục: `typography`, `color`, `background`, `overlay`, `spacing`, `structure`, `border`, `place`, `transform`, `backdrop`, `sticky`, `audience`, `schedule`, `customCss`, `motion`, `visibility`, `advanced`; ô: `writingMode`, `textGradient`, `linkHover`, `zIndex`, `anchor`, `className`…). Ẩn mã mục thì ẩn cả mục; giá trị khối đã có được giữ nguyên.
+
+```tsx
+<EditorProvider host={{ controls: { hide: ["overlay", "customCss", "audience", "schedule", "zIndex"] } }} …>
+registry.register({ name: "acme/card", …, supports: { style: ["color", "spacing"], hideControls: ["margin"] } });
+```
+
 ## Bộ khối cơ bản (1.10)
 
 Có sẵn ở mọi trình soạn (`registerBasicBlocks("en")` để đổi nhãn): mục lục, ảnh bìa (ảnh nền + lớp phủ + nội dung), ảnh + chữ, nhóm nút, khoảng trống, trích dẫn nổi bật, chi tiết (thu gọn), HTML tuỳ chỉnh (trình soạn chỉ hiện mã nguồn, không chạy), mạng xã hội (sửa link ngay trong khối), văn bản định dạng sẵn (giữ khoảng trắng, Enter xuống dòng trong khối). Chèn bảng hỏi số cột × số hàng. Form cài đặt khối có điều khiển `media` (chọn ảnh từ nguồn media của Editor). Slash menu nhận nhiều từ ("/dinh dang").

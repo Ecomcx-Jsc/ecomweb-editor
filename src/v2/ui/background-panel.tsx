@@ -7,6 +7,7 @@ import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { GradientField } from "./layout-panel";
 import { Row, Section, Seg, StateTabs, cx } from "./style-controls";
+import { controlFilter } from "./style-supports";
 import { Button, Checkbox, Select, TextInput } from "../../kit";
 
 /** Điểm lấy nét chọn nhanh: lưới 3×3 (trên-trái … dưới-phải). */
@@ -21,7 +22,8 @@ type Kind = "color" | "gradient" | "image";
  * hiện và chuyển sang style khi sửa.
  */
 export function BackgroundControl({ type, attrs, setAttrs, device }: { type: string; attrs: Record<string, any>; setAttrs(a: Record<string, unknown>): void; device: Device }) {
-  const { host } = useEditor();
+  const { host, registry } = useEditor();
+  const allow = controlFilter(host.controls?.hide, registry.get(type));
   const t = useMsgs("background");
   const b = useMsgs("blockStyle");
   const cover = type === "cover";
@@ -130,6 +132,8 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
       )}
     </>
   );
+  // Nơi dùng ẩn cả mục Nền (host.controls.hide / supports.hideControls)
+  if (!allow("background")) return null;
   return (
     <>
     <Section title={b.bg.title} modified={modified} onReset={reset} defaultOpen={type === "group" ? true : undefined}>
@@ -143,7 +147,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
         <>
           <Row label={b.bg.type}>
             <div role="radiogroup" aria-label={b.bg.type} className="ecx-seg is-text">
-              {(["color", "gradient", "image"] as const).map((k) => (
+              {(["color", "gradient", "image"] as const).filter((k) => k !== "gradient" || allow("gradient") || kind === "gradient").map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{b.bg[k]}</button>
               ))}
             </div>
@@ -223,7 +227,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
       )}
     </Section>
     {/* Lớp phủ nền: mục riêng (phủ lên màu / chuyển màu / ảnh), như bộ khối lớn */}
-    {!cover && <Section title={t.overlayTitle} modified={hasOv} onReset={() => setBg({ overlay: undefined, overlayOpacity: undefined, overlayGradient: undefined, overlayImage: undefined, overlayBlend: undefined })} defaultOpen={hasOv ? true : undefined}>{overlayFields}</Section>}
+    {!cover && allow("overlay") && <Section title={t.overlayTitle} modified={hasOv} onReset={() => setBg({ overlay: undefined, overlayOpacity: undefined, overlayGradient: undefined, overlayImage: undefined, overlayBlend: undefined })} defaultOpen={hasOv ? true : undefined}>{overlayFields}</Section>}
     </>
   );
 }

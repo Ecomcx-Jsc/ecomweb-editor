@@ -19,7 +19,7 @@ import { BlockStyleSections } from "./block-style-panel";
 import { PartsSections } from "./parts-panel";
 import { PresetBar } from "./preset-bar";
 import { blockControls } from "../../shared/panel-store";
-import { styleGroups } from "./style-supports";
+import { controlFilter, styleGroups } from "./style-supports";
 import { ColorInput } from "./color-field";
 import { UnitInput } from "./unit-controls";
 import { useMsgs } from "../i18n";
@@ -36,7 +36,7 @@ const BG_FIRST = new Set(["column", "columns", "row", "stack", "grid", "group"])
  * (mục riêng của khối từ core-controls + ô Nền + chữ / màu) và tab Nâng cao (khoảng cách, viền, hiệu ứng, chuyển động, ẩn hiện, neo / class).
  */
 export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<{ name: string; label: string }>> }) {
-  const { store, registry, labels, ui } = useEditor();
+  const { store, registry, labels, ui, host } = useEditor();
   useUiTick();
   const t = useMsgs("controls");
   const tb = useMsgs("blocks") as unknown as Record<string, string>;
@@ -51,6 +51,8 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   if (!nodes.length) return <div className="ecx-inspector is-empty"><p className="ecx-muted">{labels.noSelection}</p></div>;
   const first = nodes[0];
   const type = registry.get(first.type);
+  // Nơi dùng ẩn bớt ô (host.controls.hide / supports.hideControls)
+  const allowCtl = controlFilter(host.controls?.hide, type);
   const same = nodes.every((n) => n.type === first.type);
   const Icon = type?.icon ?? Blocks;
   const disabled = store.modeOf(first.id) === "disabled";
@@ -117,10 +119,10 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
                     </Select>
                   </Row>
                 )} />}
-              {nodes.length === 1 && (
+              {nodes.length === 1 && allowCtl("advanced") && (allowCtl("anchor") || allowCtl("className")) && (
                 <Section title={t.advanced} defaultOpen>
-                  <Field label={attrName("anchor", labels.lang) ?? "anchor"}><TextInput value={String(first.attrs.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>
-                  <Field label={attrName("className", labels.lang) ?? "className"}><TextInput value={String(first.attrs.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>
+                  {allowCtl("anchor") && <Field label={attrName("anchor", labels.lang) ?? "anchor"}><TextInput value={String(first.attrs.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>}
+                  {allowCtl("className") && <Field label={attrName("className", labels.lang) ?? "className"}><TextInput value={String(first.attrs.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>}
                 </Section>
               )}
               {single && <OverrideKeySection block={first} setAttrs={setAttrs} />}

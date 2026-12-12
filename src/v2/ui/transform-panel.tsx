@@ -20,7 +20,7 @@ const put = <T,>(r: Resp<T>, d: Device, v: T | undefined): Resp<T> => {
  * Hai mục của tab Nâng cao: "Vị trí" (relative / absolute / fixed + lệch trên / phải / dưới / trái) và "Biến đổi" (xoay, phóng, nghiêng, dịch, điểm gốc).
  * Mọi giá trị theo khổ màn hình đang chọn (ở đầu tab); khổ nhỏ chưa đặt thì kế thừa khổ lớn — như Elementor.
  */
-export function PlaceTransformPanels({ style, device, commit }: { style: Style; device: Device; commit(next: Style): void }) {
+export function PlaceTransformPanels({ style, device, commit, allow = () => true }: { style: Style; device: Device; commit(next: Style): void; allow?(id: string): boolean }) {
   const t = useMsgs("layout");
   const place = style.place as Style["place"];
   const tr = style.transform as Style["transform"];
@@ -54,13 +54,13 @@ export function PlaceTransformPanels({ style, device, commit }: { style: Style; 
   );
   return (
     <>
-      <Section title={t.placeTitle} modified={!!place} defaultOpen={!!place} onReset={() => setPlace(null)} summary={place ? (t as Record<string, string>)[`placeType${place.type[0].toUpperCase()}${place.type.slice(1)}`] : undefined}>
+      {allow("place") && <Section title={t.placeTitle} modified={!!place} defaultOpen={!!place} onReset={() => setPlace(null)} summary={place ? (t as Record<string, string>)[`placeType${place.type[0].toUpperCase()}${place.type.slice(1)}`] : undefined}>
         <Row label={t.placeType}>
           <Seg label={t.placeType} value={place?.type} options={[...PLACE_TYPES.map((p): [typeof p, string, string] => { const l = (t as Record<string, string>)[`placeType${p[0].toUpperCase()}${p.slice(1)}`]; return [p, l, l]; })]} onChange={(v) => (v ? setPlace({ type: v }) : setPlace(null))} />
         </Row>
         {place && <>{side("top", t.placeTop)}{side("right", t.placeRight)}{side("bottom", t.placeBottom)}{side("left", t.placeLeft)}<p className="ecx-field-help">{place.type === "absolute" ? t.placeHelpAbsolute : place.type === "fixed" ? t.placeHelpFixed : t.placeHelpRelative}</p></>}
-      </Section>
-      <Section title={t.transformTitle} modified={!!tr} defaultOpen={!!tr} onReset={() => commit({ ...style, transform: undefined } as never)}>
+      </Section>}
+      {allow("transform") && <Section title={t.transformTitle} modified={!!tr} defaultOpen={!!tr} onReset={() => commit({ ...style, transform: undefined } as never)}>
         {num("rotate", t.rotate, -180, 180, 1, "°")}
         {num("scale", t.scale, 0.1, 3, 0.05, "×")}
         {num("skewX", t.skewX, -45, 45, 1, "°")}
@@ -72,7 +72,7 @@ export function PlaceTransformPanels({ style, device, commit }: { style: Style; 
             {TRANSFORM_ORIGINS.map((o) => <option key={o} value={o}>{(t as Record<string, string>)[`origin_${o.replace(" ", "_")}`]}</option>)}
           </Select>
         </Row>
-      </Section>
+      </Section>}
     </>
   );
 }

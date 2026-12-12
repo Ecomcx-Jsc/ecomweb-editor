@@ -105,7 +105,9 @@ export interface BlockType {
   /** Khối chữ: chữ gợi ý khi trống. */
   placeholder?: string | ((labels: V2Labels) => string);
   /** style: false = không có tab Kiểu dáng; mảng nhóm ("typography", "color", "background"…) = chỉ hiện các nhóm đó (xem ui/style-supports.ts). */
-  supports?: { style?: boolean | string[]; anchor?: boolean; className?: boolean; blockStyle?: boolean; align?: boolean };
+  supports?: { style?: boolean | string[]; anchor?: boolean; className?: boolean; blockStyle?: boolean; align?: boolean;
+    /** Ẩn mục / ô của bảng tinh chỉnh cho riêng loại khối này (cộng với host.controls.hide). Mã: STYLE_CONTROL_IDS. */
+    hideControls?: readonly string[] };
   /** Tóm tắt một dòng (cây khối, khung chung). */
   summary?(attrs: Record<string, any>): string | undefined;
   /** Bố cục chọn sẵn (thẻ có hình thu nhỏ): hiện ngay sau khi chèn từ bảng chèn và ở đầu bảng phải. */

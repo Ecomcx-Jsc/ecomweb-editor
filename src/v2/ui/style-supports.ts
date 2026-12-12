@@ -28,3 +28,30 @@ export function styleGroups(name: string, type?: BlockType): Set<StyleGroup> {
   if (CORE[name]) return new Set(CORE[name]);
   return new Set(type?.kind === "container" ? STYLE_GROUPS : NO_BACKGROUND);
 }
+
+/**
+ * Mã ổn định (không theo ngôn ngữ) của mục / ô trong tab Kiểu dáng, Nâng cao và ô Nền — nơi dùng editor ẩn bớt qua
+ * `host.controls.hide` (cả trình soạn) hoặc `supports.hideControls` (một loại khối). Ẩn mã mục → ẩn cả mục.
+ */
+export const STYLE_SECTION_IDS = ["typography", "color", "background", "overlay", "spacing", "structure", "border", "place", "transform",
+  "backdrop", "sticky", "audience", "schedule", "customCss", "motion", "visibility", "advanced"] as const;
+export const STYLE_FIELD_IDS = ["fontFamily", "fontSize", "appearance", "lineHeight", "textAlign", "letterSpacing", "textDecoration", "textTransform",
+  "writingMode", "textShadow", "textGradient", "gradient", "link", "linkHover", "padding", "margin", "width", "maxWidth", "minHeight", "gap",
+  "zIndex", "grow", "order", "aspectRatio", "borderWidth", "borderStyle", "borderColor", "radius", "shadow", "anchor", "className"] as const;
+export const STYLE_CONTROL_IDS: readonly string[] = [...STYLE_SECTION_IDS, ...STYLE_FIELD_IDS];
+
+/** Ô thuộc mục nào (ẩn mục → ẩn ô). Ô không có ở đây chỉ ẩn theo mã của chính nó. */
+const FIELD_SECTION: Record<string, string> = {
+  fontFamily: "typography", fontSize: "typography", appearance: "typography", lineHeight: "typography", textAlign: "typography",
+  letterSpacing: "typography", textDecoration: "typography", textTransform: "typography", writingMode: "typography", textShadow: "typography",
+  textGradient: "color", link: "color", linkHover: "color", padding: "spacing", margin: "spacing",
+  width: "structure", maxWidth: "structure", minHeight: "structure", gap: "structure", zIndex: "structure", grow: "structure", order: "structure", aspectRatio: "structure",
+  borderWidth: "border", borderStyle: "border", borderColor: "border", radius: "border", shadow: "border", anchor: "advanced", className: "advanced",
+};
+
+/** Hàm cho biết mã mục / ô có được hiện không: gộp danh sách ẩn của trình soạn và của loại khối. */
+export function controlFilter(hostHide?: readonly string[], type?: BlockType): (id: string) => boolean {
+  const hidden = new Set([...(hostHide ?? []), ...(type?.supports?.hideControls ?? [])]);
+  if (!hidden.size) return () => true;
+  return (id) => !hidden.has(id) && !(FIELD_SECTION[id] && hidden.has(FIELD_SECTION[id]));
+}

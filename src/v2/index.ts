@@ -8,6 +8,7 @@ export { Canvas, DEVICE_WIDTH, type CanvasProps, type Device } from "./canvas/ca
 export { BlockToolbar, BlockContextMenu, DropIndicator, ToolButton, Dropdown, MenuItem } from "./ui/toolbar";
 export { InserterPanel, InserterPopover, rankOptions, useInsertOptions, type InsertOption } from "./ui/inserter";
 export { Inspector } from "./ui/inspector";
+export { STYLE_CONTROL_IDS, STYLE_SECTION_IDS, STYLE_FIELD_IDS, controlFilter } from "./ui/style-supports";
 export { AttrForm } from "./ui/attr-form";
 export { MediaPlaceholder, TextPlaceholder, LinkPlaceholder, PickPlaceholder, AddBlockButton, AddItemButton, MissingNote, type MediaPlaceholderProps, type TextPlaceholderProps, type LinkPlaceholderProps, type PickPlaceholderProps, type AddBlockButtonProps } from "./ui/placeholders";
 export { MediaActions, useFileDrop } from "./ui/media-actions";

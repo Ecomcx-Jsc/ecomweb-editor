@@ -59,6 +59,11 @@ export interface EditorHost {
   /** Preset của theme (biến --ecx-*). */
   presets?: StylePresets;
   /**
+   * Ẩn mục / ô của bảng tinh chỉnh cho cả trình soạn (vd trang soạn thư bỏ lớp phủ, CSS riêng). Mã: STYLE_CONTROL_IDS (ui/style-supports).
+   * Ẩn mã mục → ẩn cả mục. Không khai → hiện đủ. Giá trị khối đã có không bị xoá.
+   */
+  controls?: { hide?: readonly string[] };
+  /**
    * v3: kiểu đặt sẵn + mặc định khi chèn của từng loại khối (toàn website). `save` không có = người dùng không có quyền lưu (chỉ chọn kiểu).
    * Dạng dữ liệu: core/block-presets BlockPresetMap.
    */
