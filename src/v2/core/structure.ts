@@ -50,6 +50,7 @@ export const ruleOf = (type: string): StructureRule | undefined => extra.get(typ
 
 /** Khối `type` có được đặt trong `parentType` (null = cấp cao nhất) không. */
 export function canContain(parentType: string | null, type: string): boolean {
+  if ((parentType === "tableCell" || parentType === "tableHeader") && type === "table") return false;
   const self = ruleOf(type);
   if (self?.parents && (parentType == null || !self.parents.includes(parentType))) return false;
   if (parentType == null) return true;

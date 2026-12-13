@@ -5,7 +5,7 @@ import path from "node:path";
 import { normalizeContent } from "@ecomcx/ecomweb-content";
 import { blocksFromDoc, docFromBlocks, inlineText, joinInline, makeBlock, splitInline, type BNode } from "../src/v2/core/model";
 import { findBlock, flatten, moveBlocks } from "../src/v2/core/ops";
-import { fixTree } from "../src/v2/core/structure";
+import { canContain, fixTree } from "../src/v2/core/structure";
 import { EditorStore } from "../src/v2/core/store";
 
 const P = (text: string, attrs = {}) => makeBlock("paragraph", attrs, text);
@@ -72,6 +72,13 @@ test("cấu trúc: đoạn văn trong danh sách được bọc listItem; listIt
 test("cấu trúc: cây hợp lệ giữ nguyên tham chiếu (React không vẽ lại)", () => {
   const blocks = [P("a"), ul(li("b"))];
   assert.equal(fixTree(blocks), blocks);
+});
+
+test("cấu trúc: không cho bảng lồng trong ô bảng", () => {
+  assert.equal(canContain("tableCell", "table"), false);
+  assert.equal(canContain("tableHeader", "table"), false);
+  const fixed = fixTree([makeBlock("table", {}, [makeBlock("tableRow", {}, [makeBlock("tableCell", {}, [makeBlock("table")])])])]);
+  assert.equal(fixed[0].content![0].content![0].content!.some((b) => b.type === "table"), false);
 });
 
 // ---------------------------------------------------------------------------

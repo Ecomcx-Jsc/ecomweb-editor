@@ -90,6 +90,7 @@ export const v2 = {
   inlineImageRadius: "Radius",
   inlineImageAlign: "Vertical align",
   inlineImageAlt: "Image description",
+  imageAltHint: "Add a short description for people who cannot see the image.",
   inlineImageLink: "Link",
   inlineImageRemove: "Remove image",
   alignMiddle: "Middle",

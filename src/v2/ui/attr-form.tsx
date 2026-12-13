@@ -11,7 +11,7 @@ import { ColorInput } from "./color-field";
 import { IconPicker } from "./icon-picker";
 import { PickTiles, frameThumb, iconHoverThumb } from "./option-thumbs";
 import { mediaSrcsets } from "../core/media";
-import { mediaAttrs } from "./media-actions";
+import { mediaAttrs, readableMediaName } from "./media-actions";
 import type { MediaKind } from "../../shared/types";
 import { Button, Checkbox, Select, TextInput, Textarea } from "../../kit";
 
@@ -238,7 +238,7 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
         const label = hintText(hint, "label", lang) ?? attrLabel(k, spec, lang, translate);
         const value = attrs[k] ?? spec.default;
         const set = (v: unknown) => onChange({ [k]: v === "" || v === spec.default ? undefined : v });
-        const helpText = hintText(hint, "help", lang);
+        const helpText = type.name === "image" && k === "alt" ? labels.imageAltHint : hintText(hint, "help", lang);
         const help = helpText && <span className="ecx-field-help">{helpText}</span>;
         const num = spec.type === "integer" || spec.type === "number";
         const opts = (): Array<[string, string]> => hint.options
@@ -317,7 +317,7 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
               <Field key={k} label={label}>
                 <span className="ecx-color-row">
                   <TextInput type="url" value={value == null ? "" : String(value)} onChange={(e) => set(e.target.value)} placeholder="https://…" />
-                  {host.media && <Button onClick={async () => { const tn = String((type as { name?: string }).name ?? type); const mk: MediaKind = MEDIA_KIND[`${tn}.${k}`] ?? "image"; const [m] = await host.media!.pick({ kind: mk, multiple: false }); if (m && mk !== "image") { onChange(k === "src" && mk !== "lottie" ? mediaAttrs(mk, [m]) : { [k]: m.url }); return; } if (m) onChange({ [k]: m.url, ...(k === "src" ? { mediaId: m.id, alt: attrs.alt ?? (m.alt || undefined), width: m.width ?? undefined, height: m.height ?? undefined, ...mediaSrcsets(m) } : {}) /* đổi ảnh thì kích thước khai báo theo ảnh mới (không giữ cỡ ảnh cũ → méo tỉ lệ / nhảy layout) */ }); }}>{MEDIA_KIND[`${String((type as { name?: string }).name ?? type)}.${k}`] ? labels.chooseFile : labels.chooseImage}</Button>}
+                  {host.media && <Button onClick={async () => { const tn = String((type as { name?: string }).name ?? type); const mk: MediaKind = MEDIA_KIND[`${tn}.${k}`] ?? "image"; const [m] = await host.media!.pick({ kind: mk, multiple: false }); if (m && mk !== "image") { onChange(k === "src" && mk !== "lottie" ? mediaAttrs(mk, [m]) : { [k]: m.url }); return; } if (m) onChange({ [k]: m.url, ...(k === "src" ? { mediaId: m.id, alt: attrs.alt ?? (m.alt || readableMediaName(m.fileName) || undefined), width: m.width ?? undefined, height: m.height ?? undefined, ...mediaSrcsets(m) } : {}) /* đổi ảnh thì kích thước khai báo theo ảnh mới (không giữ cỡ ảnh cũ → méo tỉ lệ / nhảy layout) */ }); }}>{MEDIA_KIND[`${String((type as { name?: string }).name ?? type)}.${k}`] ? labels.chooseFile : labels.chooseImage}</Button>}
                 </span>
                 {help}
               </Field>

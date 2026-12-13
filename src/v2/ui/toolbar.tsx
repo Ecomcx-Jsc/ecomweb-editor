@@ -50,7 +50,8 @@ export function Dropdown({ label, trigger, children, className }: { label: strin
     const offDocs = () => { for (const d of docs) { d.removeEventListener("mousedown", onDown, true); d.removeEventListener("ecx-close-menus", closeAll); } };
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    const away = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) setOpen(false); };
+    // resize phát ra từ window (EventTarget không phải Node), không gọi Node.contains với e.target.
+    const away = () => setOpen(false);
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     window.addEventListener("resize", away);

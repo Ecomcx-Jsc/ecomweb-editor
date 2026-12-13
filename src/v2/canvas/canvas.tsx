@@ -427,6 +427,15 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
         store.select(store.getState().docs[store.activeDocId].blocks.map((b) => b.id), { editing: null });
         return;
       }
+      if (!mod && !e.altKey && e.key.length === 1 && ids.length) {
+        e.preventDefault();
+        const next = makeBlock("paragraph", {}, e.key);
+        now(() => store.batch(() => {
+          if (ids.length > 1) store.remove(ids.slice(1), { focusNeighbor: false });
+          store.replace(ids[0], [next], { select: { ids: [], editing: next.id }, caret: { id: next.id, offset: 1 } });
+        }));
+        return;
+      }
       if (ui.zoomOut) {
         // Thu nhỏ: Enter / Esc về cỡ thường; mũi tên đi giữa các phần
         if (e.key === "Escape" || (e.key === "Enter" && ids.length)) { e.preventDefault(); zoomIn(store, ui); return; }

@@ -90,6 +90,7 @@ export const v2 = {
   inlineImageRadius: "Bo góc",
   inlineImageAlign: "Căn dọc",
   inlineImageAlt: "Mô tả ảnh",
+  imageAltHint: "Nhập mô tả ngắn cho người không nhìn thấy ảnh.",
   inlineImageLink: "Liên kết",
   inlineImageRemove: "Xoá ảnh",
   alignMiddle: "Giữa",

@@ -22,7 +22,8 @@ export function useBindingPreview(block: BNode, attr: string): { bound: boolean;
   }, [key, src, dynamic]);
   if (!b) return { bound: false };
   const field = src?.fields?.find((f) => f.value === b.args?.[src.argKey ?? "field"])?.label ?? String(b.args?.[src?.argKey ?? "field"] ?? "");
-  return { bound: true, value, label: `${src?.label ?? b.source}${field ? ` › ${field}` : ""}` };
+  const sample = !value && src?.sample ? src.sample(b.args ?? {}) : undefined;
+  return { bound: true, value, label: `${src?.label ?? b.source}${field ? ` › ${field}` : ""}`, sample };
 }
 
 /**

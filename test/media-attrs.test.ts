@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mediaAttrs } from "../src/v2/ui/media-actions";
+import { mediaAttrs, readableMediaName } from "../src/v2/ui/media-actions";
+
+test("ảnh tải lên có mô tả tạm dễ đọc từ tên tệp", () => {
+  assert.equal(readableMediaName("anh-san_pham.2026.jpg"), "anh san pham 2026");
+  const attrs = mediaAttrs("image", [{ id: 1, url: "/u/a.jpg", mimeType: "image/jpeg", fileName: "anh-san_pham.jpg" }]);
+  assert.equal(attrs.alt, "anh san pham");
+  const explicit = mediaAttrs("image", [{ id: 1, url: "/u/a.jpg", mimeType: "image/jpeg", fileName: "a.jpg", alt: "Sản phẩm màu đỏ" }]);
+  assert.equal(explicit.alt, "Sản phẩm màu đỏ");
+});
 
 test("video: chèn kèm poster và kích thước; gallery có srcset từng ảnh", () => {
   const v = mediaAttrs("video", [{ id: 2, url: "/u/v.mp4", mimeType: "video/mp4", fileName: "v.mp4", width: 1920, height: 1080, posterUrl: "/u/v-poster-ab12cd.webp" }]);

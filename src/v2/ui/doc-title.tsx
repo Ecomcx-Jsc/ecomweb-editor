@@ -28,7 +28,7 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
   }, [value]);
   useLayoutEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
   return (
-    <h1 className="ecx-doc-title">
+    <div className="ecx-doc-title">
       <textarea ref={ref} className="ecx-doc-title-input" rows={1} value={value} placeholder={placeholder} aria-label={placeholder}
         onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
         onFocus={() => store.clearSelection()}
@@ -40,6 +40,6 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
           if (first?.inline) store.focusText(first.id, 0);
           else store.insert(rootId, null, 0, [makeBlock("paragraph")]);
         }} />
-    </h1>
+    </div>
   );
 }
