@@ -1,3 +1,4 @@
+import { overridesOf } from "./device-logic";
 import { PLACE_TYPES, TRANSFORM_ORIGINS, normalizeStyle, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
 import { useMsgs } from "../i18n";
 import { Row, Section, Seg } from "./style-controls";
@@ -34,7 +35,7 @@ export function PlaceTransformPanels({ style, device, commit, allow = () => true
     const v = own(tr?.[key], device), inh = inherit(tr?.[key], device);
     const shown = v ?? inh ?? (key === "scale" ? 1 : 0);
     return (
-      <Row key={key} label={label} device={device} onReset={v !== undefined ? () => setTr({ [key]: put(tr?.[key], device, undefined) }) : undefined}>
+      <Row key={key} label={label} device={device} overrides={overridesOf(tr?.[key], device)} onReset={v !== undefined ? () => setTr({ [key]: put(tr?.[key], device, undefined) }) : undefined}>
         <div className="ecx-unit-row">
           <input type="range" className="ecx-range" min={min} max={max} step={step} aria-label={label} value={shown} onChange={(e) => setTr({ [key]: put(tr?.[key], device, Number(e.target.value)) })} />
           <span className="ecx-range-value">{shown}{unit}{v === undefined && inh !== undefined ? ` (${t.inheritedValue})` : ""}</span>
@@ -43,12 +44,12 @@ export function PlaceTransformPanels({ style, device, commit, allow = () => true
     );
   };
   const len = (key: "x" | "y", label: string) => (
-    <Row key={key} label={label} device={device}>
+    <Row key={key} label={label} device={device} overrides={overridesOf(tr?.[key], device)}>
       <UnitInput label={label} value={own(tr?.[key], device)} placeholder={inherit(tr?.[key], device)} max={300} onChange={(v) => setTr({ [key]: put(tr?.[key], device, v) })} />
     </Row>
   );
   const side = (k: "top" | "right" | "bottom" | "left", label: string) => (
-    <Row key={k} label={label} device={device}>
+    <Row key={k} label={label} device={device} overrides={overridesOf(place?.[k], device)}>
       <UnitInput label={`${t.placeTitle}: ${label}`} value={own(place?.[k], device)} placeholder={inherit(place?.[k], device)} max={400} onChange={(v) => setPlace({ [k]: put(place?.[k], device, v) })} />
     </Row>
   );

@@ -86,9 +86,9 @@ const SIDES: Side[] = ["top", "right", "bottom", "left"];
  * Đệm / lề bốn cạnh: 4 ô Trên · Phải · Dưới · Trái (vạch đậm ở đúng cạnh, hiện tên bậc hoặc số), xích = 4 cạnh như nhau.
  * Rê chuột lên ô → khối đang chọn được tô vùng đệm (bên trong) / lề (bên ngoài) trên khung soạn. Bấm ô → bảng chọn bậc + giá trị tuỳ chỉnh.
  */
-export function SpacingControl({ label, value, onChange, steps, inherited, labels, kind = "padding", device, onReset, vizTarget }: {
+export function SpacingControl({ label, value, onChange, steps, inherited, labels, kind = "padding", device, overrides, onReset, vizTarget }: {
   label: string; value: Box; onChange(v: Box): void; steps: string[]; inherited?: string; labels: { vertical: string; horizontal: string; link: string; unlink: string; top: string; right: string; bottom: string; left: string };
-  kind?: SpacingKind; device?: Device; onReset?(): void;
+  kind?: SpacingKind; device?: Device; overrides?: Device[]; onReset?(): void;
   /** Phần tử được tô (mặc định: khối đang chọn) — vd một phần của khối. */
   vizTarget?(): HTMLElement | null;
 }) {
@@ -125,7 +125,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
   const cur = open ? sides[open] : undefined;
   return (
     <div className="ecx-box4" ref={ref} onMouseLeave={() => { hover.current = null; if (!open) viz(null); }}>
-      <Row label={<>{label}{inherited && <em className="ecx-inherit">{inherited}</em>}</>} device={device} onReset={onReset}
+      <Row label={<>{label}{inherited && <em className="ecx-inherit">{inherited}</em>}</>} device={device} overrides={overrides} onReset={onReset}
         extra={<button type="button" className={cx("ecx-link-toggle", linked && "is-on")} aria-pressed={linked} title={linked ? labels.unlink : labels.link} aria-label={`${label}: ${linked ? labels.unlink : labels.link}`}
           onClick={() => setLinked(!linked)}>{linked ? <Link2 className="ecx-icon" /> : <Link2Off className="ecx-icon" />}</button>}>
         <div className="ecx-box4-grid">

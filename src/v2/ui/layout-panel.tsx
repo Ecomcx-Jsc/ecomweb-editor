@@ -1,3 +1,4 @@
+import { overridesOf } from "./device-logic";
 import { normalizeGradient, normalizeStyle, type BlockLayout, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
 import { AlignCenterVertical, AlignEndVertical, AlignStartVertical, ArrowDown, ArrowRight, Columns3, LayoutGrid, Rows3, Square, StretchVertical, AlignHorizontalSpaceBetween, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart } from "lucide-react";
 import { useState } from "react";
@@ -80,26 +81,26 @@ export function LayoutSection({ type, style: raw, onChange, device }: { type: st
               options={[["flow", Square, t.flow], ["row", Columns3, t.row], ["stack", Rows3, t.stack], ["grid", LayoutGrid, t.grid]]} />
           </Row>
           {l?.type === "flex" && <>
-            <Row label={t.direction} device={device}>
+            <Row label={t.direction} device={device} overrides={overridesOf(l.direction, device)}>
               <Seg label={t.direction} value={l.direction?.[device] ?? (device === "base" ? "row" : undefined)} onChange={(v) => setLayout({ direction: resp(l.direction, v) as BlockLayout["direction"] })}
                 options={[["row", ArrowRight, t.row], ["column", ArrowDown, t.stack]]} />
             </Row>
             <Checkbox checked={l.wrap !== false} onChange={(e) => setLayout({ wrap: e.target.checked ? undefined : false })} label={t.wrap} />
           </>}
           {l && (
-            <Row label={t.justify} device={device}>
+            <Row label={t.justify} device={device} overrides={overridesOf(l.justify, device)}>
               <Seg label={t.justify} value={l.justify?.[device]} onChange={(v) => setLayout({ justify: resp(l.justify, v) as BlockLayout["justify"] })}
                 options={[["start", AlignHorizontalJustifyStart, t.start], ["center", AlignHorizontalJustifyCenter, t.center], ["end", AlignHorizontalJustifyEnd, t.end], ["between", AlignHorizontalSpaceBetween, t.between]]} />
             </Row>
           )}
           {l && (
-            <Row label={t.align} device={device}>
+            <Row label={t.align} device={device} overrides={overridesOf(l.align, device)}>
               <Seg label={t.align} value={l.align?.[device]} onChange={(v) => setLayout({ align: resp(l.align, v) as BlockLayout["align"] })}
                 options={[["start", AlignStartVertical, t.start], ["center", AlignCenterVertical, t.center], ["end", AlignEndVertical, t.end], ["stretch", StretchVertical, t.stretch]]} />
             </Row>
           )}
           {l?.type === "grid" && <>
-            <Row label={t.columns} device={device}>
+            <Row label={t.columns} device={device} overrides={overridesOf(l.columns, device)}>
               <Select aria-label={t.columns} value={l.columns?.[device] ?? ""} onChange={(e) => setLayout({ columns: resp(l.columns, e.target.value ? Number(e.target.value) : undefined) })}>
                 <option value="">{device === "base" ? t.auto : "—"}</option>
                 {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}

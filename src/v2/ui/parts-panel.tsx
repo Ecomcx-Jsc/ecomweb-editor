@@ -1,3 +1,4 @@
+import { overridesOf } from "./device-logic";
 import { normalizeParts, normalizeStyle, partsFor, type BlockStyle, type Device, type PartProp, type PartSpec, type PartValue } from "@ecomcx/ecomweb-content";
 import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
 import { useState } from "react";
@@ -96,6 +97,7 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
   const reset = (k: string) => () => set(k, undefined);
   const has = (k: string) => get(k) !== undefined;
   const dev = (k: string) => (RESPONSIVE.has(k) ? device : undefined);
+  const ov = (k: string) => (RESPONSIVE.has(k) ? overridesOf(style[k], device) : undefined);
   // Rê chuột: chỉ nhóm đổi được khi rê (màu, nền, viền, bóng)
   const p = hover ? props.filter((x) => ["color", "background", "border", "shadow"].includes(x)) : props;
   const labels = { vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: ct.linkSides, unlink: ct.unlinkSides };
@@ -110,17 +112,17 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
       {hover && decoration}
       {p.includes("typography") && <>
         {decoration}
-        <Row label={t.fontSize} device={dev("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
+        <Row label={t.fontSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
           <Seg label={t.fontSize} value={get("fontSize")} onChange={(v) => set("fontSize", v)} options={sizes.map((v) => [v, v.toUpperCase(), v] as [string, string, string])} />
           <UnitInput label={t.fontSize} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
         </Row>
         <Row label={t.weight} onReset={has("fontWeight") ? reset("fontWeight") : undefined}>
           <Seg label={t.weight} value={style.fontWeight} onChange={(v) => set("fontWeight", v)} options={WEIGHTS.map((w) => [w, w, w] as [string, string, string])} />
         </Row>
-        <Row label={t.align} device={dev("textAlign")} onReset={has("textAlign") ? reset("textAlign") : undefined}>
+        <Row label={t.align} device={dev("textAlign")} overrides={ov("textAlign")} onReset={has("textAlign") ? reset("textAlign") : undefined}>
           <Seg label={t.align} value={get("textAlign")} onChange={(v) => set("textAlign", v)} options={[["left", AlignLeft, t.left], ["center", AlignCenter, t.center], ["right", AlignRight, t.right]]} />
         </Row>
-        <Row label={L.style_lineHeight} device={dev("lineHeight")} onReset={has("lineHeight") ? reset("lineHeight") : undefined}>
+        <Row label={L.style_lineHeight} device={dev("lineHeight")} overrides={ov("lineHeight")} onReset={has("lineHeight") ? reset("lineHeight") : undefined}>
           <TextInput type="number" min={0.8} max={3} step={0.05} placeholder="1.5" aria-label={L.style_lineHeight} value={get("lineHeight") ?? ""} onChange={(e) => set("lineHeight", e.target.value === "" ? undefined : Number(e.target.value))} />
         </Row>
         <Row label={L.style_transform} onReset={has("textTransform") ? reset("textTransform") : undefined}>
@@ -132,11 +134,11 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
             {fonts.map((f) => <option key={f} value={f}>{(L as unknown as Record<string, string>)[`font_${f}`] ?? f}</option>)}
           </Select>
         </Row>
-        <Row label={L.style_letterSpacing} device={dev("letterSpacing")} onReset={has("letterSpacing") ? reset("letterSpacing") : undefined}>
+        <Row label={L.style_letterSpacing} device={dev("letterSpacing")} overrides={ov("letterSpacing")} onReset={has("letterSpacing") ? reset("letterSpacing") : undefined}>
           <UnitInput label={L.style_letterSpacing} value={get("letterSpacing")} units={["px", "em"]} max={10} onChange={(v) => set("letterSpacing", v)} />
         </Row>
       </>}
-      {p.includes("iconSize") && <Row label={t.iconSize} device={dev("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
+      {p.includes("iconSize") && <Row label={t.iconSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
         <UnitInput label={t.iconSize} value={get("fontSize")} units={["px", "rem", "em"]} max={160} onChange={(v) => set("fontSize", v)} />
       </Row>}
       {p.includes("color") && <ColorInput label={props.includes("iconSize") ? t.iconColor : t.color} value={style.color?.text} onChange={(v) => set("color", { ...style.color, text: v })} />}
@@ -155,11 +157,11 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
         <Seg label={t.shadow} value={style.shadow} onChange={(v) => set("shadow", v)} options={[["none", "0", t.none], ...SHADOWS.map((s) => [s, s.toUpperCase(), s] as [string, string, string])]} />
       </Row>}
       {p.includes("size") && <>
-        <Row label={t.width} device={dev("width")} onReset={has("width") ? reset("width") : undefined}><UnitInput label={t.width} value={get("width")} units={["px", "%", "rem"]} max={600} onChange={(v) => set("width", v)} /></Row>
-        <Row label={t.height} device={dev("minHeight")} onReset={has("minHeight") ? reset("minHeight") : undefined}><UnitInput label={t.height} value={get("minHeight")} units={["px", "rem"]} max={600} onChange={(v) => set("minHeight", v)} /></Row>
+        <Row label={t.width} device={dev("width")} overrides={ov("width")} onReset={has("width") ? reset("width") : undefined}><UnitInput label={t.width} value={get("width")} units={["px", "%", "rem"]} max={600} onChange={(v) => set("width", v)} /></Row>
+        <Row label={t.height} device={dev("minHeight")} overrides={ov("minHeight")} onReset={has("minHeight") ? reset("minHeight") : undefined}><UnitInput label={t.height} value={get("minHeight")} units={["px", "rem"]} max={600} onChange={(v) => set("minHeight", v)} /></Row>
       </>}
-      {p.includes("padding") && <SpacingControl kind="padding" device={device} label={t.padding} steps={spaces} value={get("padding")} onChange={(v) => set("padding", v)} onReset={has("padding") ? reset("padding") : undefined} labels={labels} vizTarget={target} />}
-      {p.includes("margin") && <SpacingControl kind="margin" device={device} label={t.margin} steps={spaces} value={get("margin")} onChange={(v) => set("margin", v)} onReset={has("margin") ? reset("margin") : undefined} labels={labels} vizTarget={target} />}
+      {p.includes("padding") && <SpacingControl kind="padding" device={device} overrides={overridesOf(style.padding, device)} label={t.padding} steps={spaces} value={get("padding")} onChange={(v) => set("padding", v)} onReset={has("padding") ? reset("padding") : undefined} labels={labels} vizTarget={target} />}
+      {p.includes("margin") && <SpacingControl kind="margin" device={device} overrides={overridesOf(style.margin, device)} label={t.margin} steps={spaces} value={get("margin")} onChange={(v) => set("margin", v)} onReset={has("margin") ? reset("margin") : undefined} labels={labels} vizTarget={target} />}
     </>
   );
 }

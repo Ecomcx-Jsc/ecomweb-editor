@@ -1,3 +1,4 @@
+import { overridesOf } from "./device-logic";
 import { normalizeStyle, type BlockBackground, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
 import { useState } from "react";
 import type { MediaItem } from "../../shared/types";
@@ -162,7 +163,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
           {kind === "gradient" && <Row label={b.bg.gradient}><GradientField value={style.gradient} onChange={(g) => commitStyle({ ...style, gradient: g })} /></Row>}
           {kind === "image" && (
             <>
-              <Row label={t.image} device={cover ? undefined : device}>
+              <Row label={t.image} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.image, device)}>
                 <div className="ecx-bg-image">
                   {(image ?? inherited) && <img src={image ?? inherited} alt="" className={cx("ecx-bg-thumb", !image && "is-inherited")} style={{ objectPosition: focal ?? bg.position?.base ?? "50% 50%" }} />}
                   <div className="ecx-bg-actions">
@@ -185,12 +186,12 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
               {hasImage && (
                 <>
                   {!cover && (
-                    <Row label={t.size} device={device}>
+                    <Row label={t.size} device={device} overrides={overridesOf(bg.size, device)}>
                       <Seg label={t.size} value={bg.size?.[device]} onChange={(v) => setAt("size", v)}
                         options={[["cover", t.cover, t.cover_help], ["contain", t.contain, t.contain_help], ["auto", t.auto, t.auto_help]]} />
                     </Row>
                   )}
-                  <Row label={t.focal} device={cover ? undefined : device}>
+                  <Row label={t.focal} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.position, device)}>
                     <div role="radiogroup" aria-label={t.focal} className="ecx-bg-focal">
                       {POSITIONS.map((p) => {
                         const on = (focal ?? (cover || device === "base" ? "50% 50%" : undefined)) === p;
