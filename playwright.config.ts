@@ -9,9 +9,9 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: { baseURL: "http://localhost:5199", trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
   projects: [
-    { name: "chromium", testIgnore: /perf\.spec/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] } },
-    { name: "firefox", testIgnore: /perf\.spec/, use: { ...devices["Desktop Firefox"], viewport: { width: 1440, height: 900 } } },
-    { name: "webkit", testIgnore: /perf\.spec/, use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
+    { name: "chromium", testIgnore: /perf\.spec/, use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] } },
+    { name: "firefox", testIgnore: /perf\.spec/, use: { ...devices["Desktop Firefox"], viewport: { width: 1920, height: 1000 } } },
+    { name: "webkit", testIgnore: /perf\.spec/, use: { ...devices["Desktop Safari"], viewport: { width: 1920, height: 1000 } } },
     // Ma trận thiết bị (17/11): vỏ trình soạn phải dùng được ở mọi khổ — chỉ chạy devices.spec (bộ kiểm riêng cho khổ màn hình)
     { name: "phone-safari", testMatch: /devices\.spec/, use: { ...devices["iPhone 14"] } },
     { name: "phone-chrome", testMatch: /devices\.spec/, use: { ...devices["Pixel 7"] } },

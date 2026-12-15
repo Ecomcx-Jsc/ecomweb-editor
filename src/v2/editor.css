@@ -380,7 +380,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-row-reset .ecx-icon { width: 13px; height: 13px; }
 /* Bộ chọn khổ màn hình dính đầu tab; thanh trượt như .ecx-tabs */
 .ecx-devbar { position: sticky; top: 0; z-index: 3; display: flex; gap: 2px; padding: 4px; margin: 8px 0; border-radius: 8px; background: var(--ecx-ed-subtle); }
-.ecx-devbar button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; min-width: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ecx-ed-muted); font: 500 12.5px var(--ecx-ed-font); cursor: pointer; position: relative; z-index: 1; }
+.ecx-devbar button { white-space: nowrap; flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; min-width: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ecx-ed-muted); font: 500 12.5px var(--ecx-ed-font); cursor: pointer; position: relative; z-index: 1; }
 .ecx-devbar button:hover { color: var(--ecx-ed-fg); }
 .ecx-devbar button.is-active { color: var(--ecx-ed-accent); }
 .ecx-devbar.has-slider::after { content: ""; position: absolute; z-index: 0; left: 0; top: 4px; bottom: 4px; width: calc(var(--tab-w, 0px) + 16px); border-radius: 6px; background: var(--ecx-ed-panel, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.12); transform: translateX(calc(var(--tab-x, 0px) - 8px)); pointer-events: none; }
