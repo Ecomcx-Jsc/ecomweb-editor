@@ -155,7 +155,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
           </Row>
           {kind === "color" && (
             <>
-              <ColorInput label={b.bg.color} value={device === "base" ? style.color?.background ?? legacy : bg.color?.[device]} onChange={setColor} />
+              <Row label={b.bg.color} device={device} overrides={overridesOf({ ...bg.color, base: style.color?.background ?? legacy }, device)}><ColorInput label={b.bg.color} value={device === "base" ? style.color?.background ?? legacy : bg.color?.[device]} onChange={setColor} /></Row>
               {device !== "base" && !bg.color?.[device] && <p className="ecx-muted">{b.bg.colorInherit}</p>}
               {legacy && !style.color?.background && <p className="ecx-muted">{b.bg.legacy}</p>}
             </>
