@@ -17,6 +17,7 @@ import { startDragBlocks, startDragNew } from "../canvas/dnd";
 import { usePrefs } from "../prefs";
 import { onPatternsChange, patternBlocks, registeredPatterns, type Pattern } from "../core/patterns";
 import { useSyncExternalStore } from "react";
+import { Button } from "../../kit";
 import { labelsLegacy } from "../../shared/labels";
 
 export interface InsertOption {
@@ -417,6 +418,14 @@ function MediaList({ query, onPick }: { query: string; onPick(kind: MediaTabKind
   const [kind, setKind] = useState<MediaTabKind>("image");
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const [reload, setReload] = useState(0);
+  const upload = async (files: File[]) => {
+    if (!files.length || !host.media?.upload) return;
+    setBusy(true);
+    try { await host.media.upload(files.slice(0, 1)); setReload((n) => n + 1); } finally { setBusy(false); }
+  };
   useEffect(() => {
     let live = true;
     setItems(null); setFailed(false);
@@ -425,14 +434,19 @@ function MediaList({ query, onPick }: { query: string; onPick(kind: MediaTabKind
       host.media!.list!({ kind, search: query.trim() || undefined }).then((l) => { if (live) setItems(l); }, () => { if (live) setFailed(true); });
     }, query ? 250 : 0);
     return () => { live = false; clearTimeout(t); };
-  }, [host.media, kind, query]);
+  }, [host.media, kind, query, reload]);
   const kinds: Array<[MediaTabKind, string]> = [["image", labels.image], ["video", "Video"], ["audio", labels.audio]];
   return (
     <>
       <div className="ecx-seg is-text ecx-media-kinds" role="radiogroup" aria-label={labels.mediaTab}>
         {kinds.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{l}</button>)}
       </div>
-      {failed ? <p className="ecx-muted">{labels.loadFailed}</p> : !items ? <p className="ecx-muted">{labels.loading}</p> : !items.length ? <p className="ecx-muted">{labels.noResults}</p> : (
+      {failed ? <p className="ecx-muted">{labels.loadFailed}</p> : !items ? <p className="ecx-muted">{labels.loading}</p> : !items.length ? (
+        <div className="ecx-media-empty">
+          <p className="ecx-muted">{query.trim() ? labels.noResults : labels.mediaEmpty}</p>
+          {!query.trim() && host.media?.upload && <Button variant="primary" disabled={busy} onClick={() => file.current?.click()}>{busy ? labels.uploading : labels.upload}</Button>}
+        </div>
+      ) : (
         <div className={cx("ecx-media-grid", kind !== "image" && "is-files")}>
           {items.map((m) => (
             <button key={m.id} type="button" className="ecx-media-item" title={m.title || m.fileName} onClick={() => onPick(kind, m)}>
@@ -441,6 +455,7 @@ function MediaList({ query, onPick }: { query: string; onPick(kind: MediaTabKind
           ))}
         </div>
       )}
+      <input ref={file} type="file" hidden accept={kind === "image" ? "image/*" : `${kind}/*`} onChange={(e) => { void upload([...(e.target.files ?? [])]); e.target.value = ""; }} />
     </>
   );
 }

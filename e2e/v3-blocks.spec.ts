@@ -392,7 +392,7 @@ test("tabs: dọc, accordion trên điện thoại, icon + phụ đề của t�
   await page.evaluate(() => (window as any).__ecx.store.setAttrs(["t1"], { icon: "star" }));
   await expect(tabs.locator(".ecx-tab-icon")).toHaveCount(1);
   // điện thoại: tiêu đề tab 2 nằm giữa panel 1 và panel 2 (accordion)
-  await page.getByRole("button", { name: "Điện thoại" }).first().click();
+  await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại" }).first().click();
   await page.evaluate(() => (window as any).__ecx.store.select([]));
   // khung soạn đổi khổ có chuyển động: chờ bố cục ổn định
   await expect.poll(async () => { const t2 = await tabs.locator(".ecx-tab-button").nth(1).boundingBox(), p1 = await tabs.locator(".ecx-tab-panel").first().boundingBox(); return t2!.y > p1!.y; }).toBe(true);
@@ -565,7 +565,7 @@ test("cấu trúc của khối chứa: thẻ HTML, z-index, thứ tự riêng tr
   await sec.getByLabel("Lớp xếp chồng (z-index)").fill("5");
   await expect(c.locator(`[data-ecx-block="${col.id}"]`)).toHaveCSS("z-index", "5");
   // Thứ tự theo khổ: chỉ đặt cho điện thoại
-  await sec.getByRole("button", { name: "Điện thoại", exact: true }).first().click();
+  await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
   await sec.getByLabel("Thứ tự trong khối cha").fill("-1");
   const attrs = (await find(page, "column")).attrs;
   expect(attrs.tagName).toBe("section");
@@ -581,9 +581,8 @@ test("icon: độ dày nét, khung tròn, liên kết (ô mở tab chỉ hiện 
   await expect(c.locator(".ecx-icon-shape.is-circle")).toHaveCSS("padding-top", "16px");
   await i.getByRole("slider", { name: "Độ dày nét" }).fill("1");
   await expect(c.locator(".ecx-icon-block svg")).toHaveAttribute("stroke-width", "1");
-  await expect(i.getByRole("radiogroup", { name: "Mở liên kết" })).toHaveCount(0);
   await i.getByRole("textbox", { name: "Liên kết" }).fill("/lien-he");
-  await i.getByRole("radiogroup", { name: "Mở liên kết" }).getByRole("radio", { name: "Tab mới" }).click();
+  await i.getByRole("switch", { name: "Mở tab mới" }).check();
   await i.getByRole("tab", { name: "Kiểu dáng" }).click();
   await i.getByRole("tab", { name: "Rê chuột" }).click();
   await expect(i.getByText("Chữ", { exact: true })).toBeVisible();

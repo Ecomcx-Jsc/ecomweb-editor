@@ -167,6 +167,7 @@ export const v2 = {
   back: "Quay lại",
   loading: "Đang tải…",
   loadFailed: "Không tải được",
+  mediaEmpty: "Thư viện trống",
   missingPart: "Phần dùng chung không tồn tại",
   readOnly: "Chỉ xem",
   save: "Lưu",

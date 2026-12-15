@@ -39,7 +39,7 @@ test.describe("bố cục + hiệu ứng", () => {
     await clickEnd(c, "Đoạn thứ hai.");
     await insertVia(page, "luoi");
     await expect(c.locator('[data-type="group"]').first()).toBeVisible();
-    await page.getByRole("group", { name: "Thiết bị" }).getByRole("button", { name: "Điện thoại", exact: true }).click();
+    await page.getByRole("radio", { name: "Điện thoại", exact: true }).click();
     expect(await c.locator("html").evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0);
     // ô trống (gợi ý nowrap) không được có min-width tự động = độ rộng chữ gợi ý
     const cell = c.locator('[data-type="group"] [data-ecx-rich][data-empty][data-placeholder]').first();
@@ -102,7 +102,7 @@ test.describe("bố cục + hiệu ứng", () => {
     const insp = page.locator(".ecx-inspector");
     // Bố cục của khối chứa nằm ở tab Cài đặt: chọn khổ điện thoại rồi đặt 1 cột
     const layout = insp.locator(".ecx-style-section", { hasText: "Bố cục" }).first();
-    await layout.getByRole("button", { name: "Điện thoại", exact: true }).first().click();
+    await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
     await layout.getByLabel("Số cột").selectOption("1");
     const g = await groupOf(page);
     expect(g.attrs.style.layout.columns).toEqual({ base: 3, mobile: 1 });
@@ -112,7 +112,7 @@ test.describe("bố cục + hiệu ứng", () => {
     // Và ngược lại: nút Máy tính trên thanh trên → khung soạn + tab Kiểu dáng về khổ máy tính
     await page.getByRole("group", { name: "Thiết bị" }).getByRole("button", { name: "Máy tính", exact: true }).click();
     await expect.poll(async () => (await el.evaluate((n) => getComputedStyle(n).gridTemplateColumns)).split(" ").length).toBe(3);
-    await expect(layout.getByRole("button", { name: "Máy tính", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".ecx-devbar").getByRole("radio", { name: "Máy tính", exact: true }).first()).toHaveAttribute("aria-checked", "true");
   });
 
   test("nền chuyển màu (preset theme + tuỳ chỉnh), bóng, nhấc lên khi rê chuột", async ({ page }) => {
@@ -230,7 +230,7 @@ test.describe("bố cục + hiệu ứng", () => {
     await insp.getByRole("tab", { name: "Kiểu dáng" }).click();
     await insp.locator(".ecx-color-row-btn").first().click();
     await page.getByRole("button", { name: "Màu: primary" }).click();
-    await page.getByRole("button", { name: "Điện thoại", exact: true }).first().click();
+    await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
     await expect(insp.getByText("Đang dùng màu của máy tính")).toBeVisible();
     // Đổi khổ vẽ lại bảng bên phải: bấm mở bảng màu có thể trúng lúc nó đang vẽ lại (mở rồi bị đóng) → thử lại như người dùng
     const accent = page.getByRole("button", { name: "Màu: accent" });
@@ -275,8 +275,7 @@ test.describe("bố cục + hiệu ứng", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
     await insertVia(page, "cot 50");
-    await page.keyboard.type("Cột");
-    await showToolbar(page);
+    await page.evaluate(() => { const w = (window as any).__ecx; const cb = w.store.getState().docs.root.blocks.find((b: any) => b.type === "columns"); w.store.select([cb.id]); });
     const insp = page.locator(".ecx-inspector");
     await insp.getByRole("tab", { name: "Kiểu dáng" }).click(); // Nền / Đường chia của Nhóm nằm ở tab Kiểu dáng (như bộ khối lớn)
     await insp.getByRole("button", { name: "Đường chia", exact: true }).click();

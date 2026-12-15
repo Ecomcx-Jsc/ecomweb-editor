@@ -167,6 +167,7 @@ export const v2 = {
   back: "Back",
   loading: "Loading…",
   loadFailed: "Failed to load",
+  mediaEmpty: "Media library is empty",
   missingPart: "Template part not found",
   readOnly: "Read only",
   save: "Save",

@@ -29,6 +29,8 @@ export const CANVAS_CSS = BUTTON_ICON_FX_CSS + String.raw`
 .ecx-ai-diff-add { background: #d8f4e4; color: #165232; }
 html, body { margin: 0; min-height: 100%; }
 body.ecx-canvas-body { padding: 0; }
+/* Màn cảm ứng nhỏ: ô gõ ≥16px để iOS không tự phóng to */
+@media (pointer: coarse) and (max-width: 900px) { figcaption[contenteditable="true"], figcaption .ProseMirror { font-size: 16px; } }
 /* Nền trắng chỉ là mặc định (độ ưu tiên 0): theme nền tối / có màu nền riêng trên body thì canvas phải theo theme */
 :where(body.ecx-canvas-body) { background: #fff; }
 /* Khung bao + vùng soạn luôn ở trạng thái cuối của hiệu ứng: theme ẩn chúng tới khi JS chạy (opacity 0, dịch chuyển…) mà khung soạn không có JS đó */

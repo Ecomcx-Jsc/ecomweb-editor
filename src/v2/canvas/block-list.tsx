@@ -205,6 +205,13 @@ export function InnerBlocks({ parent, appender = "auto" }: { parent: BNode; appe
   );
 }
 
+/** Rect trong iframe → toạ độ trang, tính cả tỉ lệ thu của khung (transform: scale). */
+export function frameRect(frame: HTMLElement | null | undefined, r: { left: number; top: number; bottom: number }) {
+  const f = frame?.getBoundingClientRect();
+  const k = f ? f.width / (frame!.offsetWidth || f.width) || 1 : 1;
+  return { left: (f?.left ?? 0) + r.left * k, top: (f?.top ?? 0) + r.top * k, bottom: (f?.top ?? 0) + r.bottom * k };
+}
+
 const TAIL_PARENTS = new Set(["column", "group", "tab"]);
 /** Nhóm dạng hàng ngang / lưới: thêm một ô vào hàng sẽ làm lệch bố cục → không có nút + cuối (dùng thanh công cụ / bảng chèn). */
 const isFlowLayout = (b: BNode) => { const t = (b.attrs.style as { layout?: { type?: string } } | undefined)?.layout?.type; return t === "flex" || t === "grid"; };
@@ -217,8 +224,7 @@ function TailAppender({ docId, parentId, index }: { docId: string; parentId: str
       onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
       onClick={(e) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        const f = ui.canvasFrame?.getBoundingClientRect();
-        ui.openInserter({ mode: "appender", docId, parentId, index, rect: { left: (f?.left ?? 0) + r.left, top: (f?.top ?? 0) + r.top, bottom: (f?.top ?? 0) + r.bottom } });
+        ui.openInserter({ mode: "appender", docId, parentId, index, rect: frameRect(ui.canvasFrame, r) });
       }} data-ecx-placeholder="add"><span aria-hidden="true">+</span></button>
   );
 }
@@ -231,8 +237,7 @@ export function Appender({ docId, parentId, index }: { docId: string; parentId: 
       onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
       onClick={(e) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        const f = ui.canvasFrame?.getBoundingClientRect();
-        ui.openInserter({ mode: "appender", docId, parentId, index, rect: { left: (f?.left ?? 0) + r.left, top: (f?.top ?? 0) + r.top, bottom: (f?.top ?? 0) + r.bottom } });
+        ui.openInserter({ mode: "appender", docId, parentId, index, rect: frameRect(ui.canvasFrame, r) });
       }} data-ecx-placeholder="add"><span aria-hidden="true">+</span> {labels.addBlock}</button>
   );
 }

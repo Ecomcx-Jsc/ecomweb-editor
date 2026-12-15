@@ -76,7 +76,7 @@ test.describe("bảng cài đặt khối", () => {
     expect((await blockOf(page, "paragraph")).attrs.style?.color).toBeUndefined();
     const typo = insp(page).locator(".ecx-style-section").first();
     await typo.getByRole("radio", { name: "lg" }).click();
-    await typo.getByRole("button", { name: "Điện thoại", exact: true }).first().click();
+    await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
     await expect(typo.getByRole("spinbutton", { name: "Cỡ chữ: tuỳ chỉnh" })).toHaveAttribute("placeholder", /lg/);
     await typo.getByRole("radio", { name: "sm" }).click();
     expect((await blockOf(page, "paragraph")).attrs.style.fontSize).toEqual({ base: "lg", mobile: "sm" });
