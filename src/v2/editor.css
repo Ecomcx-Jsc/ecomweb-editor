@@ -807,3 +807,13 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-inspector .ecx-panel > *, .ecx-inspector .ecx-field, .ecx-inspector .ecx-field > * { min-width: 0; max-width: 100%; }
 .ecx-inspector input, .ecx-inspector select, .ecx-inspector textarea { max-width: 100%; min-width: 0; box-sizing: border-box; }
 .ecx-inspector .ecx-field-label { overflow-wrap: anywhere; line-height: 1.35; }
+
+/* Rà soát Inspector: nhịp dọc đều cho hàng công tắc / ô tích, vùng chạm đủ lớn */
+.ecx-inspector .ecx-check-row { min-height: 24px; }
+.ecx-inspector .ecx-style-tab > .ecx-hover-preview-toggle { padding: 10px 0; border-bottom: 1px solid var(--ecx-ed-line); }
+.ecx-inspector .ecx-field > .ecx-check-row { margin-top: 2px; }
+@media (pointer: coarse) { .ecx-inspector .ecx-check-row { min-height: 32px; } }
+.ecx-inspector .ecx-unit-slider { height: 24px; }
+.ecx-inspector .ecx-dt-quick { min-height: 24px; }
+.ecx-inspector details > summary { min-height: 24px; display: flex; align-items: center; }
+@media (pointer: coarse) { .ecx-inspector .ecx-unit-slider, .ecx-inspector .ecx-dt-quick, .ecx-inspector details > summary { min-height: 32px; } }
