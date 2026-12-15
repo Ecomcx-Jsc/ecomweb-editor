@@ -1,7 +1,6 @@
 import type { Device } from "@ecomcx/ecomweb-content";
-import { ChevronRight, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
+import { ChevronRight, RotateCcw } from "lucide-react";
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react";
-import { useEditor } from "../context";
 import { useMsgs } from "../i18n";
 
 /** Thành phần chung của bảng cài đặt (cùng một giao diện cho mọi mục). */
@@ -19,32 +18,19 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
   );
 }
 
-/** Cụm 3 icon khổ màn hình cạnh nhãn: ô này chỉnh riêng theo khổ; bấm = đổi khổ của cả trình soạn (khung soạn co lại theo). */
-export function DeviceSwitch() {
-  const { ui } = useEditor();
-  const t = useMsgs("controls");
-  const items: Array<["desktop" | "tablet" | "mobile", Icon, string]> = [["desktop", Monitor, t.desktop], ["tablet", Tablet, t.tablet], ["mobile", Smartphone, t.mobile]];
-  return (
-    <span className="ecx-row-devices" role="group" aria-label={t.device}>
-      {items.map(([d, I, title]) => (
-        <button key={d} type="button" title={title} aria-label={title} aria-pressed={ui.device === d} className={cx(ui.device === d && "is-active")} onClick={() => ui.setDevice(d)}><I className="ecx-icon" /></button>
-      ))}
-    </span>
-  );
-}
-
 /**
  * Một ô của bảng: nhãn bên trái; bên phải là cụm khổ màn hình (ô chỉnh theo khổ — có `device`) và nút ↶ về mặc định (khi đã đổi — có `onReset`).
  * `extra`: nút nhỏ thêm cạnh nhãn (vd xích 4 cạnh).
  */
-export function Row({ label, children, device, onReset, extra }: { label: ReactNode; children: ReactNode; device?: Device; onReset?(): void; extra?: ReactNode }) {
+export function Row({ label, children, device, onReset, extra, overrides }: { label: ReactNode; children: ReactNode; device?: Device; onReset?(): void; extra?: ReactNode; overrides?: Device[] }) {
   const t = useMsgs("controls");
+  const names = (overrides ?? []).map((d) => (d === "base" ? t.desktop : d === "tablet" ? t.tablet : t.mobile)).join(", ");
   return (
     <div className="ecx-style-row">
       <span className="ecx-row-head">
         <span className="ecx-field-label">{label}</span>
         {onReset && <button type="button" className="ecx-row-reset" title={t.reset} aria-label={`${t.reset}: ${typeof label === "string" ? label : ""}`} onClick={onReset}><RotateCcw className="ecx-icon" /></button>}
-        <span className="ecx-row-tools">{extra}{device !== undefined && <DeviceSwitch />}</span>
+        <span className="ecx-row-tools">{extra}{device !== undefined && names && <span className="ecx-dev-dot" role="img" title={t.hasOwnValue.replace("{device}", names)} aria-label={t.hasOwnValue.replace("{device}", names)} />}</span>
       </span>
       {children}
     </div>

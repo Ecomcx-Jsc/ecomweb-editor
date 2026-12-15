@@ -16,6 +16,7 @@ export const controls = {
   tablet: "Tablet",
   mobile: "Mobile",
   modified: "modified",
+  hasOwnValue: "Has its own value on {device}",
   reset: "Reset",
   moreOptions: "+ More options",
   unit: "unit",

@@ -4,6 +4,7 @@ import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { Row, Section, cx } from "./style-controls";
 import { UnitInput } from "./unit-controls";
+import { overridesOf } from "./device-logic";
 import { Select } from "../../kit";
 
 type State = "normal" | "hover" | "active";
@@ -72,17 +73,18 @@ function ControlField({ name, spec, value, device, onChange }: { name: string; s
     onChange(!keys.length ? undefined : keys.length === 1 && keys[0] === "base" ? next.base : next);
   };
   const dev = spec.responsive ? device : undefined;
-  if (spec.type === "color") return dev ? <Row label={label} device={dev}><ColorInput label={label} value={typeof v === "string" ? v : undefined} onChange={set} /></Row> : <ColorInput label={label} value={typeof v === "string" ? v : undefined} onChange={set} />;
-  if (spec.type === "length") return <Row label={label} device={dev}><UnitInput label={label} value={typeof v === "string" ? v : undefined} placeholder={typeof inherited === "string" ? inherited : undefined} units={["px", "rem", "em", "%"]} onChange={set} /></Row>;
+  const overrides = dev ? overridesOf(value, device) : undefined;
+  if (spec.type === "color") return dev ? <Row label={label} device={dev} overrides={overrides}><ColorInput label={label} value={typeof v === "string" ? v : undefined} onChange={set} /></Row> : <ColorInput label={label} value={typeof v === "string" ? v : undefined} onChange={set} />;
+  if (spec.type === "length") return <Row label={label} device={dev} overrides={overrides}><UnitInput label={label} value={typeof v === "string" ? v : undefined} placeholder={typeof inherited === "string" ? inherited : undefined} units={["px", "rem", "em", "%"]} onChange={set} /></Row>;
   if (spec.type === "number") return (
-    <Row label={`${label}${typeof v === "number" ? `: ${v}` : ""}`} device={dev}>
+    <Row label={`${label}${typeof v === "number" ? `: ${v}` : ""}`} device={dev} overrides={overrides}>
       <input type="range" className="ecx-range" min={spec.min} max={spec.max} step={spec.step ?? 1} value={typeof v === "number" ? v : spec.max ?? 1} aria-label={label}
         onChange={(e) => set(Number(e.target.value) === spec.max ? undefined : Number(e.target.value))} />
     </Row>
   );
   const opts = t.opt as Record<string, string>;
   return (
-    <Row label={label} device={dev}>
+    <Row label={label} device={dev} overrides={overrides}>
       <Select aria-label={label} value={typeof v === "string" ? v : ""} onChange={(e) => set(e.target.value || undefined)}>
         <option value="">{typeof inherited === "string" ? `↳ ${opts[inherited] ?? inherited}` : "—"}</option>
         {spec.options?.map((o) => { const x = optionValue(o); return <option key={x} value={x}>{opts[x] ?? x}</option>; })}

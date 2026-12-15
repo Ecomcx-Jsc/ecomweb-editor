@@ -25,6 +25,7 @@ import { controlFilter, styleGroups } from "./style-supports";
 import { ColorInput } from "./color-field";
 import { UnitInput } from "./unit-controls";
 import { useMsgs } from "../i18n";
+import { DeviceBar } from "./device-bar";
 import { Checkbox, Select, TextInput, Textarea } from "../../kit";
 
 // Nền của Nhóm / Cột nằm ở tab Kiểu dáng như bộ khối lớn; ảnh bìa: nền là nội dung chính nên ở Cài đặt
@@ -82,6 +83,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
             {styled && <button type="button" role="tab" aria-selected={tab === "style"} className={cx(tab === "style" && "is-active")} onClick={() => setTab("style")}><Paintbrush className="ecx-icon" />{t.styles}</button>}
             {(styled || nodes.length === 1) && <button type="button" role="tab" aria-selected={tab === "advanced"} className={cx(tab === "advanced" && "is-active")} onClick={() => setTab("advanced")}><SlidersHorizontal className="ecx-icon" />{t.advanced}</button>}
           </div>
+          {(styled || tab === "settings") && <DeviceBar />}
           <SectionGroup key={`${first.id}:${tab}`}>
           {tab === "settings" || (tab === "style" && !styled) ? (
             <div className="ecx-panel">

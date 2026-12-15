@@ -16,6 +16,7 @@ export const controls = {
   tablet: "Máy tính bảng",
   mobile: "Điện thoại",
   modified: "đã chỉnh",
+  hasOwnValue: "Có giá trị riêng ở {device}",
   reset: "Đặt lại",
   moreOptions: "+ Thêm tuỳ chọn",
   unit: "đơn vị",

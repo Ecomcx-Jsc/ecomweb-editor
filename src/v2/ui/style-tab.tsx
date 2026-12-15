@@ -13,6 +13,7 @@ import { FourInput, SpacingControl, UnitInput } from "./unit-controls";
 import { useMsgs } from "../i18n";
 import { AudiencePicker } from "./audience-picker";
 import { DateTimeField } from "./date-time-field";
+import { overridesOf } from "./device-logic";
 import { Checkbox, Select, TextInput, Textarea } from "../../kit";
 
 /**
@@ -146,7 +147,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
   const row = (k: string, label: string, control: ReactNode) => {
     if (!allow(ROW_ID[k] ?? k)) return null;
     const keys = KEYS[k] ?? [k];
-    return <Row key={k} label={label} device={RESPONSIVE.has(k) ? device : undefined} onReset={keys.length && has(keys) ? () => reset(keys) : undefined}>{control}</Row>;
+    return <Row key={k} label={label} device={RESPONSIVE.has(k) ? device : undefined} overrides={RESPONSIVE.has(k) ? overridesOf(style[k], device) : undefined} onReset={keys.length && has(keys) ? () => reset(keys) : undefined}>{control}</Row>;
   };
   // Nhóm khối hỗ trợ; nhóm đã có giá trị vẫn hiện để sửa / xoá (dữ liệu cũ, khối dán từ nơi khác)
   const groups = styleGroups(type, registry.get(type));
