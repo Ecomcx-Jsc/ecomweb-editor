@@ -417,7 +417,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-inspector .ecx-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 54px; font-size: 12.5px; }
 .ecx-inspector .ecx-tabs button .ecx-icon { width: 17px; height: 17px; }
 .ecx-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ecx-ed-accent); }
-.ecx-link-btn { padding: 2px 4px; border: 0; background: none; color: var(--ecx-ed-accent); font: 500 12.5px var(--ecx-ed-font); cursor: pointer; border-radius: 4px; }
+.ecx-link-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 6px; border: 0; background: none; color: var(--ecx-ed-accent); font: 500 12.5px var(--ecx-ed-font); cursor: pointer; border-radius: 4px; }
 .ecx-link-btn:hover { text-decoration: underline; }
 .ecx-more-btn { align-self: flex-start; padding-left: 0; }
 .ecx-style-tab { display: flex; flex-direction: column; }
@@ -499,7 +499,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   .ecx-block-visibility { grid-template-columns: minmax(0, 1fr); }
 }
 @media (pointer: coarse) {
-  .ecx-row-reset { width: 32px; height: 32px; }
+  .ecx-row-reset, .ecx-link-toggle { width: 32px; height: 32px; }
+  .ecx-link-btn { min-height: 32px; }
   .ecx-toolbar { height: 48px; }
   .ecx-toolbar .ecx-tool { height: 40px; min-width: 38px; }
   .ecx-movers .ecx-tool { height: 20px; min-width: 30px; }
@@ -554,7 +555,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-box4-cell.is-right::after { right: -1px; top: 8px; bottom: 8px; width: 3px; }
 .ecx-box4-cell.is-set::after { background: var(--ecx-ed-accent); }
 .ecx-box4-cell:hover, .ecx-box4-cell.is-open { border-color: var(--ecx-ed-accent); }
-.ecx-link-toggle { display: inline-grid; place-items: center; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ecx-ed-muted); cursor: pointer; }
+.ecx-link-toggle { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ecx-ed-muted); cursor: pointer; }
 .ecx-link-toggle.is-on { background: var(--ecx-ed-accent); color: var(--ecx-ed-accent-fg); }
 .ecx-link-toggle .ecx-icon { width: 13px; height: 13px; }
 .ecx-box4-pop { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px solid var(--ecx-ed-line); border-radius: 10px; background: var(--ecx-ed-panel); box-shadow: var(--ecx-ed-shadow); animation: ecx-pop .1s linear; }
