@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import contentCss from "@ecomcx/ecomweb-content/style.css?url";
 import "../src/v2/editor.css";
-import { BlockEditor, ChangePreview, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
+import { BlockEditor, ChangePreview, DocTitle, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
 import { defineBlock } from "@ecomcx/ecomweb-content";
 import { registerBindingSource } from "../src/v2/ui/bindings";
 
@@ -239,7 +239,7 @@ function PreviewExample() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <BlockEditor store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
+  <BlockEditor canvasBefore={params.has("title") ? <DocTitle value="Mô hình lẩu băng chuyền KICHI và giải pháp thiết bị lạnh ICYMAX" onChange={() => {}} /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
     onChange={() => { changes++; }}
     onSave={async (content) => { await new Promise((r) => setTimeout(r, 30)); saves.push({ kind: "root", ref: null, content }); }}
     header={<strong style={{ padding: "0 8px" }}>Trang chủ</strong>} />,

@@ -14,7 +14,18 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
+    // Kiểu của h1 theme: đo bằng một <h1> ẩn đặt ngoài vùng nội dung (như tiêu đề ngoài website) rồi áp lên ô nhập — không bọc textarea
+    // bằng <h1> (A11Y-5). Tiêu đề thành chữ to, đậm, đúng phông của website, tách khỏi đoạn văn bên dưới.
+    const probe = el.ownerDocument.createElement("h1");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;margin:0;padding:0;width:100%;left:0;top:0";
+    probe.textContent = "A";
+    el.ownerDocument.body.appendChild(probe);
+    const typo = () => {
+      const c = el.ownerDocument.defaultView!.getComputedStyle(probe);
+      for (const k of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform", "color"] as const) el.style[k] = c[k];
+    };
+    const fit = () => { typo(); el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
     fit();
     const doc = el.ownerDocument;
     let width = el.clientWidth;
@@ -24,7 +35,7 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
     doc.fonts?.addEventListener?.("loadingdone", fit);
     const mo = new MutationObserver(fit); // <style> thêm / đổi trong head
     mo.observe(doc.head, { childList: true, subtree: true, characterData: true });
-    return () => { ro.disconnect(); mo.disconnect(); doc.removeEventListener("load", fit, true); doc.fonts?.removeEventListener?.("loadingdone", fit); };
+    return () => { probe.remove(); ro.disconnect(); mo.disconnect(); doc.removeEventListener("load", fit, true); doc.fonts?.removeEventListener?.("loadingdone", fit); };
   }, [value]);
   useLayoutEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
   return (
