@@ -100,15 +100,15 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     await open(page, "?doc=post");
     await page.waitForTimeout(500); // khung đổi bề rộng có hiệu ứng .25s
     const m = await page.evaluate(() => { const f = document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement; return { inner: f.contentWindow!.innerWidth, shown: Math.round(f.getBoundingClientRect().width) }; });
-    expect(m.inner).toBeGreaterThanOrEqual(1025); // DESKTOP_MIN_WIDTH: > 1024 (CSS tablet của website), thấp nhất có thể để ít phải thu nhỏ
+    expect(m.inner).toBe(1440); // máy tính = đúng 1440 như website thật, thu nhỏ bằng transform
     expect(m.shown).toBeLessThanOrEqual(900); // vẫn nằm gọn trong trang
   });
 
-  test("khổ Máy tính: đủ chỗ thì vẽ đúng bề rộng khung, không thu nhỏ", async ({ page }) => {
+  test("khổ Máy tính: luôn vẽ 1440, thu bằng transform khi chỗ hẹp hơn", async ({ page }) => {
     await open(page, "?doc=post");
     const m = await page.evaluate(() => { const f = document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement; return { inner: f.contentWindow!.innerWidth, shown: Math.round(f.getBoundingClientRect().width), transform: getComputedStyle(f).transform }; });
-    expect(m.inner).toBe(m.shown);
-    expect(m.transform).toBe("none");
+    expect(m.inner).toBe(1440);
+    expect(m.shown).toBeLessThanOrEqual(1440);
   });
 
   test("thư viện khối: khối có luật vị trí ('Tổng số bài' chỉ trong Query) không hiện khi chèn ở cấp gốc", async ({ page }) => {

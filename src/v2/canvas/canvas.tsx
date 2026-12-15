@@ -3,6 +3,7 @@ import { blockAssets, blockControls, blockReadyFns, onBlockPanelsChange } from "
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { createPortal } from "react-dom";
+import { FRAME_WIDTH, frameFit } from "./fit";
 import { DocBlocks } from "./block-list";
 import { BLOCKS_MIME, blocksFromClipboard, serializeBlocks } from "../core/clipboard";
 import { DocScopeProvider, useEditor, useEditorState, useUiTick } from "../context";
@@ -19,7 +20,7 @@ import { clearCells, deleteRow, selectedCellRect, tableContext } from "../core/t
 import { insertSibling, now, richViews } from "../text/rich-text";
 
 export type Device = "desktop" | "tablet" | "mobile";
-export const DEVICE_WIDTH: Record<Device, number | null> = { desktop: null, tablet: 768, mobile: 390 };
+export const DEVICE_WIDTH: Record<Device, number | null> = { desktop: FRAME_WIDTH.desktop, tablet: FRAME_WIDTH.tablet, mobile: FRAME_WIDTH.mobile };
 
 export interface CanvasProps {
   /** Bỏ trống = theo `ui.device` (khổ dùng chung với tab Kiểu dáng). */
@@ -39,13 +40,6 @@ export interface CanvasProps {
 const SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="ecx-canvas-body"></body></html>`;
 
 /** Khung soạn: iframe mang CSS của website → soạn thấy đúng phông, màu, khoảng cách; media query theo bề rộng thiết bị. */
-/** Tỉ lệ của chế độ thu nhỏ. */
-export const ZOOM_OUT = 0.5;
-/** Khổ "Máy tính" luôn vẽ rộng ít nhất bằng này (> 1024 để CSS tablet của website không áp lên); chỗ hẹp hơn thì thu nhỏ vừa khung thay vì vẽ hẹp. */
-export const DESKTOP_MIN_WIDTH = 1025;
-/** Thu nhỏ dưới tỉ lệ này thì chữ quá nhỏ để đọc / gõ (máy thật là điện thoại, tablet dọc): vẽ đúng bề rộng khung, không thu. */
-export const MIN_FIT = 0.6;
-
 export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, after, preview, readOnly, stylePreviewCss }: CanvasProps) {
   const { ui, labels } = useEditor();
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -109,13 +103,10 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
   useUiTick();
   // Không truyền device → theo khổ dùng chung của trình soạn (DeviceSwitcher, tab Kiểu dáng)
   const device = deviceProp ?? ui.device;
-  const width = DEVICE_WIDTH[device];
-  // Thu nhỏ: khung soạn vẽ ở cỡ gấp đôi rồi thu còn một nửa → thấy cả trang, toạ độ kéo thả / thanh công cụ tự tính theo tỉ lệ
-  const ratio = !width && wrapW > 0 && wrapW < DESKTOP_MIN_WIDTH ? wrapW / DESKTOP_MIN_WIDTH : 1;
-  const fit = ratio >= MIN_FIT ? ratio : 1;
-  const zoom = (ui.zoomOut ? ZOOM_OUT : 1) * fit;
+  // Thu nhỏ: khung soạn vẽ ở cỡ thật (máy tính 1440) rồi thu bằng transform → toạ độ kéo thả / thanh công cụ tự tính theo tỉ lệ
+  const { width, zoom } = frameFit(device, wrapW, ui.zoomOut);
   const style = zoom === 1 ? { width: width ? `${width}px` : "100%" }
-    : { width: width ? `${width}px` : `${100 / zoom}%`, height: `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: width ? "top center" : "top left", flex: "none" };
+    : { width: width ? `${width}px` : `${100 / zoom}%`, height: `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: device === "desktop" ? "top left" : "top center", flex: "none" };
   return (
     <div ref={wrapRef} className={["ecx-canvas-wrap", `is-${device}`, zoom !== 1 && "is-zoomed-out", className].filter(Boolean).join(" ")}>
       <iframe ref={frameRef} className="ecx-canvas-frame" title={labels.canvas} srcDoc={SRC_DOC} onLoad={onLoad}
