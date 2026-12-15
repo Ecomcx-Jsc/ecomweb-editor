@@ -107,6 +107,8 @@ export const v2 = {
   buttonsAlign: "Align buttons",
   spaceBetween: "Space between",
   openNewTab: "Open in new tab",
+  linkClear: "Clear selected link",
+  linkEdit: "Edit link",
   linkSearchPlaceholder: "Type to search pages / posts, or paste https://…",
   apply: "Apply",
   cancel: "Cancel",

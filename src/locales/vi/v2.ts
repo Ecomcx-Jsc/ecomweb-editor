@@ -104,6 +104,8 @@ export const v2 = {
   unlink: "Bỏ liên kết",
   linkUrl: "Địa chỉ liên kết",
   openNewTab: "Mở tab mới",
+  linkClear: "Bỏ liên kết đã chọn",
+  linkEdit: "Sửa liên kết",
   linkSearchPlaceholder: "Gõ để tìm trang / bài viết, hoặc dán https://…",
   buttonLink: "Liên kết của nút",
   buttonsAlign: "Căn các nút",

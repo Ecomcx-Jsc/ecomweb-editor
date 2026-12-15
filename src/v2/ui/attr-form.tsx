@@ -8,6 +8,7 @@ import { messages } from "../../i18n";
 import { blockOptions } from "../../shared/block-defs";
 import { DEFAULT_IMAGE_SIZES, hintOf, hintText, imageSizeLabel, optionLabel, type AttrHint } from "./attr-hints";
 import { ColorInput } from "./color-field";
+import { LinkField } from "./link-field";
 import { IconPicker } from "./icon-picker";
 import { PickTiles, frameThumb, iconHoverThumb } from "./option-thumbs";
 import { mediaSrcsets } from "../core/media";
@@ -20,6 +21,8 @@ export const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x ===
 /** Tên thuộc tính theo ngôn ngữ (chữ: src/locales/<ngôn ngữ>/attrs.ts, khoá = tên thuộc tính). */
 export const attrName = (name: string, lang: string): string | undefined => { const v = messages("attrs", lang)[name]; return typeof v === "string" ? v : undefined; };
 /** Thuộc tính sửa ở chỗ khác (thanh công cụ, trên khung soạn) hoặc dữ liệu kỹ thuật. */
+/** Thuộc tính "mở tab mới" đi kèm ô Liên kết (đã gộp vào ô đó). */
+const TARGET_KEYS = ["linkTarget", "target"];
 const HIDDEN_ATTRS = new Set(["style", "blockStyle", "anchor", "className", "mediaId", "srcset", "webpSrcset", "images", "links", "colwidth", "colspan", "rowspan", "_v", "id"]); // gộp ô: dùng lệnh Gộp / Tách của công cụ bảng (sửa số tay làm lệch bảng)
 
 export const attrLabel = (name: string, spec: BlockAttrSpec, lang: string, translate?: (s: string) => string) =>
@@ -211,7 +214,7 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
   const translate = blockOptions(type.name).translate ?? host.translate;
   const entries = Object.entries(type.attributes ?? {})
     .map(([k, s]) => [k, s, hintOf(type.name, k)] as const)
-    .filter(([k, s, h]) => !type.layoutOwns?.includes(k) && !HIDDEN_ATTRS.has(k) && controlOf(s) !== "hidden" && h.control !== "hidden" && (!h.when || h.when(attrs)));
+    .filter(([k, s, h]) => !(TARGET_KEYS.includes(k) && type.attributes?.href && controlOf(type.attributes.href) === "url" && TARGET_KEYS.find((x) => type.attributes?.[x]) === k) && !type.layoutOwns?.includes(k) && !HIDDEN_ATTRS.has(k) && controlOf(s) !== "hidden" && h.control !== "hidden" && (!h.when || h.when(attrs)));
   if (!entries.length) return null;
   const resetLabel = String(messages("controls", lang).reset ?? "Reset");
   return (
@@ -322,6 +325,11 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
                 {help}
               </Field>
             );
+          case "url": {
+            const tk = TARGET_KEYS.find((x) => type.attributes?.[x]);
+            return <Field key={k} label={label}><LinkField value={value == null ? "" : String(value)} onChange={set} label={label} placeholder={hintText(hint, "placeholder", lang)}
+              newTab={tk ? { on: attrs[tk] === "_blank", onChange: (on) => onChange({ [tk]: on ? "_blank" : undefined, ...(tk === "target" && type.attributes?.rel ? { rel: on ? "noopener" : undefined } : {}) }) } : undefined} />{help}</Field>;
+          }
           default:
             return <Field key={k} label={label}><TextInput type={controlOf(spec) === "url" ? "url" : "text"} value={value == null ? "" : String(value)} placeholder={hintText(hint, "placeholder", lang)} onChange={(e) => set(e.target.value)} />{help}</Field>;
         }
