@@ -79,6 +79,7 @@ const POSTS = [
   { title: "Giảm giá cuối tuần", date: "25/10/2026", terms: ["tin-tuc"] },
   { title: "Hướng dẫn chọn size", date: "20/10/2026", terms: ["huong-dan"] },
 ];
+function PlaygroundTitle() { const [v, setV] = useState(params.get("title") === "empty" ? "" : "Mô hình lẩu băng chuyền KICHI và giải pháp thiết bị lạnh ICYMAX"); return <DocTitle value={v} onChange={setV} placeholder="Thêm tiêu đề" />; }
 const DEMO_POSTS: Record<number, { title: string; date: string; author: string; excerpt: string; image: string; category: string; comments: number }> = {
   1: { title: "5 cách chọn quà sinh nhật cho bé trai", date: "12/11/2026", author: "Minh Anh", category: "Mẹo mua sắm", comments: 8, image: `${location.origin}/demo-post-1.svg`, excerpt: "Không biết chọn quà gì cho bé? Dưới đây là năm gợi ý dễ mua, an toàn và được các bé yêu thích nhất trong năm nay." },
   2: { title: "Hướng dẫn giặt đồ len không bị co", date: "03/12/2026", author: "Thanh Hà", category: "Chăm sóc quần áo", comments: 21, image: `${location.origin}/demo-post-2.svg`, excerpt: "Giặt tay hay giặt máy? Nước lạnh hay nước ấm? Bài viết giải thích từng bước để áo len luôn mềm và giữ form như mới." },
@@ -240,7 +241,7 @@ function PreviewExample() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <BlockEditor canvasBefore={params.has("title") ? <DocTitle value="Mô hình lẩu băng chuyền KICHI và giải pháp thiết bị lạnh ICYMAX" onChange={() => {}} /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
+  <BlockEditor canvasBefore={params.has("title") ? <PlaygroundTitle /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
     onChange={() => { changes++; }}
     onSave={async (content) => { await new Promise((r) => setTimeout(r, 30)); saves.push({ kind: "root", ref: null, content }); }}
     header={<strong style={{ padding: "0 8px" }}>Trang chủ</strong>} />,

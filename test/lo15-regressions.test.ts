@@ -15,10 +15,11 @@ test("EDITOR-3: handler resize không đọc target như Node", () => {
   assert.match(source, /const away = \(\) => setOpen\(false\)/);
 });
 
-test("EDITOR-7 và A11Y-5: có nhánh thay khối bằng ký tự và không bọc textarea bằng h1", () => {
+test("EDITOR-7 và A11Y-5: có nhánh thay khối bằng ký tự và tiêu đề là h1 thật, không còn textarea", () => {
   const canvas = readFileSync("src/v2/canvas/canvas.tsx", "utf8");
   assert.match(canvas, /store\.replace\(ids\[0\], \[next\]/);
   const title = readFileSync("src/v2/ui/doc-title.tsx", "utf8");
-  assert.doesNotMatch(title, /<h1 className="ecx-doc-title">/);
-  assert.match(title, /className=\{\["ecx-doc-title", titleClass\]\.filter\(Boolean\)\.join\(" "\)\} role="heading" aria-level=\{1\}>/);
+  assert.doesNotMatch(title, /<textarea|ecx-doc-title-input/);
+  assert.match(title, /<h1 ref=\{ref\} className=\{\["ecx-doc-title", host\.titleClassName\]/);
+  assert.match(title, /contentEditable="plaintext-only"/);
 });

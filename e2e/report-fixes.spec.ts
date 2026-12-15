@@ -238,12 +238,32 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
 
   test("ô tiêu đề: theme Tailwind (h1 reset) vẫn to/đậm; titleClass được áp", async ({ page }) => {
     const css = encodeURIComponent("h1{font:inherit;margin:0} .t4{font-size:40px;font-weight:800;line-height:1.1}");
-    const size = (c: ReturnType<typeof canvas>) => c.locator(".ecx-doc-title-input").evaluate((e) => { const s = getComputedStyle(e); return { fs: parseFloat(s.fontSize), fw: Number(s.fontWeight) }; });
+    const size = (c: ReturnType<typeof canvas>) => c.locator("h1.ecx-doc-title").evaluate((e) => { const s = getComputedStyle(e); return { fs: parseFloat(s.fontSize), fw: Number(s.fontWeight) }; });
     const fb = await size(await open(page, `?doc=post&title=1&css=${css}`));
     expect(fb.fs).toBeGreaterThanOrEqual(26);
     expect(fb.fw).toBeGreaterThanOrEqual(700);
     const tc = await size(await open(page, `?doc=post&title=1&css=${css}&titleClass=t4`));
     expect(tc.fs).toBe(40);
     expect(tc.fw).toBe(800);
+  });
+
+  test("ô tiêu đề h1: gõ, Enter, dán nhiều dòng, placeholder, IME", async ({ page }) => {
+    const c = await open(page, "?doc=post&title=empty");
+    const h = c.locator("h1.ecx-doc-title");
+    await expect(h).toHaveAttribute("role", "textbox");
+    expect(await h.evaluate((e) => getComputedStyle(e, "::before").content)).toContain("Thêm tiêu đề");
+    await h.click();
+    await page.keyboard.type("Xin chào");
+    await expect(h).toHaveText("Xin chào");
+    await page.keyboard.press("Shift+Enter");
+    await expect(h).toHaveText("Xin chào");
+    await h.evaluate((e) => { const d = new DataTransfer(); d.setData("text/plain", "a\nb\r\nc"); e.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); });
+    await expect(h).toHaveText("Xin chàoa b c");
+    // IME giả lập: compositionstart/end không cắt ký tự
+    await h.evaluate((e) => { e.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); e.textContent += "ếệ"; e.dispatchEvent(new InputEvent("input", { bubbles: true })); e.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); });
+    await expect(h).toHaveText("Xin chàoa b cếệ");
+    await page.keyboard.press("Enter");
+    await expect(h).not.toBeFocused();
+    await expect(h).toHaveText("Xin chàoa b cếệ");
   });
 });

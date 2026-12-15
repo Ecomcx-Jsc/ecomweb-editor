@@ -2,61 +2,66 @@ import { useLayoutEffect, useRef } from "react";
 import { useEditor } from "../context";
 import { makeBlock } from "../core/model";
 
+const flat = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ");
+
 /**
- * Ô tiêu đề của tài liệu đặt trong khung soạn (truyền vào Canvas `before`): mang kiểu chữ tiêu đề của theme.
- * Enter → xuống khối đầu tiên (tài liệu trống thì tạo đoạn văn).
+ * Tiêu đề bài trong khung soạn: một <h1> thật (contenteditable) nên kế thừa kiểu h1 / titleClassName của theme.
+ * Enter → xuống khối đầu tiên (tài liệu trống thì tạo đoạn văn). Không xuống dòng, dán chỉ nhận text/plain.
  */
 export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: string; onChange(v: string): void; placeholder?: string; autoFocus?: boolean }) {
   const { store, host } = useEditor();
-  const titleClass = host.titleClassName;
-  const ref = useRef<HTMLTextAreaElement>(null);
-  // Cao theo nội dung (tiêu đề dài xuống dòng). CSS / phông của website nạp sau → đo lại khi nạp xong và khi đổi bề rộng,
-  // không thì ô giữ chiều cao đo bằng phông mặc định và cắt mất nửa dòng chữ.
+  const ref = useRef<HTMLHeadingElement>(null);
+  const composing = useRef(false);
+  // Firefox cũ không có plaintext-only → "true" (dán đã chặn HTML ở onPaste).
+  useLayoutEffect(() => { const el = ref.current!; if (el.contentEditable !== "plaintext-only") el.contentEditable = "true"; }, []);
+  // value → DOM chỉ khi khác (không ghi đè khi đang gõ / đang soạn IME), giữ con trỏ ở cuối nếu đang focus.
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    // Kiểu của h1 theme: đo bằng một <h1> ẩn đặt ngoài vùng nội dung (như tiêu đề ngoài website) rồi áp lên ô nhập — không bọc textarea
-    // bằng <h1> (A11Y-5). Tiêu đề thành chữ to, đậm, đúng phông của website, tách khỏi đoạn văn bên dưới.
-    const probe = el.ownerDocument.createElement("h1");
-    if (titleClass) probe.className = titleClass;
-    probe.setAttribute("aria-hidden", "true");
-    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;margin:0;padding:0;width:100%;left:0;top:0";
-    probe.textContent = "A";
-    el.ownerDocument.body.appendChild(probe);
+    const el = ref.current!;
+    if (composing.current || el.textContent === value) return;
+    el.textContent = value;
     const doc = el.ownerDocument;
-    const typo = () => {
-      const c = el.ownerDocument.defaultView!.getComputedStyle(probe);
-      for (const k of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform", "color"] as const) el.style[k] = c[k];
-      // Cỡ đo được < 1.35× cỡ nội dung → theme không có kiểu h1 toàn cục (Tailwind: kiểu nằm ở class) → dự phòng 2em/700/1.2.
-      const base = parseFloat(doc.defaultView!.getComputedStyle(el.parentElement!.parentElement ?? el.parentElement!).fontSize);
-      if (!(parseFloat(c.fontSize) >= base * 1.35)) { el.style.fontSize = `${base * 2}px`; el.style.lineHeight = "1.2"; if (Number(c.fontWeight) < 600) el.style.fontWeight = "700"; }
-      else if (Number(c.fontWeight) < 600) el.style.fontWeight = "700";
+    if (doc.activeElement === el && value) { const r = doc.createRange(); r.selectNodeContents(el); r.collapse(false); const s = doc.defaultView!.getSelection(); s?.removeAllRanges(); s?.addRange(r); }
+  }, [value]);
+  // Theme không có kiểu h1 (Tailwind reset) và không khai titleClassName → cỡ tính toán ≤ nội dung → bật dự phòng CSS (2em/700/1.2).
+  useLayoutEffect(() => {
+    const el = ref.current!, doc = el.ownerDocument, win = doc.defaultView!;
+    const check = () => {
+      el.removeAttribute("data-ecx-fb");
+      const base = parseFloat(win.getComputedStyle(el.parentElement!).fontSize);
+      if (!(parseFloat(win.getComputedStyle(el).fontSize) >= base * 1.35)) el.setAttribute("data-ecx-fb", "");
     };
-    const fit = () => { typo(); el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
-    fit();
-    let width = el.clientWidth;
-    const ro = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fit(); } });
-    ro.observe(el);
-    doc.addEventListener("load", fit, true); // <link rel=stylesheet> của website
-    doc.fonts?.addEventListener?.("loadingdone", fit);
-    const mo = new MutationObserver(fit); // <style> thêm / đổi trong head
+    check();
+    doc.addEventListener("load", check, true);
+    doc.fonts?.addEventListener?.("loadingdone", check);
+    const mo = new MutationObserver(check);
     mo.observe(doc.head, { childList: true, subtree: true, characterData: true });
-    return () => { probe.remove(); ro.disconnect(); mo.disconnect(); doc.removeEventListener("load", fit, true); doc.fonts?.removeEventListener?.("loadingdone", fit); };
-  }, [value, titleClass]);
+    return () => { mo.disconnect(); doc.removeEventListener("load", check, true); doc.fonts?.removeEventListener?.("loadingdone", check); };
+  }, [host.titleClassName]);
   useLayoutEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
   return (
-    <div className={["ecx-doc-title", titleClass].filter(Boolean).join(" ")} role="heading" aria-level={1}>
-      <textarea ref={ref} className="ecx-doc-title-input" rows={1} value={value} placeholder={placeholder} aria-label={placeholder}
-        onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
-        onFocus={() => store.clearSelection()}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          const rootId = store.getState().rootId;
-          const first = store.getState().docs[rootId].blocks[0];
-          if (first?.inline) store.focusText(first.id, 0);
-          else store.insert(rootId, null, 0, [makeBlock("paragraph")]);
-        }} />
-    </div>
+    <h1 ref={ref} className={["ecx-doc-title", host.titleClassName].filter(Boolean).join(" ")} contentEditable="plaintext-only" suppressContentEditableWarning
+      role="textbox" aria-multiline="false" aria-label={placeholder} data-placeholder={placeholder} spellCheck
+      onFocus={() => store.clearSelection()}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={(e) => { composing.current = false; onChange(flat(e.currentTarget.textContent ?? "")); }}
+      onInput={(e) => {
+        const el = e.currentTarget;
+        if (!el.textContent) el.textContent = ""; // bỏ <br> thừa để :empty (placeholder) hoạt động
+        onChange(flat(el.textContent));
+      }}
+      onPaste={(e) => {
+        e.preventDefault();
+        const t = flat(e.clipboardData.getData("text/plain")).trim();
+        if (t) e.currentTarget.ownerDocument.execCommand("insertText", false, t);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        if (e.shiftKey) return;
+        const rootId = store.getState().rootId;
+        const first = store.getState().docs[rootId].blocks[0];
+        if (first?.inline) store.focusText(first.id, 0);
+        else store.insert(rootId, null, 0, [makeBlock("paragraph")]);
+      }} />
   );
 }

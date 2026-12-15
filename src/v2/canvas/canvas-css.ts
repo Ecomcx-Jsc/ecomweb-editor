@@ -175,11 +175,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* Làm nổi khối đang sửa: các khối cấp cao nhất khác mờ đi */
 .is-spotlight > .ecx-block:not(.is-selected):not(.is-editing):not(:has(.is-selected, .is-editing)) { opacity: .3; transition: opacity .2s ease; }
 /* Ô tiêu đề bài trong khung soạn: kiểu chữ của h1 theme */
-.ecx-doc-title { margin: 0 0 var(--ecx-title-gap, 28px); padding-bottom: calc(var(--ecx-title-gap, 28px) * .75); border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
-.ecx-doc-title-input { display: block; width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit; }
-.ecx-doc-title-input::placeholder { color: inherit; opacity: .35; }
-/* Theme thường tạo kiểu mọi ô nhập (textarea { border; padding } textarea:focus { outline }) — ô tiêu đề không được mang khung ô nhập */
-.ecx-doc-title .ecx-doc-title-input, .ecx-doc-title .ecx-doc-title-input:focus { border: 0; border-radius: 0; outline: none; box-shadow: none; padding: 0; background: transparent; min-height: 0; }
+.ecx-doc-title { margin: 0 0 var(--ecx-title-gap, 28px); padding: 0 0 calc(var(--ecx-title-gap, 28px) * .75); border: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); outline: none; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.2em; }
+/* Dự phòng khi theme không có kiểu h1 (JS gắn data-ecx-fb khi cỡ tính toán không lớn hơn nội dung) */
+.ecx-doc-title[data-ecx-fb] { font-size: 2em; font-weight: 700; line-height: 1.2; }
+.ecx-doc-title:empty::before { content: attr(data-placeholder); opacity: .35; pointer-events: none; }
 .ecx-col-handles { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
 /* Dải kéo đệm trên / dưới của khối bố cục đang chọn */
 :where(.ecx-block.is-selected:has(> .ecx-pad-handles)) { position: relative; }
