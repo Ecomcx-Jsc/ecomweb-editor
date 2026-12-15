@@ -26,3 +26,16 @@ export function quickIso(action: QuickAction, current: unknown, now: Date = new 
   if (action === "plus7") base.setDate(base.getDate() + 7);
   return partsToIso(`${base.getFullYear()}-${p2(base.getMonth() + 1)}-${p2(base.getDate())}`, cur.time || "00:00");
 }
+
+/** Giờ tường "YYYY-MM-DDTHH:mm" (không múi giờ) ↔ (ngày, giờ): dùng khi ô lưu giờ theo múi giờ đã chọn, không phải ISO UTC. */
+export const wallToParts = (wall: unknown): DateParts => {
+  const m = typeof wall === "string" ? /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(wall) : null;
+  return m ? { date: m[1], time: m[2] } : { date: "", time: "" };
+};
+export const partsToWall = (date: string, time: string): string | undefined => (date ? `${date}T${/^\d{2}:\d{2}$/.test(time) ? time : "00:00"}` : undefined);
+/** Nút nhanh cho giờ tường: tính như quickIso rồi đổi lại về giờ tường. */
+export function quickWall(action: QuickAction, current: unknown, now?: Date): string | undefined {
+  const iso = quickIso(action, wallToParts(current).date ? partsToIso(wallToParts(current).date, wallToParts(current).time) : undefined, now);
+  const p = isoToParts(iso);
+  return partsToWall(p.date, p.time);
+}

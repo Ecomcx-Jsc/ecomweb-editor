@@ -1,6 +1,7 @@
 import { resolveIcon, coverVideo, countdownRules, nextTarget, CORE_NODES, testimonialsConfig, testimonialsVars, popupClass, popupConfig, popupPlayStyle, popupVars, carouselConfig, carouselData, carouselVars, COUNTDOWN_ZONES, countdownParts, countdownTarget, wallInZone, blockShell, buttonIcon, buttonWrapShell, controlsCss, coverParts, tabsClass } from "@ecomcx/ecomweb-content";
 import { buttonIconFx } from "../core/button-icon-fx";
 import { IconPicker } from "../ui/icon-picker";
+import { DateTimeField } from "../ui/date-time-field";
 import { BgVideoPreview } from "../ui/bg-video-preview";
 import { IconSvg } from "../ui/icon-svg";
 import { blockControls } from "../../shared/panel-store";
@@ -528,7 +529,6 @@ function ShortcodeEdit({ block, blockProps, setAttrs, editable }: BlockEditProps
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 /** ISO / chuỗi ngày → giá trị ô datetime-local (giờ máy). */
-const toLocalInput = (v: unknown) => { const d = new Date(String(v ?? "")); return Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : ""; };
 
 /** Ngày giờ kết thúc + múi giờ (dùng ở dải dưới đồng hồ và ở bảng phải — cùng một chỗ chỉnh, cùng logic đổi múi giờ giữ nguyên thời điểm). */
 function CountdownTimeFields({ attrs: a, setAttrs }: { attrs: Record<string, any>; setAttrs(v: Record<string, unknown>): void }) {
@@ -559,8 +559,7 @@ function CountdownTimeFields({ attrs: a, setAttrs }: { attrs: Record<string, any
       {mode}
       <label className="ecx-ph-row">
         <span className="ecx-ph-label">{tp.countdownTarget}</span>
-        <input className="ek-input" type="datetime-local" value={tz ? String(a.target ?? "").slice(0, 16) : toLocalInput(a.target)}
-          onChange={(e) => setAttrs({ target: e.target.value ? (tz ? e.target.value : new Date(e.target.value).toISOString()) : undefined })} />
+        <DateTimeField label={tp.countdownTarget} zone={tz || undefined} value={a.target} onChange={(v) => setAttrs({ target: v })} />
       </label>
       <label className="ecx-ph-row">
         <span className="ecx-ph-label">{tp.countdownZone}</span>
