@@ -2,7 +2,9 @@
  * CSS của khung soạn (trong iframe): chỉ phần của trình soạn — viền chọn, chữ gợi ý, nút "+", nhãn header/footer.
  * Nạp TRƯỚC CSS của website nên không đè kiểu dáng nội dung; dùng outline (theme hầu như không dùng) để không đổi bố cục.
  */
-export const CANVAS_CSS = String.raw`
+import { BUTTON_ICON_FX_CSS } from "../core/button-icon-fx";
+
+export const CANVAS_CSS = BUTTON_ICON_FX_CSS + String.raw`
 :root { --ecx-ui-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif; --ecx-ui: #1a597b; --ecx-ui-nested: #f26251; --ecx-ui-soft: color-mix(in srgb, var(--ecx-ui) 8%, transparent); color-scheme: light; }
 .ecx-change-section { position: relative; margin-inline: auto; --ecx-change-color: var(--ecx-color-warning, #9b630a); }
 .ecx-change-section[data-ecx-change] { outline: 2px solid var(--ecx-change-color); outline-offset: -2px; }

@@ -1,4 +1,5 @@
 import { resolveIcon, coverVideo, countdownRules, nextTarget, CORE_NODES, testimonialsConfig, testimonialsVars, popupClass, popupConfig, popupPlayStyle, popupVars, carouselConfig, carouselData, carouselVars, COUNTDOWN_ZONES, countdownParts, countdownTarget, wallInZone, blockShell, buttonIcon, buttonWrapShell, controlsCss, coverParts, tabsClass } from "@ecomcx/ecomweb-content";
+import { buttonIconFx } from "../core/button-icon-fx";
 import { IconPicker } from "../ui/icon-picker";
 import { BgVideoPreview } from "../ui/bg-video-preview";
 import { IconSvg } from "../ui/icon-svg";
@@ -185,6 +186,11 @@ function ButtonsEdit({ block, blockProps }: BlockEditProps) {
   return <div {...shellProps(blockProps, "buttons", block.attrs)}><InnerBlocks parent={block} appender="none" /></div>;
 }
 
+const withIconFx = <P extends { className?: string; style?: CSSProperties }>(p: P, a: Record<string, unknown>): P => {
+  const fx = buttonIconFx(a);
+  return fx.className ? { ...p, className: `${p.className ?? ""} ${fx.className}`.trim(), style: { ...p.style, ...fx.style } as CSSProperties } : p;
+};
+
 function ButtonEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
   const { store } = useEditor();
   const tp = useMsgs("placeholders");
@@ -196,7 +202,7 @@ function ButtonEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
   const icon = ic && <svg className="ecx-widget-icon" viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={String((ic.children?.[0] as { props?: { d?: string } })?.props?.d ?? "")} /></svg>;
   // Website: nút đứng riêng nằm trong đoạn <p class="ecx-buttons"> (căn lề); trong khối "buttons" thì là chính thẻ <a>
   const link = (
-    <a {...shellProps(inGroup ? blockProps : ({} as BlockEditProps["blockProps"]), "button", a)} title={typeof a.tooltip === "string" && a.tooltip ? a.tooltip : undefined} onClick={(e) => e.preventDefault()}>
+    <a {...withIconFx(shellProps(inGroup ? blockProps : ({} as BlockEditProps["blockProps"]), "button", a), a)} title={typeof a.tooltip === "string" && a.tooltip ? a.tooltip : undefined} onClick={(e) => e.preventDefault()}>
       {icon && (a.iconPosition !== "right" || a.iconOnly === true) && icon}
       {/* Chỉ icon: chữ sửa ở ô "Chữ" bên phải (thành nhãn cho trình đọc màn hình) */}
       {icon && a.iconOnly === true ? null : bound.bound ? <BoundText preview={bound} /> : <RichText blockId={block.id} field="text" tagName="span" value={String(a.text ?? "")} onChange={(v) => setAttrs({ text: v })} placeholder={tp.buttonText} placeholderAlways editable={editable} />}
@@ -801,7 +807,9 @@ export function layoutBlocks(lang?: string): BlockType[] {
       name: "button", title: "Nút", icon: MousePointerClick, kind: "atom", edit: ButtonEdit, hidden: true,
       attributes: { text: { type: "string" }, href: { type: "url" }, target: { type: "string", enum: ["_self", "_blank"] }, rel: { type: "string" }, tooltip: { type: "string" }, variant: { type: "string", enum: ["primary", "secondary", "outline"], default: "primary" },
         icon: { type: "string" }, iconPosition: { type: "string", enum: ["left", "right"] }, width: { type: "string", enum: ["auto", "full"] }, ariaLabel: { type: "string" },
-        iconOnly: { type: "boolean", default: false }, iconReveal: { type: "boolean", default: false } },
+        iconOnly: { type: "boolean", default: false }, iconReveal: { type: "boolean", default: false },
+        iconRotate: { type: "string", enum: ["0", "90", "180", "270"] }, iconFlip: { type: "boolean" }, iconGap: { type: "number", min: 0, max: 32 },
+        iconHoverFx: { type: "string", enum: ["none", "slide", "bounce", "spin", "shake"] }, iconLoopFx: { type: "string", enum: ["none", "spin", "pulse"] } },
       create: (attrs) => makeBlock("button", { variant: "primary", ...attrs }), toolbar: ButtonTools,
       supports: { style: true, className: true }, summary: (a) => a.text,
     },

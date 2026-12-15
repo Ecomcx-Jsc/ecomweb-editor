@@ -10,7 +10,8 @@ import { DEFAULT_IMAGE_SIZES, hintOf, hintText, imageSizeLabel, optionLabel, typ
 import { ColorInput } from "./color-field";
 import { LinkField } from "./link-field";
 import { IconPicker } from "./icon-picker";
-import { PickTiles, frameThumb, iconHoverThumb } from "./option-thumbs";
+import { PickTiles, frameThumb, iconHoverThumb, iconFxThumb } from "./option-thumbs";
+import { BUTTON_ICON_FX_CSS } from "../core/button-icon-fx";
 import { mediaSrcsets } from "../core/media";
 import { mediaAttrs, readableMediaName } from "./media-actions";
 import type { MediaKind } from "../../shared/types";
@@ -202,7 +203,7 @@ function SizeField({ hint, value, set, label }: { hint: AttrHint; value: unknown
 
 /** Form thuộc tính tự sinh từ mô tả khối + gợi ý hiển thị (attr-hints): không phải viết giao diện cho từng khối. */
 /** Ô segmented có hình minh hoạ: `<khối>.<thuộc tính>` → hàm vẽ hình theo giá trị. */
-const ATTR_THUMBS: Record<string, (v: string) => ReactNode> = { "iconBox.iconStyle": frameThumb, "icon.iconStyle": frameThumb, "iconList.iconStyle": frameThumb, "iconBox.hover": iconHoverThumb };
+const ATTR_THUMBS: Record<string, (v: string) => ReactNode> = { "iconBox.iconStyle": frameThumb, "icon.iconStyle": frameThumb, "iconList.iconStyle": frameThumb, "iconBox.hover": iconHoverThumb, "button.iconHoverFx": iconFxThumb(false), "button.iconLoopFx": iconFxThumb(true) };
 
 /** Trường tệp (không phải ảnh): mở thư viện theo loại này. */
 const MEDIA_KIND: Record<string, MediaKind> = { "video.src": "video", "cover.videoSrc": "video", "audio.src": "audio", "file.src": "file", "lottie.src": "lottie" };
@@ -256,7 +257,7 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
           case "segmented": {
             // Ô có hình minh hoạ (khung icon, hiệu ứng rê chuột…): thẻ hình hai lớp thay cho dãy nút chữ
             const thumbs = ATTR_THUMBS[`${type.name}.${k}`];
-            if (thumbs) return <Field key={k} label={label} group><PickTiles label={label} value={value == null ? undefined : String(value)} options={opts().map(([v, text]) => ({ id: v, label: text, thumb: thumbs(v) }))} onChange={(v) => set(v === undefined ? undefined : parse(v))} />{help}</Field>;
+            if (thumbs) return <Field key={k} label={label} group>{k.endsWith("Fx") && <style>{BUTTON_ICON_FX_CSS}</style>}<PickTiles label={label} value={value == null ? undefined : String(value)} options={opts().map(([v, text]) => ({ id: v, label: text, thumb: thumbs(v) }))} onChange={(v) => set(v === undefined ? undefined : parse(v))} />{help}</Field>;
             return <Field key={k} label={label} group><SegText label={label} value={value == null ? undefined : String(value)} options={opts()} onChange={(v) => set(v === undefined ? undefined : parse(v))} />{help}</Field>;
           }
           case "select": {
@@ -286,7 +287,7 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
             return <Field key={k} label={label}><ChoiceField hint={hint} attrs={attrs} value={value} set={set} label={label} />{help}</Field>;
           case "range": {
             const min = hint.min ?? spec.min ?? 0, max = hint.max ?? spec.max ?? 100;
-            const n = value == null || value === "" ? min : Number(value);
+            const n = value == null || value === "" ? (hint.fallback ?? min) : Number(value);
             return (
               <Field key={k} label={label}>
                 <span className="ecx-range-row">

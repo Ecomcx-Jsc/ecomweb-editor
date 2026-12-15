@@ -79,3 +79,10 @@ export function iconHoverThumb(id: string): ReactNode {
   if (id === "flip") return <Frame>{ghost(14, 13, 14, 18)}{solid(36, 13, 14, 18)}<path d="M20 8c6-5 18-5 24 0M41 5l3 3-4 2" className="is-arrow" fill="none" /></Frame>;
   return motionHoverThumb("none");
 }
+
+/** Thẻ hiệu ứng icon Nút: icon mũi tên CHẠY hoạt ảnh ngay trong ô (CSS ở BUTTON_ICON_FX_CSS). */
+export const iconFxThumb = (loop: boolean) => (id: string): ReactNode => (
+  <span className={cx("ecx-ifx-demo", id !== "none" && (loop && id === "spin" ? "is-loop-spin" : `is-${id}`))} aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+  </span>
+);

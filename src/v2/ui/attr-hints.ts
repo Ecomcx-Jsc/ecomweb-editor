@@ -13,6 +13,8 @@ export interface AttrHint {
   label?: true;
   /** Khoá của hint (do hintOf điền) — dùng tra chữ. */
   key?: string;
+  /** control "range": giá trị hiện khi thuộc tính chưa đặt (mặc định thực tế của khối). */
+  fallback?: number;
   control?: "select" | "segmented" | "range" | "choice" | "multichoice" | "picker" | "newTab" | "suggest" | "code" | "hidden" | "icon" | "media" | "size";
   /** control "icon": có lựa chọn "Không có icon". */
   allowNone?: true;
@@ -137,6 +139,11 @@ export const ATTR_HINTS: Record<string, AttrHint> = {
   "heading.linkTarget": { control: "newTab", when: (a) => !!a.href },
   "heading.linkRel": { control: "select", label: true, options: ["", "nofollow", "sponsored", "nofollow sponsored"], when: (a) => !!a.href },
   "button.iconPosition": { control: "segmented", options: ["left", "right"], when: (a) => !!a.icon },
+  "button.iconRotate": { control: "segmented", label: true, options: ["0", "90", "180", "270"], when: (a) => !!a.icon },
+  "button.iconFlip": { label: true, when: (a) => !!a.icon },
+  "button.iconGap": { control: "range", label: true, min: 0, max: 32, step: 1, unit: "px", fallback: 8, when: (a) => !!a.icon && a.iconOnly !== true && a.iconReveal !== true },
+  "button.iconHoverFx": { control: "segmented", label: true, options: ["none", "slide", "bounce", "spin", "shake"], when: (a) => !!a.icon },
+  "button.iconLoopFx": { control: "segmented", label: true, options: ["none", "spin", "pulse"], when: (a) => !!a.icon },
   "button.text": { placeholder: true },
   "button.href": { placeholder: true },
   "button.width": { control: "segmented", options: ["auto", "full"] },
