@@ -91,6 +91,7 @@ const host: EditorHost = {
   showAllBlocks: !params.get("content"),
   canvasStyles: [contentCss, { css: "body { font-family: Georgia, serif; color: #222; } .ecx-site-title { font-weight: 700; } .ecx-navigation-menu { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0; } header .ecx-group { display: flex; justify-content: space-between; align-items: center; }" }, ...(params.get("css") ? [{ css: params.get("css")! }] : [])],
   // ?contentClass=…: class của vùng soạn như website đặt (vd ecx-template), ?css=…: CSS của theme — kiểm CSS theme thắng mặc định của trình soạn
+  ...(params.get("titleClass") ? { titleClassName: params.get("titleClass")! } : {}),
   ...(params.get("contentClass") ? { canvasContentClass: params.get("contentClass")! } : {}),
   // ?hide=overlay,customCss,…: nơi dùng ẩn bớt mục / ô của bảng tinh chỉnh (host.controls.hide)
   ...(params.get("hide") ? { controls: { hide: params.get("hide")!.split(",") } } : {}),

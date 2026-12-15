@@ -34,6 +34,8 @@ export interface EditorHost {
   canvasWrapper?: Array<{ tag: string; attrs?: Record<string, string> }>;
   /** Class thêm cho vùng nội dung của khung soạn (vd "prose max-w-none") — như phần tử nội dung trên website. */
   canvasContentClass?: string;
+  /** Class thật của <h1> tiêu đề bài trên website (vd "text-4xl font-bold leading-tight") — theme Tailwind khai để ô tiêu đề đo đúng cỡ chữ. Không có → đo <h1> trần, thiếu kiểu thì dự phòng 2em/700. */
+  titleClassName?: string;
   /** Mở nơi sửa menu của một vị trí (khối Menu đang chọn hiện nút "Sửa menu"). Không có → không hiện nút. */
   editMenu?(location: string): void;
   /**

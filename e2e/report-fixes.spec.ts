@@ -235,4 +235,15 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(await text("?doc=inject&postCategory=Tin%20t%E1%BB%A9c")).toBe("Trang chủ › Tin tức › Bài viết mẫu");
     expect(await text("?doc=inject&postCategory=")).toBe("Trang chủ › Bài viết mẫu"); // trang / bài không có chuyên mục
   });
+
+  test("ô tiêu đề: theme Tailwind (h1 reset) vẫn to/đậm; titleClass được áp", async ({ page }) => {
+    const css = encodeURIComponent("h1{font:inherit;margin:0} .t4{font-size:40px;font-weight:800;line-height:1.1}");
+    const size = (c: ReturnType<typeof canvas>) => c.locator(".ecx-doc-title-input").evaluate((e) => { const s = getComputedStyle(e); return { fs: parseFloat(s.fontSize), fw: Number(s.fontWeight) }; });
+    const fb = await size(await open(page, `?doc=post&title=1&css=${css}`));
+    expect(fb.fs).toBeGreaterThanOrEqual(26);
+    expect(fb.fw).toBeGreaterThanOrEqual(700);
+    const tc = await size(await open(page, `?doc=post&title=1&css=${css}&titleClass=t4`));
+    expect(tc.fs).toBe(40);
+    expect(tc.fw).toBe(800);
+  });
 });
