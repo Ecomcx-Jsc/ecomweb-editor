@@ -1,6 +1,7 @@
 /** Chữ của các ô điều khiển trong bảng Kiểu dáng / cài đặt (thu mở mục, đặt lại, đơn vị, tab). Khoá sinh từ câu tiếng Anh. */
 export const controls = {
   desktop: "Máy tính",
+  deviceDesktop: "Máy tính", deviceTablet: "Tablet", deviceMobile: "Điện thoại",
   device: "Khổ màn hình",
   info: "Giới thiệu khối",
   noColor: "Mặc định",

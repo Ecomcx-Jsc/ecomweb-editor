@@ -21,13 +21,17 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
     probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;margin:0;padding:0;width:100%;left:0;top:0";
     probe.textContent = "A";
     el.ownerDocument.body.appendChild(probe);
+    const doc = el.ownerDocument;
     const typo = () => {
       const c = el.ownerDocument.defaultView!.getComputedStyle(probe);
       for (const k of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform", "color"] as const) el.style[k] = c[k];
+      // Theme reset h1 (cỡ/đậm bằng chữ thường) → dự phòng 2em/700 để tiêu đề vẫn nổi.
+      const base = doc.defaultView!.getComputedStyle(el.parentElement!);
+      if (c.fontSize === base.fontSize) el.style.fontSize = "2em";
+      if (Number(c.fontWeight) < 600) el.style.fontWeight = "700";
     };
     const fit = () => { typo(); el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
     fit();
-    const doc = el.ownerDocument;
     let width = el.clientWidth;
     const ro = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fit(); } });
     ro.observe(el);
@@ -39,7 +43,7 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
   }, [value]);
   useLayoutEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
   return (
-    <div className="ecx-doc-title">
+    <div className="ecx-doc-title" role="heading" aria-level={1}>
       <textarea ref={ref} className="ecx-doc-title-input" rows={1} value={value} placeholder={placeholder} aria-label={placeholder}
         onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
         onFocus={() => store.clearSelection()}

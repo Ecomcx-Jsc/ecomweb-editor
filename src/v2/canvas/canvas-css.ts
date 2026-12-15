@@ -162,7 +162,7 @@ span[data-ecx-rich][data-empty][data-placeholder] { display: inline-block; verti
 
 .ecx-drop-indicator { position: absolute; z-index: 50; background: var(--ecx-ui); border-radius: 2px; pointer-events: none; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none !important; }
-.ecx-block.is-dragging-source { opacity: .35; }
+.ecx-block.is-dragging-source { opacity: .4; font-weight: inherit; }
 /* Tô vùng đệm (trong) / lề (ngoài) khi rê ô Đệm / Lề ở bảng bên phải */
 .ecx-spacing-viz { position: fixed; z-index: 60; pointer-events: none; display: grid; place-items: center; overflow: hidden; background: rgb(74 163 120 / .22); box-shadow: inset 0 0 0 1px rgb(46 125 90 / .45); }
 .ecx-spacing-viz.is-margin { background: rgb(232 137 12 / .18); box-shadow: inset 0 0 0 1px rgb(184 104 0 / .45); }
@@ -175,7 +175,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* Làm nổi khối đang sửa: các khối cấp cao nhất khác mờ đi */
 .is-spotlight > .ecx-block:not(.is-selected):not(.is-editing):not(:has(.is-selected, .is-editing)) { opacity: .3; transition: opacity .2s ease; }
 /* Ô tiêu đề bài trong khung soạn: kiểu chữ của h1 theme */
-.ecx-doc-title { margin-top: 0; }
+.ecx-doc-title { margin: 0 0 var(--ecx-title-gap, 28px); padding-bottom: calc(var(--ecx-title-gap, 28px) * .75); border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
 .ecx-doc-title-input { display: block; width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit; }
 .ecx-doc-title-input::placeholder { color: inherit; opacity: .35; }
 /* Theme thường tạo kiểu mọi ô nhập (textarea { border; padding } textarea:focus { outline }) — ô tiêu đề không được mang khung ô nhập */

@@ -20,5 +20,5 @@ test("EDITOR-7 và A11Y-5: có nhánh thay khối bằng ký tự và không b�
   assert.match(canvas, /store\.replace\(ids\[0\], \[next\]/);
   const title = readFileSync("src/v2/ui/doc-title.tsx", "utf8");
   assert.doesNotMatch(title, /<h1 className="ecx-doc-title">/);
-  assert.match(title, /<div className="ecx-doc-title">/);
+  assert.match(title, /<div className="ecx-doc-title" role="heading" aria-level=\{1\}>/);
 });

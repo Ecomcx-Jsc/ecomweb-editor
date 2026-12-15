@@ -1,6 +1,7 @@
 /** Text for controls in the Style / settings panels (collapse, reset, units, tabs). Keys derive from the English text. */
 export const controls = {
   desktop: "Desktop",
+  deviceDesktop: "Desktop", deviceTablet: "Tablet", deviceMobile: "Phone",
   device: "Screen size",
   info: "About this block",
   noColor: "Default",
