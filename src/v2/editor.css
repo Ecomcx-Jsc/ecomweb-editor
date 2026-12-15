@@ -209,7 +209,7 @@
 @keyframes ecx-tab-fade { from { opacity: 0; } to { opacity: 1; } }
 .ecx-inspector .ecx-panel { animation: ecx-tab-fade .15s ease-out; }
 /* Ai xem được: 3 thẻ chọn */
-.ecx-aud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ecx-aud { display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 6px; }
 .ecx-aud-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 1px solid var(--ecx-ed-line-strong); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-muted); font: 500 12px/1.25 var(--ecx-ed-font); text-align: center; cursor: pointer; transition: background-color .12s ease, border-color .12s ease, color .12s ease; }
 .ecx-aud-card span { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 .ecx-aud-card:hover { background: var(--ecx-ed-hover); color: var(--ecx-ed-fg); }
@@ -379,8 +379,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-row-reset:hover { background: var(--ecx-ed-subtle); }
 .ecx-row-reset .ecx-icon { width: 13px; height: 13px; }
 /* Bộ chọn khổ màn hình dính đầu tab; thanh trượt như .ecx-tabs */
-.ecx-devbar { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px; margin: 8px 0; border-radius: 8px; background: var(--ecx-ed-subtle); }
-.ecx-devbar button { white-space: nowrap; min-width: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ecx-ed-muted); font: 500 12px var(--ecx-ed-font); cursor: pointer; position: relative; z-index: 1; }
+.ecx-devbar { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 2px; padding: 4px; margin: 8px 0; border-radius: 8px; background: var(--ecx-ed-subtle); }
+.ecx-devbar button { white-space: nowrap; min-width: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--ecx-ed-muted); font: 500 12px var(--ecx-ed-font); cursor: pointer; position: relative; z-index: 1; }
 .ecx-devbar button > span { overflow: hidden; text-overflow: ellipsis; }
 .ecx-devbar button:hover { color: var(--ecx-ed-fg); }
 .ecx-devbar button.is-active { color: var(--ecx-ed-accent); }
@@ -732,7 +732,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-ai-text ul, .ecx-ai-text ol { margin: 0 0 .6em; padding-left: 1.3em; }
 
 /* Ô chọn bằng hình (thẻ icon hai lớp): hiệu ứng chuyển động, bóng, khung icon… */
-.ecx-pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.ecx-pick-grid { display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 6px; width: 100%; }
 .ecx-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 5px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-fg); font: inherit; font-size: 11px; line-height: 1.2; cursor: pointer; transition: border-color .05s linear, background .05s linear; }
 .ecx-pick:hover { border-color: var(--ecx-ed-accent); }
 .ecx-pick.is-active { border-color: var(--ecx-ed-accent); background: var(--ecx-ed-accent-soft); box-shadow: inset 0 0 0 1px var(--ecx-ed-accent); }
