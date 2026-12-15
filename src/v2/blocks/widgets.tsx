@@ -17,6 +17,7 @@ import { useActiveWithin } from "./resize";
 import { AddItemButton, TextPlaceholder } from "../ui/placeholders";
 import { iconBoxLayouts, iconListLayouts, progressLayouts, testimonialLayouts } from "./layout-options";
 import { Button, TextInput } from "../../kit";
+import { LinkField } from "../ui/link-field";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -143,7 +144,7 @@ function IconListInspector({ block, attrs, setAttrs }: BlockEditProps) {
           {i === sel && (
             <div className="ecx-item-row-sub">
               <IconPicker label={`${t.iconListIcon} ${i + 1}`} value={it.icon} defaultLabel={t.iconListIconDefault} noneValue="none" onChange={(v) => patch(i, { icon: v })} />
-              <TextInput type="url" inputMode="url" aria-label={`${t.iconListLink} ${i + 1}`} placeholder={t.iconListLink} value={it.href ?? ""} onChange={(e) => patch(i, { href: e.target.value || undefined })} />
+              <LinkField label={`${t.iconListLink} ${i + 1}`} placeholder={t.iconListLink} value={it.href ?? ""} onChange={(v) => patch(i, { href: v })} />
               <TextInput aria-label={`${t.iconListTip} ${i + 1}`} placeholder={t.iconListTip} maxLength={120} value={it.tip ?? ""} onChange={(e) => patch(i, { tip: e.target.value || undefined })} />
               <div className="ecx-item-colors">
                 <ColorInput label={`${t.iconListColor} ${i + 1}`} value={it.color} onChange={(v) => patch(i, { color: v })} />

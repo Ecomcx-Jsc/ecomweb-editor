@@ -328,7 +328,7 @@ export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Re
             );
           case "url": {
             const tk = TARGET_KEYS.find((x) => type.attributes?.[x]);
-            return <Field key={k} label={label}><LinkField value={value == null ? "" : String(value)} onChange={set} label={label} placeholder={hintText(hint, "placeholder", lang)}
+            return <Field key={k} label={label}><LinkField value={value == null ? "" : String(value)} onChange={set} label={label} placeholder={hintText(hint, "placeholder", lang)} plain={`${(type as { name?: string }).name}.${k}` === "embed.url"}
               newTab={tk ? { on: attrs[tk] === "_blank", onChange: (on) => onChange({ [tk]: on ? "_blank" : undefined, ...(tk === "target" && type.attributes?.rel ? { rel: on ? "noopener" : undefined } : {}) }) } : undefined} />{help}</Field>;
           }
           default:

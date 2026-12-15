@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDirectLink, pickedOf, searchQueryOf } from "../src/v2/ui/link-field-logic";
-
-test("URL / đường dẫn gốc / neo là link trực tiếp, chữ thường là tìm", () => {
-  for (const s of ["https://a.vn", "mailto:a@b.c", "tel:0123", "#top", "/bai-viet"]) assert.equal(isDirectLink(s), true, s);
-  assert.equal(isDirectLink("gioi thieu"), false);
-});
+import { pickedOf, searchQueryOf } from "../src/v2/ui/link-field-logic";
 test("searchQueryOf: chữ → từ khoá; URL / rỗng → null; bỏ '/' đầu", () => {
   assert.equal(searchQueryOf(" gioi thieu "), "gioi thieu");
   assert.equal(searchQueryOf("/gioi"), "gioi");

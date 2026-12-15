@@ -6,13 +6,15 @@ import type { LinkHit } from "../core/host";
 import { pickedOf, searchQueryOf } from "./link-field-logic";
 
 /** Ô Liên kết chung: gõ URL hoặc gõ chữ để tìm bài/trang (host.searchLinks); chọn → thẻ gọn. Không có searchLinks → ô URL thường. */
-export function LinkField({ value, onChange, label, placeholder, newTab }: {
+export function LinkField({ value, onChange, label, placeholder, newTab, plain }: {
   value: string; onChange(v: string | undefined): void; label: string; placeholder?: string;
   /** Nút "Mở tab mới" (thuộc tính target/rel của khối) — bỏ qua nếu khối không có. */
   newTab?: { on: boolean; onChange(on: boolean): void };
+  /** Chỉ ô URL thường, không gợi ý bài nội bộ (vd. nhúng). */
+  plain?: boolean;
 }) {
   const { host, labels } = useEditor();
-  const search = host.searchLinks;
+  const search = plain ? undefined : host.searchLinks;
   const [draft, setDraft] = useState<string | null>(null); // chữ đang gõ (chưa phải URL)
   const [picked, setPicked] = useState<LinkHit | null>(null);
   const [editing, setEditing] = useState(false);
