@@ -11,6 +11,8 @@ import { Row, Section, Seg, StateTabs, cx } from "./style-controls";
 import { controlFilter, styleGroups, type StyleGroup } from "./style-supports";
 import { FourInput, SpacingControl, UnitInput } from "./unit-controls";
 import { useMsgs } from "../i18n";
+import { AudiencePicker } from "./audience-picker";
+import { DateTimeField } from "./date-time-field";
 import { Checkbox, Select, TextInput, Textarea } from "../../kit";
 
 /**
@@ -307,21 +309,16 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
       </Section>}
 
       {part === "advanced" && allow("audience") && <Section title={lt.audience} modified={!!style.audience} defaultOpen={!!style.audience} onReset={() => set("audience", undefined)}>
-        <div className="ecx-seg" role="radiogroup" aria-label={lt.audience}>
-          {([["", lt.audienceAll], ["guest", lt.audienceGuest], ["user", lt.audienceUser]] as const).map(([k, label]) => (
-            <label key={k} className="ek-check"><input type="radio" name="ecx-audience" checked={(style.audience ?? "") === k} onChange={() => set("audience", k ? (k as "guest" | "user") : undefined)} /> {label}</label>))}
-        </div>
+        <AudiencePicker value={style.audience ?? ""} label={lt.audience} options={[["", lt.audienceAll], ["guest", lt.audienceGuest], ["user", lt.audienceUser]]} onChange={(k) => set("audience", k ? (k as "guest" | "user") : undefined)} />
         <p className="ecx-field-help">{lt.audienceHelp}</p>
       </Section>}
 
       {part === "advanced" && allow("schedule") && <Section title={lt.schedule} modified={!!style.schedule} defaultOpen={!!style.schedule} onReset={() => set("schedule", undefined)}>
         {(["from", "until"] as const).map((k) => {
-          const iso = style.schedule?.[k];
-          const d = iso ? new Date(iso) : null;
-          const local = d && Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : "";
-          return row(`schedule-${k}`, k === "from" ? lt.scheduleFrom : lt.scheduleUntil,
-            <input className="ek-input" type="datetime-local" aria-label={k === "from" ? lt.scheduleFrom : lt.scheduleUntil} value={local}
-              onChange={(e) => { const next = { ...(style.schedule ?? {}) }; if (e.target.value) next[k] = new Date(e.target.value).toISOString(); else delete next[k]; set("schedule", Object.keys(next).length ? next : undefined); }} />);
+          const label = k === "from" ? lt.scheduleFrom : lt.scheduleUntil;
+          return row(`schedule-${k}`, label,
+            <DateTimeField label={label} value={style.schedule?.[k]}
+              onChange={(iso) => { const next = { ...(style.schedule ?? {}) }; if (iso) next[k] = iso; else delete next[k]; set("schedule", Object.keys(next).length ? next : undefined); }} />);
         })}
         <p className="ecx-field-help">{lt.scheduleHelp}</p>
       </Section>}

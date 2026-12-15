@@ -10,6 +10,8 @@ import type { BNode } from "./model";
 export interface LinkHit { title: string; url: string; /** nhãn loại nội dung (Trang, Bài viết, Sản phẩm…) */ type?: string }
 
 export interface EditorHost {
+  /** Múi giờ IANA của website (vd "Asia/Ho_Chi_Minh") — chỉ để ghi chú dưới ô ngày giờ; không có → hiện múi giờ của máy. */
+  timezone?: string;
   /** Tìm trang / bài viết của website để chèn link (gõ vài ký tự là gợi ý, như WordPress). Không có → chỉ nhập URL. `query` rỗng → các mục mới nhất. */
   searchLinks?(query: string): Promise<LinkHit[]>;
   /** Thư viện media (không có → nhập URL). */

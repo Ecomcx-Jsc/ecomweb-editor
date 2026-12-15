@@ -1,4 +1,5 @@
 import { CONTENT_VERSION } from "@ecomcx/ecomweb-content";
+import { slideTabs } from "./sliding-tabs";
 import { LayoutTemplate, Search, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { norm } from "../../shared/util";
@@ -181,7 +182,7 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
             <button type="button" role="radio" aria-checked={mode === "design"} className={cx(mode === "design" && "is-active")} onClick={() => setMode("design")}>{t.byDesign}</button>
             {host.ai && <button type="button" role="radio" aria-checked={mode === "ai"} className={cx(mode === "ai" && "is-active")} onClick={() => setMode("ai")}><Sparkles className="ecx-icon" />{t.withAi}</button>}
           </div>
-          <div className="ecx-tabs" role="tablist">
+          <div ref={slideTabs} className="ecx-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === "patterns"} className={cx(tab === "patterns" && "is-active")} onClick={() => { setTab("patterns"); setCat("all"); }}>{t.patterns}</button>
             <button type="button" role="tab" aria-selected={tab === "pages"} className={cx(tab === "pages" && "is-active")} onClick={() => { setTab("pages"); setCat("all"); }}>{t.pages}</button>
           </div>

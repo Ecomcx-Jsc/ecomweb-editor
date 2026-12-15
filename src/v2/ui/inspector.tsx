@@ -1,4 +1,6 @@
 import type { Device } from "@ecomcx/ecomweb-content";
+import { slideTabs } from "./sliding-tabs";
+import { DateTimeField } from "./date-time-field";
 import { VariationGrid } from "../canvas/variation-picker";
 import { CONTAINER_TAGS, CORE_BLOCK_STYLES, controlValue, optionValue } from "@ecomcx/ecomweb-content";
 import { Blocks, Info, LayoutPanelTop, Paintbrush, SlidersHorizontal } from "lucide-react";
@@ -75,7 +77,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
       {single && styled && !disabled && <PresetBar block={first} setAttrs={setAttrs} />}
       {disabled ? <p className="ecx-muted">{labels.readOnly}</p> : (
         <>
-          <div className="ecx-tabs" role="tablist">
+          <div ref={slideTabs} className="ecx-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === "settings"} className={cx(tab === "settings" && "is-active")} onClick={() => setTab("settings")}><LayoutPanelTop className="ecx-icon" />{labels.settings}</button>
             {styled && <button type="button" role="tab" aria-selected={tab === "style"} className={cx(tab === "style" && "is-active")} onClick={() => setTab("style")}><Paintbrush className="ecx-icon" />{t.styles}</button>}
             {(styled || nodes.length === 1) && <button type="button" role="tab" aria-selected={tab === "advanced"} className={cx(tab === "advanced" && "is-active")} onClick={() => setTab("advanced")}><SlidersHorizontal className="ecx-icon" />{t.advanced}</button>}
@@ -153,12 +155,6 @@ function PluginPanels({ type, attrs, setAttrs, tab = "block" }: { type: string; 
   );
 }
 
-/** Giá trị ISO → ô datetime-local (giờ của máy người soạn); lưu lại bằng toISOString (UTC). */
-const toLocal = (iso: unknown) => {
-  const d = typeof iso === "string" ? new Date(iso) : null;
-  return !d || Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-
 /** Ô tự vẽ cho thuộc tính khai `type` của panel không có component riêng. */
 function ControlFields({ panel, attrs, setAttrs }: { panel: BlockPanel; attrs: Record<string, any>; setAttrs(a: Record<string, unknown>): void }) {
   const { host } = useEditor();
@@ -190,7 +186,7 @@ function ControlFields({ panel, attrs, setAttrs }: { panel: BlockPanel; attrs: R
             {spec.type === "textarea"
               ? <Textarea rows={4} maxLength={spec.maxLength ?? 5000} value={typeof v === "string" ? v : ""} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value)} />
               : spec.type === "datetime"
-                ? <input className="ek-input" type="datetime-local" value={toLocal(v)} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value ? new Date(e.target.value).toISOString() : undefined)} />
+                ? <DateTimeField label={label} value={v} invalid={invalid} onChange={set} />
                 : <TextInput type={spec.type === "url" ? "url" : "text"} maxLength={spec.type === "string" ? spec.maxLength ?? 200 : 2048} value={typeof v === "string" ? v : ""} aria-invalid={invalid || undefined} onChange={(e) => set(e.target.value)} />}
           </Field>
         );

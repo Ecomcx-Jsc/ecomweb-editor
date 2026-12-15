@@ -1,4 +1,5 @@
 import { LiveBlockPreview } from "./block-live-preview";
+import { slideTabs } from "./sliding-tabs";
 import { freshWithDefaults } from "../core/block-presets";
 import { leavesItem } from "../core/structure";
 import { blockDescription } from "./block-descriptions";
@@ -235,7 +236,7 @@ export function InserterPopover() {
           }} />
       )}
       {req.mode === "between" && !req.parentId && (
-        <div className="ecx-tabs" role="tablist">
+        <div ref={slideTabs} className="ecx-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={!patternTab} className={!patternTab ? "is-active" : undefined} onClick={() => setPatternTab(false)}>{labels.blocks}</button>
           <button type="button" role="tab" aria-selected={patternTab} className={patternTab ? "is-active" : undefined} onClick={() => setPatternTab(true)}>{labels.patterns}</button>
         </div>
@@ -366,7 +367,7 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
           <p>{hover.o.description ?? blockDescription(hover.o.type, labels.lang) ?? ""}</p>
         </div>
       )}
-      <div className="ecx-tabs">
+      <div ref={slideTabs} className="ecx-tabs">
         <div className="ecx-tablist" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "blocks"} className={tab === "blocks" ? "is-active" : undefined} onClick={() => setTab("blocks")}>{labels.blocks}</button>
         <button type="button" role="tab" aria-selected={tab === "patterns"} className={tab === "patterns" ? "is-active" : undefined} onClick={() => setTab("patterns")}>{labels.patterns}</button>

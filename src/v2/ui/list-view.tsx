@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight, GripVertical, Lock, Blocks, MoreVertical, X, EyeOff } from "lucide-react";
+import { slideTabs } from "./sliding-tabs";
 import { useCallback, useState } from "react";
 import { startDrag } from "../canvas/dnd";
 import { useEditor, useEditorState } from "../context";
@@ -29,7 +30,7 @@ export function ListView({ onClose }: { onClose?(): void }) {
   if (!doc) return null;
   return (
     <>
-      <div className="ecx-tabs ecx-left-tabs">
+      <div ref={slideTabs} className="ecx-tabs ecx-left-tabs">
         <div className="ecx-tablist" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "tree"} className={tab === "tree" ? "is-active" : undefined} onClick={() => setTab("tree")}>{labels.listView}</button>
         <button type="button" role="tab" aria-selected={tab === "outline"} className={tab === "outline" ? "is-active" : undefined} onClick={() => setTab("outline")}>{labels.outline}</button>
