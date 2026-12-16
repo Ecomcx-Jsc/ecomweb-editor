@@ -53,9 +53,8 @@ body.ecx-canvas-body { padding: 0; }
 .ecx-canvas-root.is-wide { --ecx-canvas-col: var(--ecx-content-width, 820px); }
 /* Template (theme dựng bằng khối): website không giới hạn bề rộng khối con và không có lề soạn — canvas làm y hệt, theme tự quyết bằng CSS của nó
    (chỉ đổi giá trị mặc định của biến, nên CSS theme vẫn thắng nếu có đặt max-width cho .ecx-template > *). */
-.ecx-canvas-root.ecx-template, .ecx-canvas-root.entry-content { --ecx-canvas-col: none; padding-inline: 0; }
-/* Theme khai báo nút nội dung không giới hạn bề rộng (class max-w-none, như "prose max-w-none"): website không có cột 760px nên canvas cũng bỏ cột — không thì tiêu đề (lề tự căn giữa) lệch vào so với đoạn văn mà theme đã xoá lề tự động */
-.ecx-canvas-root.max-w-none { --ecx-canvas-col: 100%; }
+.ecx-canvas-root.ecx-template { --ecx-canvas-col: none; padding-inline: 0; }
+/* Bài luôn có cột đọc căn giữa (contentWidth là thiết lập: Kiểu giao diện › theme.json › 760px), kể cả khi nút nội dung của theme có entry-content / max-w-none — như contentSize của WordPress. */
 /* padding-top 52px (canvas mặc định + template) = chỗ cho thanh công cụ nổi (44px + 8) trên khối đầu: thiếu chỗ thì thanh đè lên chữ, bấm vào khối trúng nút của thanh.
    Bài (.entry-content): ô tiêu đề nằm trên khối đầu nên đã đủ chỗ — giữ 0 như website (thêm khoảng làm khung bao của trang bài lệch so với lúc mở) */
 .ecx-canvas-root.entry-content { padding-top: 0; }
@@ -179,6 +178,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .is-spotlight > .ecx-block:not(.is-selected):not(.is-editing):not(:has(.is-selected, .is-editing)) { opacity: .3; transition: opacity .2s ease; }
 /* Ô tiêu đề bài trong khung soạn: kiểu chữ của h1 theme */
 .ecx-doc-title-wrap { margin-bottom: var(--ecx-title-gap, 28px); }
+/* Khối đầu sau ô tiêu đề = khối đầu của nội dung trên website (h1 nằm ngoài vùng nội dung): không lề trên */
+:where(.ecx-doc-title-wrap) + :where(*) { margin-block-start: 0; }
 /* Trên website h1 nằm NGOÀI .ecx-content nên không nhận kiểu tiêu đề của nội dung (:where(.ecx-content) :where(h1…)); ô tiêu đề nằm trong vùng đó → trả các biến về giá trị mặc định của trình duyệt */
 .ecx-doc-title-wrap { --ecx-letter-spacing-heading: initial; --ecx-line-height-heading: initial; --ecx-font-weight-heading: bold; }
 .ecx-doc-title { text-wrap: wrap; }

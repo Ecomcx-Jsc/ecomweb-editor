@@ -31,3 +31,12 @@ export async function writeThemeCss(name: string): Promise<{ css: string; url: s
   writeFileSync(path.join(dir, name), css);
   return { css, url: `/${name}` };
 }
+
+/** Tailwind v4 mặc định (preflight + utility) biên dịch từ chính các class có trong `html` — dựng CSS cho fixture, không cần theme thật trên đĩa. */
+export async function buildTailwindFor(html: string): Promise<string> {
+  const req = createRequire(path.join(FRONTEND, "package.json"));
+  const { compile } = req("@tailwindcss/node") as { compile(css: string, o: { base: string; onDependency(p: string): void }): Promise<{ build(c: string[]): string }> };
+  const compiler = await compile('@import "tailwindcss";', { base: FRONTEND, onDependency() {} });
+  const classes = [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean);
+  return compiler.build([...new Set(classes)]);
+}

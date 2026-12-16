@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { pageShell } from "../../core/ecomweb/frontend/core/page-shell.mjs";
 import { canvas } from "./helpers";
 import { loadSiteRenderer } from "./site-render";
-import { writeThemeCss } from "./theme-css";
+import { buildTailwindFor, writeThemeCss } from "./theme-css";
 
 /**
  * Khung soạn ↔ trang bài thật của theme Tailwind (ecomcx-theme): cùng một bài mẫu, so getComputedStyle từng phần tử + bề rộng cột chữ.
@@ -132,5 +132,83 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
     const fw = (sel: string) => fp.locator(sel).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
     expect([await fw("p"), await fw(".ecx-align-wide"), await fw(".ecx-align-full")]).toEqual([text, wide, full]);
     await fp.close();
+  });
+  // Cây THẬT của theme vinuni: chữ ở khối bao tổ tiên, cột 820px do theme khai (editing.contentWidth), bố cục grid/max-w-7xl không được lấy
+  test("vinuni: cột 820px căn giữa + chữ di truyền khớp trang thật", async ({ page, browser }, info) => {
+    test.setTimeout(120_000);
+    const renderContent = await loadSiteRenderer();
+    const body = renderToStaticMarkup(await renderContent({ version: 1, blocks: [{ id: "main", type: "richtext", data: DOC }] }, { site: { name: "T", url: "https://example.com", locale: "vi" }, resolve: { shortcode: async () => null, block: async () => null } } as never) as never);
+    const html = `<!doctype html><html lang="vi"><head></head><body><article class="article-page bg-white"><div class="mx-auto max-w-7xl px-5 py-9 sm:px-8 sm:py-12 lg:px-12 lg:py-15"><div class="grid items-start gap-11 lg:grid-cols-[minmax(0,1fr)_minmax(300px,320px)]"><div class="min-w-0 max-w-[820px]"><section class="space-y-4"><h1 class="text-4xl font-bold leading-tight text-slate-900">${TITLE}</h1></section><div class="space-y-10 text-[17px] leading-[1.68] text-slate-700 sm:text-lg"><section class="space-y-4"><div class="entry-content ecx-content">${body}</div></section></div></div></div></div></article></body></html>`;
+    const tw = await buildTailwindFor(html);
+    writeFileSync(path.resolve(here, "../playground/public/_vinuni.css"), tw);
+    writeFileSync(path.resolve(here, "../playground/public/_theme-content.css"), readFileSync(contentCss));
+    const shell = pageShell(html);
+    const cls = [shell.postClass, shell.inheritClass].filter(Boolean).join(" ");
+    expect(shell.inheritClass.split(" ").sort()).toEqual(["leading-[1.68]", "sm:text-lg", "text-[17px]", "text-slate-700"]);
+    for (const bad of ["grid", "max-w-7xl", "px-5", "max-w-[820px]"]) expect(cls.split(" ")).not.toContain(bad);
+
+    await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, DOC);
+    const open = async (vw: number, contentWidth?: string) => {
+      await page.setViewportSize({ width: vw, height: 1000 });
+      const q = new URLSearchParams({ title: "x", titleText: TITLE, cssUrl: "/_vinuni.css,/_theme-content.css", contentClass: cls, titleClass: shell.titleClass, bare: "1", ...(contentWidth ? { contentWidth } : {}) });
+      await page.goto(`/?${q}`);
+      await expect(canvas(page).locator(".ecx-canvas-root")).toBeVisible();
+      await page.waitForTimeout(800);
+    };
+    const geo = () => page.locator("iframe[data-ecx-canvas]").evaluate((f) => {
+      const d = (f as HTMLIFrameElement).contentDocument!, r = (e: Element | null) => e!.getBoundingClientRect();
+      const p = d.querySelector(".ecx-canvas-root p"), h = d.querySelector(".ecx-doc-title") ?? d.querySelector("h1");
+      return { vw: Math.round(r(d.documentElement).width), w: Math.round(r(p).width * 10) / 10, left: Math.round(r(p).left * 10) / 10, hLeft: Math.round(r(h).left * 10) / 10 };
+    });
+    // contentWidth = 820px khi theme khai; cột căn giữa ở 1920/1600/1280, h1 thẳng hàng với cột
+    for (const vw of [1920, 1600, 1280]) {
+      await open(vw, "820px");
+      const g = await geo();
+      expect(g.w, `w@${vw}`).toBe(820);
+      expect(Math.abs(g.left - (g.vw - 820) / 2), `center@${vw}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(g.hLeft - g.left), `h1@${vw}`).toBeLessThanOrEqual(1);
+    }
+    // Cột hẹp: 100% có padding
+    await open(500, "820px");
+    const n = await geo();
+    expect(n.w).toBeLessThan(n.vw);
+    expect(n.left).toBeGreaterThan(8);
+
+    // computed style khớp trang thật (khổ iframe = khổ trang thật → media query như nhau)
+    await open(1600, "820px");
+    const viewport = (await geo()).vw;
+    const fp = await browser.newPage({ viewport: { width: viewport, height: 1000 } });
+    await fp.setContent(html.replace("</head>", `<style>${tw}\n${readFileSync(contentCss, "utf8")}</style></head>`));
+    await fp.waitForTimeout(400);
+    const front = await fp.evaluate(([fn, targets, props]) => (0, eval)(fn as string)([document.querySelector(".ecx-content"), targets, props, document.querySelector("h1")]), [MEASURE, TARGETS, PROPS] as never) as Record<string, Record<string, unknown> | null>;
+    await fp.screenshot({ path: info.outputPath("frontend.png"), clip: { x: 0, y: 0, width: viewport, height: 1000 } });
+    await fp.close();
+    const edit = await canvas(page).locator(".ecx-canvas-root").evaluate((root, [fn, targets, props]) => (0, eval)(fn as string)([root, targets, props, root.ownerDocument.querySelector(".ecx-doc-title")]), [MEASURE, TARGETS, PROPS] as never) as Record<string, Record<string, unknown> | null>;
+    await page.locator("iframe[data-ecx-canvas]").screenshot({ path: info.outputPath("editor.png") });
+    const sbs = await browser.newPage({ viewport: { width: viewport * 2 + 20, height: 1000 } });
+    const b64 = (f: string) => readFileSync(info.outputPath(f)).toString("base64");
+    await sbs.setContent(`<body style="margin:0;display:flex;gap:20px;background:#888"><img width="${viewport}" src="data:image/png;base64,${b64("editor.png")}"><img width="${viewport}" src="data:image/png;base64,${b64("frontend.png")}"></body>`);
+    await sbs.screenshot({ path: path.resolve(here, "../test-results/vinuni-parity-side-by-side.png") });
+    await sbs.close();
+
+    const num = (v: unknown) => parseFloat(String(v));
+    const diffs: string[] = [];
+    for (const name of ["h1", "p", "h2", "a", "ul li", "img"]) {
+      const a = edit[name], b = front[name];
+      if (!a || !b) { diffs.push(`${name}: thiếu (${a ? "frontend" : "editor"})`); continue; }
+      for (const k of PROPS) {
+        const x = a[k], y = b[k];
+        const same = x === y || (/^-?[\d.]+(px)?$/.test(String(x)) && /^-?[\d.]+(px)?$/.test(String(y)) && Math.abs(num(x) - num(y)) <= 1);
+        if (!same) diffs.push(`${name}.${k}: editor=${x} frontend=${y}`);
+      }
+    }
+    expect((edit.p as { width: number }).width).toBe(820);
+    expect(diffs, diffs.join("\n")).toEqual([]);
+  });
+
+  test("vinuni: không khai contentWidth thì cột mặc định 760px (không tràn 100%) — host admin truyền 760px", async () => {
+    const { resolveContentWidth } = await import("../../core/ecomweb/admin/src/lib/content-width.ts");
+    expect(resolveContentWidth(undefined, undefined)).toBe("760px");
+    expect(resolveContentWidth(undefined, "820px")).toBe("820px");
   });
 });
