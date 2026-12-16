@@ -104,11 +104,16 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(m.shown).toBeLessThanOrEqual(900); // vẫn nằm gọn trong trang
   });
 
-  test("khổ Máy tính: luôn vẽ 1440, thu bằng transform khi chỗ hẹp hơn", async ({ page }) => {
+  test("khổ Máy tính: chỗ trống ≥1440 thì vẽ 100% bề rộng, không thu", async ({ page }) => {
+    await page.setViewportSize({ width: 2000, height: 800 });
     await open(page, "?doc=post");
+    await page.waitForTimeout(500);
     const m = await page.evaluate(() => { const f = document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement; return { inner: f.contentWindow!.innerWidth, shown: Math.round(f.getBoundingClientRect().width), transform: getComputedStyle(f).transform }; });
-    expect(m.inner).toBe(1440);
-    expect(m.shown).toBeLessThanOrEqual(1440);
+    const wrapW = await page.evaluate(() => Math.round(document.querySelector(".ecx-canvas-wrap")!.getBoundingClientRect().width));
+    expect(wrapW).toBeGreaterThan(1440);
+    expect(m.shown).toBe(wrapW);
+    expect(m.inner).toBe(wrapW);
+    expect(m.transform).toBe("none");
   });
 
   test("thư viện khối: khối có luật vị trí ('Tổng số bài' chỉ trong Query) không hiện khi chèn ở cấp gốc", async ({ page }) => {
