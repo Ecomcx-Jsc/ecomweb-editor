@@ -40,7 +40,7 @@
 .ecx-left { width: 300px; flex: none; border-right: 1px solid var(--ecx-ed-line); overflow: auto; background: var(--ecx-ed-panel); animation: ecx-slide-r .2s var(--ecx-ed-ease); }
 .ecx-right { width: 296px; flex: none; border-left: 1px solid var(--ecx-ed-line); overflow: auto; background: var(--ecx-ed-panel); animation: ecx-slide-l .2s var(--ecx-ed-ease); }
 .ecx-main { flex: 1; min-width: 0; display: flex; background: var(--ecx-ed-bg); }
-.ecx-canvas-wrap { flex: 1; display: flex; justify-content: center; align-items: stretch; overflow: auto; }
+.ecx-canvas-wrap { flex: 1; display: flex; justify-content: center; align-items: stretch; overflow: auto; background: var(--ecx-ed-bg); }
 .ecx-canvas-frame { display: block; height: 100%; border: 0; background: #fff; transition: transform .25s var(--ecx-ed-ease), opacity .25s var(--ecx-ed-ease); }
 @media (prefers-reduced-motion: reduce) { .ecx-canvas-frame { transition: none; } }
 .ecx-canvas-wrap.is-tablet, .ecx-canvas-wrap.is-mobile { padding: 20px 0; }
