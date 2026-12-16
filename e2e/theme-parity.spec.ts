@@ -112,4 +112,29 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
     info.annotations.push({ type: "known-gaps", description: gaps.join("; ") });
     expect(diffs, diffs.join("\n")).toEqual([]);
   });
+
+  test("ảnh căn rộng / toàn bề rộng: cùng bề rộng ở khung soạn và trang thật; cột chữ theo contentWidth, rộng theo wideWidth", async ({ page, browser }) => {
+    const { url, css: themeCss } = await writeThemeCss("_theme-parity.css");
+    writeFileSync(path.resolve(here, "../playground/public/_theme-content.css"), readFileSync(contentCss));
+    const doc = { type: "doc", content: [P(T("Đoạn trước.")), { type: "image", attrs: { src: IMG, alt: "r", align: "wide" } }, { type: "image", attrs: { src: IMG, alt: "f", align: "full" } }, P(T("Đoạn sau."))] };
+    await page.addInitScript((d) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = d; }, doc);
+    const q = new URLSearchParams({ cssUrl: `${url},/_theme-content.css`, bare: "1", contentWidth: "700px" });
+    await page.goto(`/?${q}`);
+    const c = canvas(page);
+    await expect(c.locator(".ecx-canvas-root")).toBeVisible();
+    await page.waitForTimeout(800);
+    const w = (sel: string) => c.locator(sel).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const vw = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => Math.round(f.getBoundingClientRect().width));
+    const [text, wide, full] = [await w(".ecx-canvas-root p"), await w(".ecx-align-wide"), await w(".ecx-align-full")];
+    expect(text).toBe(700);
+    expect(wide).toBe(Math.min(1200, vw));
+    expect(full).toBeGreaterThanOrEqual(vw - 20);
+    // trang thật: cùng CSS nội dung, nút nội dung rộng 700px
+    const body = renderToStaticMarkup(await (await loadSiteRenderer())({ version: 1, blocks: [{ id: "m", type: "richtext", data: doc }] }, { site: { name: "T", url: "https://example.com", locale: "vi" }, resolve: { shortcode: async () => null, block: async () => null } } as never) as never);
+    const fp = await browser.newPage({ viewport: { width: vw, height: 900 } });
+    await fp.setContent(`<style>${themeCss}\n${readFileSync(contentCss, "utf8")}</style><body><div class="ecx-content" style="width:700px;margin:0 auto">${body}</div></body>`);
+    const fw = (sel: string) => fp.locator(sel).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    expect([await fw("p"), await fw(".ecx-align-wide"), await fw(".ecx-align-full")]).toEqual([text, wide, full]);
+    await fp.close();
+  });
 });
