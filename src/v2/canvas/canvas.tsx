@@ -420,6 +420,8 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
         store.select(store.getState().docs[store.activeDocId].blocks.map((b) => b.id), { editing: null });
         return;
       }
+      // Thu nhỏ chỉ để sắp xếp các phần: gõ chữ không được ghi đè phần đang chọn (cả danh sách / nhóm)
+      if (!mod && !e.altKey && e.key.length === 1 && ids.length && ui.zoomOut) { e.preventDefault(); return; }
       if (!mod && !e.altKey && e.key.length === 1 && ids.length) {
         e.preventDefault();
         const next = makeBlock("paragraph", {}, e.key);
