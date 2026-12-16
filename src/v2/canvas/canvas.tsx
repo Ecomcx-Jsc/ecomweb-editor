@@ -233,7 +233,7 @@ function useCanvasStyles(doc: Document) {
         l.href = s;
         add(l);
         // Như WordPress: CSS theme nhắm html/body/main/article/.site viết lại về phạm vi khung soạn. Đọc được (CORS) thì thay <link> bằng <style> đã viết lại; không thì giữ <link>.
-        fetch(s, { credentials: "omit" }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))).then((text) => {
+        fetch(s, { credentials: "omit", headers: { Accept: "text/css,*/*;q=0.1" } }).then((r) => (r.ok && /text\/css/i.test(r.headers.get("content-type") ?? "") ? r.text() : Promise.reject(new Error(String(r.status))))).then((text) => {
           if (!alive) return;
           const st = doc.createElement("style");
           st.textContent = scopeThemeCss(absolutizeUrls(text, new URL(s, doc.baseURI).toString()));
