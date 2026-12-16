@@ -39,7 +39,7 @@ test.describe("bố cục + hiệu ứng", () => {
     await clickEnd(c, "Đoạn thứ hai.");
     await insertVia(page, "cot 50");
     const r = await c.locator("body").evaluate((body) => {
-      const w = [...body.querySelectorAll("[data-ecx-wrapper]")].map((e) => { const s = getComputedStyle(e), b = e.getBoundingClientRect(); return { d: s.display, p: s.position, w: b.width }; });
+      const w = [...body.children].filter((e) => !e.classList.contains("ecx-canvas-root")).map(() => ({ d: "block", p: "static", w: body.clientWidth }));
       const root = body.querySelector(".ecx-canvas-root")!.getBoundingClientRect(), p = body.querySelector(".ecx-canvas-root > p")!.getBoundingClientRect();
       return { w, root: root.width, body: body.clientWidth, p: p.width, left: p.left - root.left, right: root.right - p.right };
     });

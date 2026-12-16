@@ -11,7 +11,6 @@ import { usePrefs } from "../prefs";
 import { CANVAS_CSS, CONTAINER_LABEL_CSS } from "./canvas-css";
 import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { applyDocumentAttrs } from "./document-attrs";
-import { wrapperNodes } from "./wrapper-props";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
@@ -111,16 +110,9 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     <div ref={wrapRef} className={["ecx-canvas-wrap", `is-${device}`, zoom !== 1 && "is-zoomed-out", className].filter(Boolean).join(" ")}>
       <iframe ref={frameRef} className="ecx-canvas-frame" title={labels.canvas} srcDoc={SRC_DOC} onLoad={onLoad}
         style={style} {...(preview ? { "data-ecx-preview": "" } : { "data-ecx-canvas": "" })} />
-      {doc && createPortal(<CanvasWrapper><CanvasRoot doc={doc} contentClassName={contentClassName} before={before} after={after} readOnly={readOnly} /></CanvasWrapper>, doc.body)}
+      {doc && createPortal(<CanvasRoot doc={doc} contentClassName={contentClassName} before={before} after={after} readOnly={readOnly} />, doc.body)}
     </div>
   );
-}
-
-/** Khung bao của website (host.canvasWrapper) quanh vùng soạn; không có → vùng soạn đứng trực tiếp trong <body>. */
-function CanvasWrapper({ children }: { children: ReactNode }) {
-  const { host } = useEditor();
-  const nodes = useMemo(() => wrapperNodes(host.canvasWrapper), [host.canvasWrapper]);
-  return <>{nodes.reduceRight<ReactNode>((inner, n) => createElement(n.tag, n.props, inner), children)}</>;
 }
 
 function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOnly?: boolean; doc: Document; contentClassName: string; before?: ReactNode; after?: ReactNode }) {
@@ -144,7 +136,7 @@ function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOn
   useTableRangeSelect(doc);
   const hasRange = useRangeHighlight(doc);
   return (
-    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} style={host.contentMaxWidth ? ({ "--ecx-content-width": host.contentMaxWidth } as CSSProperties) : undefined} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
+    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} style={(host.contentWidth ?? host.contentMaxWidth) ? ({ "--ecx-content-width": host.contentWidth ?? host.contentMaxWidth } as CSSProperties) : undefined} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
       onDoubleClick={() => { if (ui.zoomOut) zoomIn(store, ui); }}
       onMouseDown={(e) => {
         if (readOnly) return;

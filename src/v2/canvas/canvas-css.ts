@@ -33,10 +33,7 @@ body.ecx-canvas-body { padding: 0; }
 @media (pointer: coarse) and (max-width: 900px) { figcaption[contenteditable="true"], figcaption .ProseMirror { font-size: 16px; } }
 /* Nền trắng chỉ là mặc định (độ ưu tiên 0): theme nền tối / có màu nền riêng trên body thì canvas phải theo theme */
 :where(body.ecx-canvas-body) { background: #fff; }
-/* Khung bao + vùng soạn luôn ở trạng thái cuối của hiệu ứng: theme ẩn chúng tới khi JS chạy (opacity 0, dịch chuyển…) mà khung soạn không có JS đó */
-[data-ecx-wrapper], .ecx-canvas-root { opacity: 1 !important; visibility: visible !important; transform: none !important; animation: none !important; transition: none !important; clip-path: none !important; filter: none !important; }
-/* Khung soạn PHẲNG như WordPress: khung bao của theme chỉ để kế thừa kiểu chữ/màu, không dựng lại bố cục trang (lưới, cột, thanh bên, sticky, float…). Chỉ áp lên phần tử khung bao, không lên .ecx-canvas-root hay khối nội dung (khối Bố cục hàng / Nhóm cần flex/grid thật). */
-[data-ecx-wrapper] { display: block !important; float: none !important; clear: both !important; position: static !important; inset: auto !important; width: auto !important; min-width: 0 !important; max-width: none !important; height: auto !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 0 !important; columns: auto !important; column-count: auto !important; gap: 0 !important; overflow: visible !important; grid-template: none !important; flex: none !important; }
+/* Vùng soạn luôn ở trạng thái cuối của hiệu ứng: theme ẩn nó tới khi JS chạy mà khung soạn không có JS đó */
 .ecx-edit-link { display: inline-block; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--ecx-ui, #1a597b); border-radius: 4px; background: #fff; color: var(--ecx-ui, #1a597b); font: 12px/1.6 system-ui, sans-serif; cursor: pointer; }
 .ecx-edit-link:hover { background: var(--ecx-ui, #1a597b); color: #fff; }
 /* HTML do website vẽ (khối theme/plugin): các lớp hiệu ứng "ẩn tới khi JS chạy" thường gặp luôn ở trạng thái cuối. Theme nên đặt trạng thái ẩn dưới html.ecx-js (chỉ có khi JS chạy) để khỏi phụ thuộc đoán tên lớp. */

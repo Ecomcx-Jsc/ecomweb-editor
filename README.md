@@ -150,3 +150,6 @@ registerEditorExtension({
     run: (editor, range) => editor.chain().focus().deleteRange(range!).insertContent({ type: "callout" }).run() }],
 });
 ```
+
+## Khung soạn kiểu WordPress
+Khung soạn là khung phẳng riêng (cột `host.contentWidth`, mặc định 820px, căn giữa). Theme chỉ đưa kiểu chữ/màu qua `host.canvasStyles`; `host.canvasWrapper` đã bỏ (bị bỏ qua), layout của html/body theme bị vô hiệu.

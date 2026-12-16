@@ -27,12 +27,11 @@ export interface EditorHost {
   canvasStyles?: Array<string | { css: string }>;
   /** Khung soạn: thuộc tính của <html> / <body> trên website (data-theme, class, lang…) — CSS của theme scope theo chúng. */
   canvasDocument?: { html?: Record<string, string>; body?: Record<string, string> };
-  /**
-   * Khung soạn: chuỗi phần tử bao quanh nội dung như trên website (div.site > main#x > div.content…), từ ngoài vào trong — theme viết CSS
-   * theo cấu trúc trang (`#x .content p em`, biến CSS đặt trên div.site) nên canvas phải dựng đúng chuỗi đó.
-   */
+  /** @deprecated Không còn dùng (khung soạn kiểu WordPress: khung phẳng riêng, theme chỉ cho chữ/màu). Giữ prop để SDK cũ không vỡ; bị bỏ qua. */
   canvasWrapper?: Array<{ tag: string; attrs?: Record<string, string> }>;
-  /** Khung soạn: bề rộng đọc tối đa của cột nội dung (vd "720px", "65ch"); căn giữa. Mặc định 820px. Khung bao theme luôn phẳng (không lưới/cột/thanh bên). */
+  /** Khung soạn: bề rộng đọc của cột nội dung (vd "720px", "65ch"), căn giữa. Mặc định 820px. */
+  contentWidth?: string;
+  /** @deprecated Tên cũ của contentWidth. */
   contentMaxWidth?: string;
   /** Class thêm cho vùng nội dung của khung soạn (vd "prose max-w-none") — như phần tử nội dung trên website. */
   canvasContentClass?: string;
