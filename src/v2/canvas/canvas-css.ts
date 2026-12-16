@@ -174,7 +174,12 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* Làm nổi khối đang sửa: các khối cấp cao nhất khác mờ đi */
 .is-spotlight > .ecx-block:not(.is-selected):not(.is-editing):not(:has(.is-selected, .is-editing)) { opacity: .3; transition: opacity .2s ease; }
 /* Ô tiêu đề bài trong khung soạn: kiểu chữ của h1 theme */
-.ecx-doc-title { margin: 0 0 var(--ecx-title-gap, 28px); padding: 0 0 calc(var(--ecx-title-gap, 28px) * .75); border: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); outline: none; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.2em; }
+.ecx-doc-title-wrap { margin-bottom: var(--ecx-title-gap, 28px); }
+/* Trên website h1 nằm NGOÀI .ecx-content nên không nhận kiểu tiêu đề của nội dung (:where(.ecx-content) :where(h1…)); ô tiêu đề nằm trong vùng đó → trả các biến về giá trị mặc định của trình duyệt */
+.ecx-doc-title-wrap { --ecx-letter-spacing-heading: initial; --ecx-line-height-heading: initial; --ecx-font-weight-heading: bold; }
+.ecx-doc-title { text-wrap: wrap; }
+/* h1 không đặt lề / cỡ chữ riêng: do theme quyết như trang thật (khoảng cách tới nội dung nằm ở .ecx-doc-title-wrap) */
+.ecx-doc-title { padding: 0 0 calc(var(--ecx-title-gap, 28px) * .75); border: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); outline: none; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.2em; }
 /* Dự phòng khi theme không có kiểu h1 (JS gắn data-ecx-fb khi cỡ tính toán không lớn hơn nội dung) */
 .ecx-doc-title[data-ecx-fb] { font-size: 2em; font-weight: 700; line-height: 1.2; }
 .ecx-doc-title:empty::before { content: attr(data-placeholder); opacity: .35; pointer-events: none; }

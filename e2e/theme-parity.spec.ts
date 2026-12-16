@@ -1,0 +1,115 @@
+import { expect, test, type Page } from "@playwright/test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { pageShell } from "../../core/ecomweb/frontend/core/page-shell.mjs";
+import { canvas } from "./helpers";
+import { loadSiteRenderer } from "./site-render";
+import { writeThemeCss } from "./theme-css";
+
+/**
+ * Khung soạn ↔ trang bài thật của theme Tailwind (ecomcx-theme): cùng một bài mẫu, so getComputedStyle từng phần tử + bề rộng cột chữ.
+ * Class của khung nội dung và h1 lấy bằng chính pageShell() mà website dùng (/api/editor-styles) từ HTML trang bài — không khai tay.
+ */
+const here = path.dirname(fileURLToPath(import.meta.url));
+const contentCss = path.resolve(here, "../../content/style.css");
+const ORIGIN = "http://localhost:5199";
+const COL = 1062; // = bề rộng cột chữ của theme khai ở theme.json › editing.contentWidth (cột `.prose` trong single.tsx: container max-w-4xl − padding)
+const TITLE = "Mô hình lẩu băng chuyền và giải pháp thiết bị lạnh";
+const T = (text: string, marks?: unknown[]) => ({ type: "text", text, ...(marks ? { marks } : {}) });
+const P = (...c: unknown[]) => ({ type: "paragraph", content: c });
+const LI = (s: string) => ({ type: "listItem", content: [P(T(s))] });
+const IMG = "http://localhost:5199/sample.svg";
+const DOC = { type: "doc", content: [
+  P(T("Đoạn mở đầu của bài viết có "), T("liên kết", [{ type: "link", attrs: { href: "https://example.com" } }]), T(" và chữ "), T("đậm", [{ type: "bold" }]), T(" để thử kiểu chữ.")),
+  { type: "heading", attrs: { level: 2 }, content: [T("Tiêu đề cấp hai")] },
+  P(T("Đoạn thứ hai dài hơn một chút để kiểm giãn dòng: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.")),
+  { type: "bulletList", content: [LI("Mục thứ nhất"), LI("Mục thứ hai")] },
+  { type: "orderedList", content: [LI("Bước một"), LI("Bước hai")] },
+  { type: "blockquote", content: [P(T("Một câu trích dẫn đáng nhớ."))] },
+  { type: "image", attrs: { src: IMG, alt: "Ảnh mẫu" } },
+  { type: "buttons", content: [{ type: "button", attrs: { text: "Liên hệ ngay", url: "https://example.com/lien-he" } }] },
+] };
+
+const PROPS = ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "margin-top", "margin-bottom", "text-transform"];
+// Phần tử so: [tên, selector trong nội dung bài]
+// Khoảng trống đã biết (ghi vào kết quả, không làm rớt): canvas căn giữa khối bằng lề tự động !important của từng khối (vỏ rộng hơn cột) nên lề riêng của theme
+// trên khối (ul { margin-left: 20px }) bị mất → bề rộng li lệch; ảnh trong canvas luôn bọc <figure> (website in <img> trần khi không có chú thích) → lề của img khác.
+const KNOWN_GAPS = /^(ul li\.width|ol li\.width|img\.margin-top)$/;
+const TARGETS: Array<[string, string]> = [["p", "p"], ["h2", "h2"], ["a", "p a"], ["ul li", "ul li"], ["ol li", "ol li"], ["blockquote", "blockquote"], ["img", "img"], ["button", ".ecx-button"]];
+
+const MEASURE = `([root, targets, props, title]) => {
+  const read = (el) => { if (!el) return null; const cs = getComputedStyle(el); const o = {}; for (const p of props) o[p] = cs.getPropertyValue(p); o.width = Math.round(el.getBoundingClientRect().width * 10) / 10; return o; };
+  const out = { h1: read(title) };
+  for (const [name, sel] of targets) out[name] = read(root.querySelector(sel));
+  out.column = read(root.querySelector('p'));
+  return out;
+}`;
+
+async function frontendHtml(): Promise<{ html: string; shell: ReturnType<typeof pageShell> }> {
+  const renderContent = await loadSiteRenderer();
+  const body = renderToStaticMarkup(await renderContent({ version: 1, blocks: [{ id: "main", type: "richtext", data: DOC }] }, { site: { name: "T", url: "https://example.com", locale: "vi" }, resolve: { shortcode: async () => null, block: async () => null } } as never) as never);
+  // Cấu trúc đúng như themes/ecomcx-theme/templates/single.tsx (PostContent bọc `ecx-content` + className của theme)
+  const html = `<!doctype html><html lang="vi"><head><link rel="stylesheet" href="/_theme-parity.css"><link rel="stylesheet" href="/_theme-content.css"></head><body class="ecomcx-theme-body">
+<div class="ecomcx-theme-wrapper"><div class="ecomcx-main-content flex-1 flex flex-col"><article class="single-post-page py-10 bg-slate-50/50"><div class="container mx-auto px-4 max-w-4xl mt-6"><div class="bg-white rounded-3xl p-6 sm:p-12 shadow-sm border border-slate-100">
+<header class="mb-8 border-b pb-6 border-slate-100"><h1 class="text-2xl sm:text-4xl font-extrabold text-[#18587B] leading-tight mb-4">${TITLE}</h1></header>
+<div class="prose max-w-none text-gray-800 leading-relaxed text-base sm:text-lg ecx-content">${body}</div></div></div></article></div></div></body></html>`;
+  return { html, shell: pageShell(html) };
+}
+
+test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
+  test("getComputedStyle khớp từng phần tử + bề rộng cột chữ", async ({ page, browser }, info) => {
+    test.setTimeout(90_000);
+    const { url, css: themeCss } = await writeThemeCss("_theme-parity.css");
+    writeFileSync(path.resolve(here, "../playground/public/_theme-content.css"), readFileSync(contentCss));
+    const { html, shell } = await frontendHtml();
+    // 1) nguồn duy nhất: class lấy từ trang bài thật
+    expect(shell.titleClass).toContain("text-4xl");
+    expect(shell.postClass).toContain("prose");
+
+    await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, DOC);
+    // A: khung soạn — class lấy từ trang thật (shell); bề rộng cột = theme khai editing.contentWidth (lần đầu chưa khai để đo khổ iframe)
+    const openEditor = async (contentWidth?: number) => {
+      const q = new URLSearchParams({ title: "x", titleText: TITLE, cssUrl: `${url},/_theme-content.css`, contentClass: shell.postClass, titleClass: shell.titleClass, bare: "1", bodyClass: "ecomcx-theme-body", ...(contentWidth ? { contentWidth: `${contentWidth}px` } : {}) });
+      await page.goto(`/?${q}`);
+      await expect(canvas(page).locator(".ecx-canvas-root")).toBeVisible();
+      await page.waitForTimeout(1200);
+    };
+    await openEditor();
+    const viewport = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => Math.round(f.getBoundingClientRect().width));
+
+    // B: trang frontend cùng khổ với iframe (media query như nhau)
+    const fp = await browser.newPage({ viewport: { width: viewport, height: 1000 } });
+    await fp.goto(`${ORIGIN}/`);
+    await fp.setContent(html.replace(/<link[^>]*>/g, "").replace("</head>", `<style>${themeCss}\n${readFileSync(contentCss, "utf8")}</style></head>`));
+    await fp.waitForTimeout(500);
+    const front = await fp.evaluate(([fn, targets, props]) => (0, eval)(fn as string)([document.querySelector(".ecx-content"), targets, props, document.querySelector("h1")]), [MEASURE, TARGETS, PROPS] as never) as Record<string, Record<string, unknown> | null>;
+    await fp.screenshot({ path: info.outputPath("frontend.png"), clip: { x: 0, y: 0, width: viewport, height: 1000 } });
+    await fp.close();
+
+    await openEditor((front.column as { width: number }).width);
+    const edit = await canvas(page).locator(".ecx-canvas-root").evaluate((root, [fn, targets, props]) => (0, eval)(fn as string)([root, targets, props, root.ownerDocument.querySelector(".ecx-doc-title")]), [MEASURE, TARGETS, PROPS] as never) as Record<string, Record<string, unknown> | null>;
+    await page.locator("iframe[data-ecx-canvas]").screenshot({ path: info.outputPath("editor.png") });
+    // Ảnh hai bên cạnh nhau (editor | frontend) cho báo cáo
+    const sbs = await browser.newPage({ viewport: { width: viewport * 2 + 20, height: 1000 } });
+    const b64 = (f: string) => readFileSync(info.outputPath(f)).toString("base64");
+    await sbs.setContent(`<body style="margin:0;display:flex;gap:20px;background:#888"><img width="${viewport}" src="data:image/png;base64,${b64("editor.png")}"><img width="${viewport}" src="data:image/png;base64,${b64("frontend.png")}"></body>`);
+    await sbs.screenshot({ path: path.resolve(here, "../test-results/theme-parity-side-by-side.png") });
+    await sbs.close();
+
+    const diffs: string[] = [], gaps: string[] = [];
+    for (const name of ["h1", ...TARGETS.map((t) => t[0]), "column"]) {
+      const a = edit[name], b = front[name];
+      if (!a || !b) { diffs.push(`${name}: thiếu (${a ? "A" : "B"})`); continue; }
+      for (const k of [...PROPS, "width"]) {
+        const x = a[k], y = b[k];
+        const same = k === "width" ? Math.abs((x as number) - (y as number)) <= 1 : x === y;
+        if (!same) (KNOWN_GAPS.test(`${name}.${k}`) ? gaps : diffs).push(`${name}.${k}: editor=${x} frontend=${y}`);
+      }
+    }
+    await info.attach("diffs", { body: diffs.join("\n") || "none" });
+    info.annotations.push({ type: "known-gaps", description: gaps.join("; ") });
+    expect(diffs, diffs.join("\n")).toEqual([]);
+  });
+});

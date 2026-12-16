@@ -79,7 +79,7 @@ const POSTS = [
   { title: "Giảm giá cuối tuần", date: "25/10/2026", terms: ["tin-tuc"] },
   { title: "Hướng dẫn chọn size", date: "20/10/2026", terms: ["huong-dan"] },
 ];
-function PlaygroundTitle() { const [v, setV] = useState(params.get("title") === "empty" ? "" : "Mô hình lẩu băng chuyền KICHI và giải pháp thiết bị lạnh ICYMAX"); return <DocTitle value={v} onChange={setV} placeholder="Thêm tiêu đề" />; }
+function PlaygroundTitle() { const [v, setV] = useState(params.get("title") === "empty" ? "" : params.get("titleText") ?? "Mô hình lẩu băng chuyền KICHI và giải pháp thiết bị lạnh ICYMAX"); return <DocTitle value={v} onChange={setV} placeholder="Thêm tiêu đề" />; }
 const DEMO_POSTS: Record<number, { title: string; date: string; author: string; excerpt: string; image: string; category: string; comments: number }> = {
   1: { title: "5 cách chọn quà sinh nhật cho bé trai", date: "12/11/2026", author: "Minh Anh", category: "Mẹo mua sắm", comments: 8, image: `${location.origin}/demo-post-1.svg`, excerpt: "Không biết chọn quà gì cho bé? Dưới đây là năm gợi ý dễ mua, an toàn và được các bé yêu thích nhất trong năm nay." },
   2: { title: "Hướng dẫn giặt đồ len không bị co", date: "03/12/2026", author: "Thanh Hà", category: "Chăm sóc quần áo", comments: 21, image: `${location.origin}/demo-post-2.svg`, excerpt: "Giặt tay hay giặt máy? Nước lạnh hay nước ấm? Bài viết giải thích từng bước để áo len luôn mềm và giữ form như mới." },
@@ -90,16 +90,19 @@ const host: EditorHost = {
   allowSource: async (req) => { const w = window as unknown as { __allowCalls?: unknown[]; __allowAnswer?: boolean }; (w.__allowCalls ??= []).push(req); return w.__allowAnswer ?? true; },
   // ?content=1 thử như soạn bài thật (bảng chèn gọn); mặc định hiện hết để các test cũ chèn được mọi khối
   showAllBlocks: !params.get("content"),
-  canvasStyles: [contentCss, ...(params.get("wrapper") === "flex" ? [{ css: ".flex{display:flex}.gap-8{gap:2rem}.w-80{width:20rem}.sticky{position:sticky;top:0}.mx-auto{margin-inline:auto;max-width:80rem;padding:2rem}.flex-1{flex:1 1 0%}" }] : []), ...(params.get("wrapper") === "grid" ? [{ css: ".grid{display:grid}.gap-8{gap:2rem}.mx-auto{margin-inline:auto}@media(min-width:1024px){.lg\\:grid-cols-\\[minmax\\(0\\,1fr\\)_minmax\\(300px\\,320px\\)\\]{grid-template-columns:minmax(0,1fr) minmax(300px,320px)}}.mx-auto{max-width:80rem}" }] : []), { css: "body { font-family: Georgia, serif; color: #222; } .ecx-site-title { font-weight: 700; } .ecx-navigation-menu { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0; } header .ecx-group { display: flex; justify-content: space-between; align-items: center; }" }, ...(params.get("css") ? [{ css: params.get("css")! }] : [])],
+  // ?cssUrl=a.css,b.css: CSS của theme nạp như website; ?bodyClass=…: class của <body> website; ?contentWidth=…: bề rộng cột đọc theme khai
+  canvasStyles: [contentCss, ...(params.get("cssUrl")?.split(",") ?? []), ...(params.get("wrapper") === "flex" ? [{ css: ".flex{display:flex}.gap-8{gap:2rem}.w-80{width:20rem}.sticky{position:sticky;top:0}.mx-auto{margin-inline:auto;max-width:80rem;padding:2rem}.flex-1{flex:1 1 0%}" }] : []), ...(params.get("wrapper") === "grid" ? [{ css: ".grid{display:grid}.gap-8{gap:2rem}.mx-auto{margin-inline:auto}@media(min-width:1024px){.lg\\:grid-cols-\\[minmax\\(0\\,1fr\\)_minmax\\(300px\\,320px\\)\\]{grid-template-columns:minmax(0,1fr) minmax(300px,320px)}}.mx-auto{max-width:80rem}" }] : []), ...(params.get("bare") ? [] : [{ css: "body { font-family: Georgia, serif; color: #222; } .ecx-site-title { font-weight: 700; } .ecx-navigation-menu { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0; } header .ecx-group { display: flex; justify-content: space-between; align-items: center; }" }]), ...(params.get("css") ? [{ css: params.get("css")! }] : [])],
   // ?contentClass=…: class của vùng soạn như website đặt (vd ecx-template), ?css=…: CSS của theme — kiểm CSS theme thắng mặc định của trình soạn
   // ?wrapper=grid: khung bao giả lập Tailwind của theme (lưới 2 cột, cột phải 320px trống trong trình soạn)
   ...(params.get("wrapper") === "grid" ? { canvasWrapper: [{ tag: "div", attrs: { class: "mx-auto" } }, { tag: "div", attrs: { class: "grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,320px)]" } }, { tag: "article", attrs: { class: "prose" } }] } : {}),
   ...(params.get("wrapper") === "flex" ? { canvasWrapper: [{ tag: "div", attrs: { class: "mx-auto" } }, { tag: "div", attrs: { class: "flex gap-8" } }, { tag: "main", attrs: { class: "flex-1" } }, { tag: "article", attrs: { class: "prose" } }] } : {}),
+  ...(params.get("contentWidth") ? { contentWidth: params.get("contentWidth")! } : {}),
+  ...(params.get("bodyClass") ? { canvasDocument: { body: { class: params.get("bodyClass")! } } } : {}),
   ...(params.get("titleClass") ? { titleClassName: params.get("titleClass")! } : {}),
   ...(params.get("contentClass") ? { canvasContentClass: params.get("contentClass")! } : {}),
   // ?hide=overlay,customCss,…: nơi dùng ẩn bớt mục / ô của bảng tinh chỉnh (host.controls.hide)
   ...(params.get("hide") ? { controls: { hide: params.get("hide")!.split(",") } } : {}),
-  presets: { colors: { primary: "#1a597b", accent: "#f26251", muted: "#757575" }, gradients: { brand: "linear-gradient(135deg, #1a597b, #f26251)" }, shadows: { soft: "0 2px 8px rgb(0 0 0 / .12)" } },
+  presets: params.get("bare") ? undefined : { colors: { primary: "#1a597b", accent: "#f26251", muted: "#757575" }, gradients: { brand: "linear-gradient(135deg, #1a597b, #f26251)" }, shadows: { soft: "0 2px 8px rgb(0 0 0 / .12)" } },
   dynamic: {
     site: { title: "ECOMCX Demo", tagline: "Website mẫu" },
     menus: { primary: [{ title: "Trang chủ" }, { title: "Giới thiệu" }, { title: "Liên hệ" }] },

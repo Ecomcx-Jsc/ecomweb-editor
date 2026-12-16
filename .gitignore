@@ -32,3 +32,4 @@ node_modules/@types/*
 test-results/
 playwright-report/
 .DS_Store
+playground/public/_theme-*.css

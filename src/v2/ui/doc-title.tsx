@@ -11,6 +11,7 @@ const flat = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ");
 export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: string; onChange(v: string): void; placeholder?: string; autoFocus?: boolean }) {
   const { store, host } = useEditor();
   const ref = useRef<HTMLHeadingElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   // Firefox cũ không có plaintext-only → "true" (dán đã chặn HTML ở onPaste).
   useLayoutEffect(() => { const el = ref.current!; if (el.contentEditable !== "plaintext-only") el.contentEditable = "true"; }, []);
@@ -26,8 +27,11 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
   useLayoutEffect(() => {
     const el = ref.current!, doc = el.ownerDocument, win = doc.defaultView!;
     const check = () => {
+      // Trên website h1 nằm ngoài nút nội dung nên kế thừa chữ từ <body>, không từ class của nút nội dung (vd text-lg) → ô tiêu đề kế thừa y như vậy
+      const body = win.getComputedStyle(doc.body);
+      for (const p of ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "text-transform", "text-align"]) wrap.current!.style.setProperty(p, body.getPropertyValue(p));
       el.removeAttribute("data-ecx-fb");
-      const base = parseFloat(win.getComputedStyle(el.parentElement!).fontSize);
+      const base = parseFloat(body.fontSize);
       if (!(parseFloat(win.getComputedStyle(el).fontSize) >= base * 1.35)) el.setAttribute("data-ecx-fb", "");
     };
     check();
@@ -39,6 +43,7 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
   }, [host.titleClassName]);
   useLayoutEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
   return (
+    <div ref={wrap} className="ecx-doc-title-wrap">
     <h1 ref={ref} className={["ecx-doc-title", host.titleClassName].filter(Boolean).join(" ")} contentEditable="plaintext-only" suppressContentEditableWarning
       role="textbox" aria-multiline="false" aria-label={placeholder} data-placeholder={placeholder} spellCheck
       onFocus={() => store.clearSelection()}
@@ -63,5 +68,6 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
         if (first?.inline) store.focusText(first.id, 0);
         else store.insert(rootId, null, 0, [makeBlock("paragraph")]);
       }} />
+    </div>
   );
 }

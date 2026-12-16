@@ -137,7 +137,7 @@ function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOn
   useTableRangeSelect(doc);
   const hasRange = useRangeHighlight(doc);
   return (
-    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} style={(host.contentWidth ?? host.contentMaxWidth) ? ({ "--ecx-content-width": host.contentWidth ?? host.contentMaxWidth } as CSSProperties) : undefined} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
+    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} style={(host.contentWidth ?? host.contentMaxWidth) ? ({ "--ecx-content-width": host.contentWidth ?? host.contentMaxWidth, "--ecx-canvas-col": host.contentWidth ?? host.contentMaxWidth } as CSSProperties) : undefined} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
       onDoubleClick={() => { if (ui.zoomOut) zoomIn(store, ui); }}
       onMouseDown={(e) => {
         if (readOnly) return;
