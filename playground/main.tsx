@@ -90,8 +90,10 @@ const host: EditorHost = {
   allowSource: async (req) => { const w = window as unknown as { __allowCalls?: unknown[]; __allowAnswer?: boolean }; (w.__allowCalls ??= []).push(req); return w.__allowAnswer ?? true; },
   // ?content=1 thử như soạn bài thật (bảng chèn gọn); mặc định hiện hết để các test cũ chèn được mọi khối
   showAllBlocks: !params.get("content"),
-  canvasStyles: [contentCss, { css: "body { font-family: Georgia, serif; color: #222; } .ecx-site-title { font-weight: 700; } .ecx-navigation-menu { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0; } header .ecx-group { display: flex; justify-content: space-between; align-items: center; }" }, ...(params.get("css") ? [{ css: params.get("css")! }] : [])],
+  canvasStyles: [contentCss, ...(params.get("wrapper") === "grid" ? [{ css: ".grid{display:grid}.gap-8{gap:2rem}.mx-auto{margin-inline:auto}@media(min-width:1024px){.lg\\:grid-cols-\\[minmax\\(0\\,1fr\\)_minmax\\(300px\\,320px\\)\\]{grid-template-columns:minmax(0,1fr) minmax(300px,320px)}}.mx-auto{max-width:80rem}" }] : []), { css: "body { font-family: Georgia, serif; color: #222; } .ecx-site-title { font-weight: 700; } .ecx-navigation-menu { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0; } header .ecx-group { display: flex; justify-content: space-between; align-items: center; }" }, ...(params.get("css") ? [{ css: params.get("css")! }] : [])],
   // ?contentClass=…: class của vùng soạn như website đặt (vd ecx-template), ?css=…: CSS của theme — kiểm CSS theme thắng mặc định của trình soạn
+  // ?wrapper=grid: khung bao giả lập Tailwind của theme (lưới 2 cột, cột phải 320px trống trong trình soạn)
+  ...(params.get("wrapper") === "grid" ? { canvasWrapper: [{ tag: "div", attrs: { class: "mx-auto" } }, { tag: "div", attrs: { class: "grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,320px)]" } }, { tag: "article", attrs: { class: "prose" } }] } : {}),
   ...(params.get("titleClass") ? { titleClassName: params.get("titleClass")! } : {}),
   ...(params.get("contentClass") ? { canvasContentClass: params.get("contentClass")! } : {}),
   // ?hide=overlay,customCss,…: nơi dùng ẩn bớt mục / ô của bảng tinh chỉnh (host.controls.hide)

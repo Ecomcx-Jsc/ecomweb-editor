@@ -35,6 +35,8 @@ body.ecx-canvas-body { padding: 0; }
 :where(body.ecx-canvas-body) { background: #fff; }
 /* Khung bao + vùng soạn luôn ở trạng thái cuối của hiệu ứng: theme ẩn chúng tới khi JS chạy (opacity 0, dịch chuyển…) mà khung soạn không có JS đó */
 [data-ecx-wrapper], .ecx-canvas-root { opacity: 1 !important; visibility: visible !important; transform: none !important; animation: none !important; transition: none !important; clip-path: none !important; filter: none !important; }
+/* Khung bao theme dạng lưới nhiều cột (vd grid lg:grid-cols-[1fr_320px]): các ô phụ (thanh bên) không có trong trình soạn → vùng soạn dồn một cột, cột trống làm lệch. Bỏ lưới, vùng soạn phủ hết bề rộng khung bao. */
+[data-ecx-wrapper]:is(.grid, [class*="grid-cols"], [class*=":grid"]) { display: block !important; }
 .ecx-edit-link { display: inline-block; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--ecx-ui, #1a597b); border-radius: 4px; background: #fff; color: var(--ecx-ui, #1a597b); font: 12px/1.6 system-ui, sans-serif; cursor: pointer; }
 .ecx-edit-link:hover { background: var(--ecx-ui, #1a597b); color: #fff; }
 /* HTML do website vẽ (khối theme/plugin): các lớp hiệu ứng "ẩn tới khi JS chạy" thường gặp luôn ở trạng thái cuối. Theme nên đặt trạng thái ẩn dưới html.ecx-js (chỉ có khi JS chạy) để khỏi phụ thuộc đoán tên lớp. */
