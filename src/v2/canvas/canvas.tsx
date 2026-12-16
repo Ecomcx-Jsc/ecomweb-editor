@@ -11,6 +11,7 @@ import { usePrefs } from "../prefs";
 import { CANVAS_CSS, CONTAINER_LABEL_CSS } from "./canvas-css";
 import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { applyDocumentAttrs } from "./document-attrs";
+import { absolutizeUrls, scopeThemeCss } from "./scope-css";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
@@ -224,15 +225,24 @@ function useCanvasStyles(doc: Document) {
     base.dataset.ecx = "canvas";
     base.textContent = CANVAS_CSS + CONTAINER_LABEL_CSS;
     add(base);
+    let alive = true;
     for (const s of host.canvasStyles ?? []) {
       if (typeof s === "string") {
         const l = doc.createElement("link");
         l.rel = "stylesheet";
         l.href = s;
         add(l);
+        // Như WordPress: CSS theme nhắm html/body/main/article/.site viết lại về phạm vi khung soạn. Đọc được (CORS) thì thay <link> bằng <style> đã viết lại; không thì giữ <link>.
+        fetch(s, { credentials: "omit" }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))).then((text) => {
+          if (!alive) return;
+          const st = doc.createElement("style");
+          st.textContent = scopeThemeCss(absolutizeUrls(text, new URL(s, doc.baseURI).toString()));
+          l.replaceWith(st);
+          nodes[nodes.indexOf(l)] = st;
+        }).catch(() => { /* giữ <link> */ });
       } else {
         const st = doc.createElement("style");
-        st.textContent = s.css;
+        st.textContent = scopeThemeCss(s.css);
         add(st);
       }
     }
@@ -255,7 +265,7 @@ function useCanvasStyles(doc: Document) {
       p.textContent = presetCss(host.presets, ":root");
       add(p);
     }
-    return () => nodes.forEach((n) => n.remove());
+    return () => { alive = false; nodes.forEach((n) => n.remove()); };
   }, [doc, head, host.canvasStyles, host.presets]);
 
   // Kiểu dáng khối (class ecx-s-…) gom từ mọi tài liệu đang mở — cùng hàm website dùng
