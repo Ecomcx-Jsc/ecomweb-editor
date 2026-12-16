@@ -34,9 +34,6 @@ const DOC = { type: "doc", content: [
 
 const PROPS = ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "margin-top", "margin-bottom", "text-transform"];
 // Phần tử so: [tên, selector trong nội dung bài]
-// Khoảng trống đã biết (ghi vào kết quả, không làm rớt): canvas căn giữa khối bằng lề tự động !important của từng khối (vỏ rộng hơn cột) nên lề riêng của theme
-// trên khối (ul { margin-left: 20px }) bị mất → bề rộng li lệch; ảnh trong canvas luôn bọc <figure> (website in <img> trần khi không có chú thích) → lề của img khác.
-const KNOWN_GAPS = /^(ul li\.width|ol li\.width|img\.margin-top)$/;
 const TARGETS: Array<[string, string]> = [["p", "p"], ["h2", "h2"], ["a", "p a"], ["ul li", "ul li"], ["ol li", "ol li"], ["blockquote", "blockquote"], ["img", "img"], ["button", ".ecx-button"]];
 
 const MEASURE = `([root, targets, props, title]) => {
@@ -98,18 +95,17 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
     await sbs.screenshot({ path: path.resolve(here, "../test-results/theme-parity-side-by-side.png") });
     await sbs.close();
 
-    const diffs: string[] = [], gaps: string[] = [];
+    const diffs: string[] = [];
     for (const name of ["h1", ...TARGETS.map((t) => t[0]), "column"]) {
       const a = edit[name], b = front[name];
       if (!a || !b) { diffs.push(`${name}: thiếu (${a ? "A" : "B"})`); continue; }
       for (const k of [...PROPS, "width"]) {
         const x = a[k], y = b[k];
         const same = k === "width" ? Math.abs((x as number) - (y as number)) <= 1 : x === y;
-        if (!same) (KNOWN_GAPS.test(`${name}.${k}`) ? gaps : diffs).push(`${name}.${k}: editor=${x} frontend=${y}`);
+        if (!same) diffs.push(`${name}.${k}: editor=${x} frontend=${y}`);
       }
     }
     await info.attach("diffs", { body: diffs.join("\n") || "none" });
-    info.annotations.push({ type: "known-gaps", description: gaps.join("; ") });
     expect(diffs, diffs.join("\n")).toEqual([]);
   });
 
