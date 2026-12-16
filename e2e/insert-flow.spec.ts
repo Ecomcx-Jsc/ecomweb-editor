@@ -73,7 +73,7 @@ test("nhúng link ngoài danh sách: hỏi nguồn trước, từ chối thì kh
   await page.goto("/?empty=1&content=1");
   await page.waitForFunction(() => (window as any).__ecx?.store);
   await page.evaluate(() => { const s = (window as any).__ecx.store; s.insert("root", null, 0, [{ id: "em", type: "embed", attrs: {}, children: [] }]); s.select(["em"]); (window as any).__allowAnswer = false; });
-  const input = page.locator("input[type=url]").first();
+  const input = page.frameLocator("iframe[data-ecx-canvas]").locator("input[type=url]").first(); // ô dán link nằm trong khung soạn (iframe)
   await input.fill("https://example.com/widget");
   await input.press("Enter");
   expect(await page.evaluate(() => (window as any).__allowCalls)).toEqual([{ directive: "frame-src", origin: "https://example.com" }]);
