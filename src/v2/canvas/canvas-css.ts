@@ -35,15 +35,15 @@ body.ecx-canvas-body { padding: 0; }
 :where(body.ecx-canvas-body) { background: #fff; }
 /* Khung bao + vùng soạn luôn ở trạng thái cuối của hiệu ứng: theme ẩn chúng tới khi JS chạy (opacity 0, dịch chuyển…) mà khung soạn không có JS đó */
 [data-ecx-wrapper], .ecx-canvas-root { opacity: 1 !important; visibility: visible !important; transform: none !important; animation: none !important; transition: none !important; clip-path: none !important; filter: none !important; }
-/* Khung bao theme dạng lưới nhiều cột (vd grid lg:grid-cols-[1fr_320px]): các ô phụ (thanh bên) không có trong trình soạn → vùng soạn dồn một cột, cột trống làm lệch. Bỏ lưới, vùng soạn phủ hết bề rộng khung bao. */
-[data-ecx-wrapper]:is(.grid, [class*="grid-cols"], [class*=":grid"]) { display: block !important; }
+/* Khung soạn PHẲNG như WordPress: khung bao của theme chỉ để kế thừa kiểu chữ/màu, không dựng lại bố cục trang (lưới, cột, thanh bên, sticky, float…). Chỉ áp lên phần tử khung bao, không lên .ecx-canvas-root hay khối nội dung (khối Bố cục hàng / Nhóm cần flex/grid thật). */
+[data-ecx-wrapper] { display: block !important; float: none !important; clear: both !important; position: static !important; inset: auto !important; width: auto !important; min-width: 0 !important; max-width: none !important; height: auto !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 0 !important; columns: auto !important; column-count: auto !important; gap: 0 !important; overflow: visible !important; grid-template: none !important; flex: none !important; }
 .ecx-edit-link { display: inline-block; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--ecx-ui, #1a597b); border-radius: 4px; background: #fff; color: var(--ecx-ui, #1a597b); font: 12px/1.6 system-ui, sans-serif; cursor: pointer; }
 .ecx-edit-link:hover { background: var(--ecx-ui, #1a597b); color: #fff; }
 /* HTML do website vẽ (khối theme/plugin): các lớp hiệu ứng "ẩn tới khi JS chạy" thường gặp luôn ở trạng thái cuối. Theme nên đặt trạng thái ẩn dưới html.ecx-js (chỉ có khi JS chạy) để khỏi phụ thuộc đoán tên lớp. */
 .ecx-server-html [class*="stagger"], .ecx-server-html [class*="reveal"], .ecx-server-html [class*="animate"], .ecx-server-html [class*="fade-"], .ecx-server-html [class*="aos"], .ecx-server-html [data-aos] { opacity: 1 !important; visibility: visible !important; transform: none !important; animation: none !important; transition: none !important; }
 .ecx-canvas-root { min-height: 100vh; padding: 52px clamp(1rem, 4vw, 3rem) 40vh; box-sizing: border-box; outline: none; }
 /* --ecx-canvas-col: bề rộng cột của khung soạn; KHÔNG đổi --ecx-content-width (nhóm "giữ chữ theo cột" của nội dung dùng biến đó) */
-.ecx-canvas-root > * { max-width: var(--ecx-canvas-col, var(--ecx-content-width, 760px)); }
+.ecx-canvas-root > * { max-width: var(--ecx-canvas-col, var(--ecx-content-width, 820px)); }
 /* Cột chữ căn giữa bằng lề tự động !important (như bố cục "constrained" của website): theme xoá lề của đoạn văn (.prose p { margin: 1rem 0 0 }) không làm đoạn lệch khỏi tiêu đề. Khối rộng / toàn trang / trôi trái-phải có lề riêng. */
 .ecx-canvas-root > :not(.ecx-align-wide, .ecx-align-full, .ecx-align-left, .ecx-align-right) { margin-left: auto !important; margin-right: auto !important; }
 /* Mặc định của trình soạn: độ ưu tiên chỉ bằng "1 class" (:where) — đứng sau dòng trên nên thắng nó, nhưng CSS theme nạp sau (vd .ecx-template > * { max-width: 960px }) thắng lại, như trên website */
@@ -52,7 +52,7 @@ body.ecx-canvas-body { padding: 0; }
 /* Header/footer trong template: mặc định rộng hết (cùng mức ưu tiên — theme giới hạn bề rộng phần con của template thì canvas theo) */
 :where(.ecx-canvas-root) > .ecx-template-part { max-width: none; }
 /* Template rộng (full-width / canvas có sẵn): như website — chữ vẫn ở cột chữ, khối Rộng / Toàn trang mới tràn ra */
-.ecx-canvas-root.is-wide { --ecx-canvas-col: var(--ecx-content-width, 760px); }
+.ecx-canvas-root.is-wide { --ecx-canvas-col: var(--ecx-content-width, 820px); }
 /* Template (theme dựng bằng khối): website không giới hạn bề rộng khối con và không có lề soạn — canvas làm y hệt, theme tự quyết bằng CSS của nó
    (chỉ đổi giá trị mặc định của biến, nên CSS theme vẫn thắng nếu có đặt max-width cho .ecx-template > *). */
 .ecx-canvas-root.ecx-template, .ecx-canvas-root.entry-content { --ecx-canvas-col: none; padding-left: 0; padding-right: 0; }
@@ -62,7 +62,7 @@ body.ecx-canvas-body { padding: 0; }
    Bài (.entry-content): ô tiêu đề nằm trên khối đầu nên đã đủ chỗ — giữ 0 như website (thêm khoảng làm khung bao của trang bài lệch so với lúc mở) */
 .ecx-canvas-root.entry-content { padding-top: 0; }
 /* Vùng bài của template full-width / canvas có sẵn (.ecx-layout-constrained): cột chữ + lề hai bên như website */
-.ecx-canvas-root.ecx-canvas-root.ecx-layout-constrained { --ecx-canvas-col: var(--ecx-content-width, 760px); padding-left: var(--ecx-gutter, 1.25rem); padding-right: var(--ecx-gutter, 1.25rem); }
+.ecx-canvas-root.ecx-canvas-root.ecx-layout-constrained { --ecx-canvas-col: var(--ecx-content-width, 820px); padding-left: var(--ecx-gutter, 1.25rem); padding-right: var(--ecx-gutter, 1.25rem); }
 .ecx-canvas-root.ecx-layout-constrained > :is(.ecx-nested, .ecx-cover, [data-type="columns"]):not(.ecx-align-wide, .ecx-align-full) { max-width: var(--ecx-canvas-col); }
 :where(.ecx-canvas-root.ecx-template, .ecx-canvas-root.entry-content) > :is(.ecx-nested, .ecx-cover, [data-type="columns"]) { max-width: none; }
 /* Khối "Rộng" / "Toàn trang" (align wide/full): bề rộng và lề âm do style.css của @ecomcx/ecomweb-content (như website), canvas chỉ bỏ giới hạn */

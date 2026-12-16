@@ -1,6 +1,6 @@
 import { collectStyles, controlsCss, normalizeStyle, presetCss, tableRowCss, type BlockStyle } from "@ecomcx/ecomweb-content";
 import { blockAssets, blockControls, blockReadyFns, onBlockPanelsChange } from "../../shared/panel-store";
-import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { createPortal } from "react-dom";
 import { FRAME_WIDTH, frameFit } from "./fit";
@@ -144,7 +144,7 @@ function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOn
   useTableRangeSelect(doc);
   const hasRange = useRangeHighlight(doc);
   return (
-    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
+    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} style={host.contentMaxWidth ? ({ "--ecx-content-width": host.contentMaxWidth } as CSSProperties) : undefined} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
       onDoubleClick={() => { if (ui.zoomOut) zoomIn(store, ui); }}
       onMouseDown={(e) => {
         if (readOnly) return;

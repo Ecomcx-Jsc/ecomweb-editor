@@ -34,6 +34,25 @@ test.describe("bố cục + hiệu ứng", () => {
     expect(top).toBe("IFRAME");
   });
 
+  for (const w of ["grid", "flex"]) test(`khung bao theme ${w}: khung soạn phẳng, phủ hết bề rộng, nội dung ≤ bề rộng đọc, Bố cục hàng vẫn 2 cột`, async ({ page }) => {
+    const c = await open(page, `?doc=post&wrapper=${w}`);
+    await clickEnd(c, "Đoạn thứ hai.");
+    await insertVia(page, "cot 50");
+    const r = await c.locator("body").evaluate((body) => {
+      const w = [...body.querySelectorAll("[data-ecx-wrapper]")].map((e) => { const s = getComputedStyle(e), b = e.getBoundingClientRect(); return { d: s.display, p: s.position, w: b.width }; });
+      const root = body.querySelector(".ecx-canvas-root")!.getBoundingClientRect(), p = body.querySelector(".ecx-canvas-root > p")!.getBoundingClientRect();
+      return { w, root: root.width, body: body.clientWidth, p: p.width, left: p.left - root.left, right: root.right - p.right };
+    });
+    expect(r.w.every((e) => e.d === "block" && e.p === "static" && Math.abs(e.w - r.body) < 2)).toBe(true);
+    expect(Math.abs(r.root - r.body)).toBeLessThan(2);
+    expect(r.p).toBeLessThanOrEqual(820);
+    expect(Math.abs(r.left - r.right)).toBeLessThan(2);
+    const cols = c.locator(".ecx-columns").first();
+    expect(await cols.evaluate((e) => getComputedStyle(e).display)).toMatch(/flex|grid/);
+    const [a, b] = await cols.locator(":scope > *").evaluateAll((els) => els.slice(0, 2).map((e) => e.getBoundingClientRect().left));
+    expect(b).toBeGreaterThan(a + 50);
+  });
+
   test("lưới trên điện thoại: ô trống không làm khung canvas tràn ngang", async ({ page }) => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");

@@ -32,6 +32,8 @@ export interface EditorHost {
    * theo cấu trúc trang (`#x .content p em`, biến CSS đặt trên div.site) nên canvas phải dựng đúng chuỗi đó.
    */
   canvasWrapper?: Array<{ tag: string; attrs?: Record<string, string> }>;
+  /** Khung soạn: bề rộng đọc tối đa của cột nội dung (vd "720px", "65ch"); căn giữa. Mặc định 820px. Khung bao theme luôn phẳng (không lưới/cột/thanh bên). */
+  contentMaxWidth?: string;
   /** Class thêm cho vùng nội dung của khung soạn (vd "prose max-w-none") — như phần tử nội dung trên website. */
   canvasContentClass?: string;
   /** Class thật của <h1> tiêu đề bài trên website (vd "text-4xl font-bold leading-tight") — theme Tailwind khai để ô tiêu đề đo đúng cỡ chữ. Không có → đo <h1> trần, thiếu kiểu thì dự phòng 2em/700. */
