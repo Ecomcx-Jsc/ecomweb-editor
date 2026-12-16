@@ -33,3 +33,4 @@ test-results/
 playwright-report/
 .DS_Store
 playground/public/_theme-*.css
+playground/public/_vinuni.css
