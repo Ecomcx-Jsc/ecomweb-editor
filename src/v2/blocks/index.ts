@@ -10,7 +10,7 @@ import { textBlocks } from "./text";
 import { themeBlocks } from "./theme";
 import { formBlocks } from "./form";
 import { widgetBlocks } from "./widgets";
-import { blockExampleMakers } from "../core/block-examples";
+import { blockExampleMakers, fillEmpty } from "../core/block-examples";
 import { blockDescription } from "../ui/block-descriptions";
 
 /** Tên khối theo ngôn ngữ giao diện (khối có nhãn trong bộ chữ). */
@@ -51,7 +51,7 @@ export function coreBlockTypes(labels: V2Labels): BlockType[] {
     // Biến thể đứng riêng (Hàng ngang / Xếp dọc / Lưới) theo ngôn ngữ
     // Icon 2 lớp của bộ lõi (block-icons.tsx); biến thể dùng icon riêng nếu có, không thì icon của khối
     const icon = BLOCK_ICONS[t.name] ?? t.icon;
-    const variations = t.variations?.map((v) => { const vt = str(names[`${t.name}/${v.name}`]); return { ...v, ...(vt ? { title: vt } : {}), icon: BLOCK_ICONS[v.name] ?? (t.name === "columns" ? columnsIcon(v.name) : undefined) ?? (BLOCK_ICONS[t.name] ? icon : v.icon) }; });
+    const variations = t.variations?.map((v) => { const vt = str(names[`${t.name}/${v.name}`]); const vex = v.example ?? examples[`${t.name}/${v.name}`] ?? (v.create ? () => fillEmpty(v.create!(), labels.lang) : undefined); return { ...v, ...(vex ? { example: vex } : {}), ...(vt ? { title: vt } : {}), icon: BLOCK_ICONS[v.name] ?? (t.name === "columns" ? columnsIcon(v.name) : undefined) ?? (BLOCK_ICONS[t.name] ? icon : v.icon) }; });
     // Nhóm rộng hết trang có khung nội dung = Section (ô "Section" ở bảng chèn): bảng phải ghi đúng tên người dùng vừa chèn
     const titleOf = t.name === "group" ? (a: Record<string, unknown>) => (a.align === "full" && a.constrained === true ? str(names["group/section"]) : undefined) : t.titleOf;
     const aliases = [...new Set([t.title, key ? String(labels[key]) : "", ...(t.aliases ?? [])].filter((x) => x && x !== title))];

@@ -182,7 +182,7 @@ function PostAuthorEdit({ blockProps }: BlockEditProps) {
 }
 function PostTermsEdit({ block, blockProps }: BlockEditProps) {
   const d = useDynamic();
-  const names = d.post?.terms?.length ? d.post.terms : block.attrs.taxonomy === "post_tag" ? ["Thẻ A", "Thẻ B"] : ["Chuyên mục A", "Chuyên mục B"];
+  const names = d.post?.terms?.length ? d.post.terms : block.attrs.taxonomy === "post_tag" ? ["Mẹo hay", "Quà tặng"] : ["Tin tức", "Hướng dẫn"];
   const sep = String(block.attrs.separator ?? ", ");
   // website dựng mỗi mục là <a rel="tag"> (TermLinks) → canvas cũng là liên kết để ăn đúng kiểu liên kết của theme
   return <p {...merge(blockProps, "ecx-post-terms")}>{names.map((n, i) => <span key={i}>{i > 0 && sep}<a href="#" rel="tag" onClick={(e) => e.preventDefault()}>{n}</a></span>)}</p>;
@@ -203,7 +203,8 @@ function QueryTotalEdit({ blockProps, block }: BlockEditProps) {
 }
 function TermListEdit({ block, blockProps }: BlockEditProps) {
   const cloud = block.attrs.display === "cloud";
-  const sample = block.attrs.taxonomy === "post_tag" ? ["Thẻ A", "Thẻ B", "Thẻ C"] : ["Chuyên mục A", "Chuyên mục B", "Chuyên mục C"];
+  const en = useEditor().labels.lang === "en";
+  const sample = block.attrs.taxonomy === "post_tag" ? (en ? ["Gifts", "Tips", "New"] : ["Quà tặng", "Mẹo hay", "Mới về"]) : en ? ["News", "Offers", "Guides"] : ["Tin tức", "Khuyến mãi", "Hướng dẫn"];
   const n = (i: number) => (block.attrs.showCount ? ` (${3 - i})` : "");
   return cloud
     ? <p {...merge(blockProps, "ecx-term-list is-cloud")}>{sample.map((x, i) => <span key={x} style={{ marginRight: "0.5em", fontSize: `${1.3 - i * 0.2}em` }}>{x}{n(i)}</span>)}</p>
@@ -218,10 +219,12 @@ function IconEdit({ block, blockProps }: BlockEditProps) {
   const shape = block.attrs.iconStyle === "circle" || block.attrs.iconStyle === "square" ? block.attrs.iconStyle : undefined;
   return <div {...merge(blockProps, "ecx-icon-block", align(block.attrs))}><span className={`ecx-icon-shape${shape ? ` is-${shape}` : ""}`} data-ecx-tip={typeof block.attrs.tooltip === "string" && block.attrs.tooltip.trim() ? block.attrs.tooltip.trim().slice(0, 120) : undefined} style={shape ? ({ "--ecx-icon-pad-auto": `${Math.round(size * 0.4)}px` } as CSSProperties) : undefined}><IconSvg name={resolveIcon(block.attrs.name) ? block.attrs.name : "star"} size={size} stroke={stroke} /></span></div>;
 }function PageListEdit({ blockProps }: BlockEditProps) {
-  return <nav {...merge(blockProps, "ecx-page-list")}><ul><li>Trang A<ul><li>Trang con</li></ul></li><li>Trang B</li></ul></nav>;
+  const en = useEditor().labels.lang === "en";
+  return <nav {...merge(blockProps, "ecx-page-list")}><ul><li>{en ? "About us" : "Giới thiệu"}<ul><li>{en ? "Our team" : "Đội ngũ"}</li></ul></li><li>{en ? "Contact" : "Liên hệ"}</li></ul></nav>;
 }
 function ArchivesEdit({ block, blockProps }: BlockEditProps) {
-  return <ul {...merge(blockProps, "ecx-archives")}>{["11/2026", "10/2026"].map((m, i) => <li key={m}>{m}{block.attrs.showCount === false ? "" : ` (${4 - i})`}</li>)}</ul>;
+  const months = [0, 1].map((k) => { const d = new Date(); d.setMonth(d.getMonth() - k, 1); return `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; });
+  return <ul {...merge(blockProps, "ecx-archives")}>{months.map((m, i) => <li key={m}>{m}{block.attrs.showCount === false ? "" : ` (${4 - i})`}</li>)}</ul>;
 }
 /** Cùng markup / class với khu bình luận của website (theme-sdk Comments) → CSS của theme tô canvas như website: 1 bình luận mẫu + form. */
 function CommentsEdit({ block, blockProps }: BlockEditProps) {
@@ -284,10 +287,11 @@ function BreadcrumbsEdit({ block, blockProps, labels }: BlockEditProps) {
 function PostNavigationEdit({ block, blockProps, labels }: BlockEditProps) {
   const t = useMsgs("blocks");
   const titles = block.attrs.showTitle !== false;
+  const d = useDynamicData();
   return (
     <nav {...(merge(blockProps, "ecx-post-navigation") as object)}>
-      <a className="ecx-post-navigation-prev"><span>{t.previous}</span>{titles && <strong>{t.previousPostTitle}</strong>}</a>
-      <a className="ecx-post-navigation-next"><span>{t.next}</span>{titles && <strong>{t.nextPostTitle}</strong>}</a>
+      <a className="ecx-post-navigation-prev"><span>{t.previous}</span>{titles && <strong>{d.posts?.[1]?.title ?? t.previousPostTitle}</strong>}</a>
+      <a className="ecx-post-navigation-next"><span>{t.next}</span>{titles && <strong>{d.posts?.[2]?.title ?? t.nextPostTitle}</strong>}</a>
     </nav>
   );
 }
@@ -503,7 +507,8 @@ function QueryFilterEdit({ block, blockProps }: BlockEditProps) {
   const a = block.attrs;
   const style = ["none", "links", "chips", "select", "checks"].includes(String(a.termStyle)) ? String(a.termStyle) : "links";
   const choices = useChoices("term", { taxonomy: String(a.taxonomy ?? "") });
-  const names = (a.taxonomy ? choices : null)?.map((c) => c.label).slice(0, 8) ?? ["Danh mục 1", "Danh mục 2", "Danh mục 3"];
+  const en = useEditor().labels.lang === "en";
+  const names = (a.taxonomy ? choices : null)?.map((c) => c.label).slice(0, 8) ?? (en ? ["News", "Offers", "Guides"] : ["Tin tức", "Khuyến mãi", "Hướng dẫn"]);
   return (
     <div {...merge(blockProps, "ecx-query-filter")}>
       {style === "select" && <select tabIndex={-1} aria-label={String(a.taxonomy ?? "")}><option>{String(a.allLabel || t.filterAll)}</option></select>}
@@ -596,6 +601,7 @@ export function themeBlocks(): BlockType[] {
       attributes: { inherit: { type: "boolean", default: true }, postType: { type: "string", default: "post" }, perPage: { type: "integer", default: 10, min: 1, max: 100 }, category: { type: "string" }, tag: { type: "string" }, taxonomy: { type: "string" }, term: { type: "string" }, terms: { type: "string" }, termMode: { type: "string", enum: ["any", "all", "none"], default: "any" }, source: { type: "string", enum: ["latest", "manual", "related"], default: "latest" }, include: { type: "string" }, metaKey: { type: "string" }, metaCompare: { type: "string", enum: ["=", "!=", ">", ">=", "<", "<=", "LIKE", "EXISTS", "NOT EXISTS"], default: "=" }, metaValue: { type: "string" }, dateRange: { type: "string", enum: ["any", "7", "30", "90", "365"], default: "any" }, after: { type: "string" }, before: { type: "string" }, parent: { type: "integer", min: 1 }, offset: { type: "integer", min: 0, max: 1000 }, excludeCurrent: { type: "boolean", default: true }, authorCurrent: { type: "boolean", default: false }, urlFilters: { type: "boolean", default: false }, orderBy: { type: "string", enum: ["date", "title", "modified", "menu_order", "comment_count", "rand"], default: "date" }, order: { type: "string", enum: ["desc", "asc"], default: "desc" }, authorId: { type: "integer", min: 1 }, search: { type: "string" }, exclude: { type: "string" }, sticky: { type: "string", enum: ["any", "only", "exclude"], default: "any" }, orderByMeta: { type: "string" }, paginate: { type: "boolean", default: false } },
       // Mới chèn: chưa có khuôn → hỏi kiểu hiển thị trước (Danh sách / Lưới / Thẻ có ảnh)
       create: () => makeBlock("query", { inherit: true }, []),
+      example: () => makeBlock("query", { inherit: true }, QUERY_LAYOUTS.cards()),
       supports: { style: true, className: true },
     },
     { name: "postTemplate", title: "Khuôn mỗi bài", icon: LayoutTemplate, kind: "container", edit: PostTemplateEdit, hidden: true, attributes: { layout: { type: "string", enum: ["list", "grid", "carousel"], default: "list" }, columns: { type: "integer", default: 3, min: 1, max: 6 }, columnsTablet: { type: "integer", min: 1, max: 6 }, columnsMobile: { type: "integer", min: 1, max: 4 }, gap: { type: "string" }, arrows: { type: "boolean", default: true } }, structure: { parents: ["query"] } },

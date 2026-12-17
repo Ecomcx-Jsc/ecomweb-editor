@@ -61,6 +61,8 @@ export interface BlockType {
   description?: string;
   icon?: ComponentType<{ className?: string }>;
   category?: BlockCategory;
+  /** Nguồn khối: lõi (mặc định) hoặc plugin đăng ký — hiện ở thẻ xem trước. */
+  source?: "core" | "plugin";
   /** Từ khoá tìm (không dấu). */
   keywords?: string;
   /** Tên khác (vd tên tiếng Việt cũ) — tìm bằng tên này vẫn ra khối ở hạng như tên chính. */

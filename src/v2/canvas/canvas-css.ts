@@ -388,6 +388,12 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-carousel-nav button[aria-current="true"] { border-color: var(--ecx-ui); background: var(--ecx-ui); color: #fff; }
 .ecx-carousel-nav button:disabled { opacity: .4; cursor: default; }
 .ecx-carousel-nav .ecx-icon { width: 16px; height: 16px; }
+/* Xem trước (thẻ khối, thư viện mẫu): không chừa chỗ cho thanh công cụ / khoảng trống cuối — cao đúng bằng nội dung để co vừa khung */
+[data-ecx-preview] .ecx-canvas-col { min-height: 0; display: flow-root; padding-block: 10px; }
+[data-ecx-preview] .ecx-canvas-root { padding-top: 0; }
+[data-ecx-preview] .ecx-canvas-fill { display: none; }
+[data-ecx-preview] :is(.ecx-appender, .ecx-default-appender) { display: none !important; }
+[data-ecx-preview] .ecx-block.ecx-column, [data-ecx-preview] .ecx-canvas-root .ecx-table :is(td, th) { outline: 0 !important; }
 [data-ecx-preview] .ecx-add-item, [data-ecx-preview] .ecx-carousel-nav, [data-ecx-preview] .ecx-countdown-setup, [data-ecx-preview] .ph-list-add { display: none !important; }
 .ecx-icon-list > li.is-item-active { outline: 2px solid var(--ecx-ui); outline-offset: 2px; border-radius: 4px; }
 .ecx-countdown-setup { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; padding: 8px 10px; border: 1px dashed color-mix(in srgb, currentColor 25%, transparent); border-radius: 8px; font: 12px/1.3 var(--ecx-ui-font); }

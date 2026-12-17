@@ -11,6 +11,7 @@ import { Canvas, type Device } from "./canvas/canvas";
 import { EditorContext, EditorUi, useEditor, useEditorState, useUiTick, type EditorContextValue } from "./context";
 import type { EditorHost } from "./core/host";
 import { setPreviewRenderer } from "./ui/block-live-preview";
+import { previewDynamic } from "./core/block-examples";
 import { InserterPanel, InserterPopover } from "./ui/inserter";
 import { CommandPalette } from "./ui/command-palette";
 import { SectionAdder } from "./ui/section-adder";
@@ -155,8 +156,8 @@ export async function saveAll(ctx: EditorContextValue, saveRoot?: (content: Retu
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-function renderPreviewCanvas(ctx: EditorContextValue, value: { version: number; blocks: unknown[] }) {
-  return <EditorProvider value={value} kind="pattern-preview" registry={ctx.registry} labels={ctx.labels} host={{ ...ctx.host, documents: undefined, ai: undefined }}><Canvas preview /></EditorProvider>;
+function renderPreviewCanvas(ctx: EditorContextValue, value: { version: number; blocks: unknown[] }, store?: EditorStore) {
+  return <EditorProvider value={value} store={store} kind="pattern-preview" registry={ctx.registry} labels={ctx.labels} host={{ ...ctx.host, documents: undefined, ai: undefined, queryPosts: undefined, dynamic: previewDynamic(ctx.labels.lang) }}><Canvas preview readOnly /></EditorProvider>;
 }
 setPreviewRenderer(renderPreviewCanvas);
 

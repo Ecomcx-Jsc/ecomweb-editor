@@ -120,6 +120,7 @@ export function syncPluginBlocks(registry: BlockTypeRegistry): () => void {
         title: t(def.title),
         description: def.description ? t(def.description) : undefined,
         icon: o.icon ?? Blocks,
+        source: "plugin",
         templateOnly: o.templateOnly,
         ...(o.styleGroups ? { supports: { style: o.styleGroups.length ? o.styleGroups : false } } : {}),
         // Không có xem trước riêng: core tự sinh ô giữ chỗ từ thuộc tính (plugin cũ không sửa gì vẫn có)

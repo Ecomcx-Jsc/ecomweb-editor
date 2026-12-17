@@ -21,11 +21,19 @@ test("bảng chèn: rê qua mọi khối đều có xem trước thật", async 
     const frame = live.locator("iframe.ecx-canvas-frame");
     try {
       await expect(frame).toBeVisible({ timeout: 4000 });
-      const box = await page.locator(".ecx-block-preview").boundingBox();
-      const vp = page.viewportSize()!;
-      if (!box || box.x < 0 || box.y < 0 || box.x + box.width > vp.width || box.y + box.height > vp.height) throw new Error("thẻ tràn màn hình");
-      await expect.poll(async () => frame.contentFrame().locator("body *").count(), { timeout: 4000 }).toBeGreaterThan(0);
-      await expect.poll(async () => (await frame.contentFrame().locator("body").evaluate((b) => b.scrollHeight)), { timeout: 4000 }).toBeGreaterThan(8);
+      await expect(live.locator(".ecx-bp-page[data-ready]")).toHaveCount(1, { timeout: 4000 });
+      await page.waitForTimeout(120);
+      const m = await page.evaluate(() => {
+        const q = (s: string) => document.querySelector(s) as HTMLElement;
+        const st = q(".ecx-block-preview-live").getBoundingClientRect(), pg = q(".ecx-bp-page").getBoundingClientRect(), card = q(".ecx-block-preview").getBoundingClientRect();
+        const col = (q(".ecx-bp-page iframe") as HTMLIFrameElement).contentDocument!.querySelector(".ecx-canvas-col")!;
+        return { st: [st.top, st.bottom, st.left, st.right, st.height], pg: [pg.top, pg.bottom, pg.left, pg.right], card: [card.left, card.top, card.right, card.bottom], colH: col.getBoundingClientRect().height, vw: innerWidth, vh: innerHeight, frames: document.querySelectorAll(".ecx-block-preview iframe").length };
+      });
+      if (m.card[0] < 0 || m.card[1] < 0 || m.card[2] > m.vw || m.card[3] > m.vh) throw new Error("thẻ tràn màn hình");
+      if (!(m.colH > 8)) throw new Error(`nội dung cao ${m.colH}px`);
+      if (m.st[4] < 80 || m.st[4] > 240) throw new Error(`vùng xem trước cao ${m.st[4]}px, ngoài 80–240`);
+      if (m.pg[0] < m.st[0] - 1 || m.pg[1] > m.st[1] + 1 || m.pg[2] < m.st[2] - 1 || m.pg[3] > m.st[3] + 1) throw new Error("nội dung nằm ngoài khung (bị cắt)");
+      if (m.frames !== 1) throw new Error(`có ${m.frames} khung xem trước (phải dùng lại một khung)`);
     } catch (e) { bad.push(`${key}: ${(e as Error).message.split("\n")[0]}`); }
   }
   expect(bad, bad.join("\n")).toEqual([]);

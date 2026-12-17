@@ -1,4 +1,4 @@
-import { LiveBlockPreview } from "./block-live-preview";
+import { BlockPreviewCard } from "./block-live-preview";
 import { slideTabs } from "./sliding-tabs";
 import { freshWithDefaults } from "../core/block-presets";
 import { leavesItem } from "../core/structure";
@@ -33,6 +33,8 @@ export interface InsertOption {
   create(): BNode;
   /** Khối mẫu cho thẻ xem trước (không có → create). */
   example?(): BNode;
+  /** Nguồn khối (plugin đăng ký hoặc lõi) — hiện ở thẻ xem trước. */
+  source?: string;
   /** Lệnh riêng thay vì chèn khối (vd "ai-write" mở hộp Viết bằng AI). */
   action?: "ai-write";
 }
@@ -54,7 +56,7 @@ export function useInsertOptions(): InsertOption[] {
       const tpl = t.templateOnly || (t.category === "theme" && !PAGE_THEME_BLOCKS.has(t.name));
       if (t.hidden || hide.has(t.name)) continue;
       if (!host.showAllBlocks && (LEGACY_BLOCKS.has(t.name) || (tpl && host.scope !== "template"))) continue;
-      out.push({ key: t.name, title: t.title, description: t.description, icon: t.icon, keywords: t.keywords ?? "", aliases: t.aliases, category: t.category ?? "other", type: t.name, create: () => registry.create(t.name), example: () => registry.example(t.name) });
+      out.push({ key: t.name, title: t.title, description: t.description, icon: t.icon, keywords: t.keywords ?? "", aliases: t.aliases, category: t.category ?? "other", source: t.source, type: t.name, create: () => registry.create(t.name), example: () => registry.example(t.name) });
       for (const v of t.variations ?? []) {
         if (!v.create || (v.legacy && !host.showAllBlocks)) continue;
         out.push({ key: `${t.name}/${v.name}`, title: v.standalone ? v.title : `${t.title} ${v.title}`, description: v.description, icon: v.icon ?? t.icon, keywords: `${t.keywords ?? ""} ${v.keywords ?? ""}`, category: t.category ?? "other", type: t.name, create: v.create, example: v.example });
@@ -314,6 +316,8 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
   const [query, setQuery] = useState(initialQuery ?? "");
   const [tab, setTab] = useState<"blocks" | "patterns" | "media">("blocks");
   const [hover, setHover] = useState<{ o: InsertOption; rect: DOMRect; y: number } | null>(null);
+  const shown = useRef(false); // khung xem trước đã dựng thì giữ lại (ẩn) để dùng lại cho khối kế
+  if (hover) shown.current = true;
   const results = rankOptions(options, query);
   const catLabel: Record<string, string> = { text: labels.catText, media: labels.catMedia, design: labels.catDesign, widgets: labels.catWidgets, theme: labels.catTheme, embed: labels.catEmbed };
   const p = usePrefs(ctx.prefs);
@@ -361,15 +365,7 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
   };
   return (
     <div ref={panelRef} className="ecx-inserter-panel" role="dialog" aria-label={labels.addBlock} onMouseLeave={() => setHover(null)}>
-      {hover && (
-        // Thẻ xem trước khi rê chuột: biểu tượng, tên, mô tả của khối
-        <div className="ecx-block-preview" role="tooltip" id="ecx-block-preview-tip" style={{ left: Math.round(Math.max(8, Math.min(hover.rect.right + 8, window.innerWidth - 320 - 8))), top: Math.round(Math.max(8, Math.min(hover.y, window.innerHeight - 340))) }}>
-          {hover.o.icon ? <hover.o.icon className="ecx-icon" /> : <Blocks className="ecx-icon" />}
-          <strong>{hover.o.title}</strong>
-          <LiveBlockPreview id={hover.o.key} create={hover.o.example ?? hover.o.create} />
-          <p>{hover.o.description ?? blockDescription(hover.o.type, labels.lang) ?? ""}</p>
-        </div>
-      )}
+      {(hover || shown.current) && <BlockPreviewCard target={hover ? { key: hover.o.key, title: hover.o.title, description: hover.o.description ?? blockDescription(hover.o.type, labels.lang), icon: hover.o.icon, category: hover.o.category, source: hover.o.source, create: hover.o.example ?? hover.o.create } : null} anchor={hover ? { left: hover.rect.right + 8, y: hover.y } : null} />}
       <div ref={slideTabs} className="ecx-tabs">
         <div className="ecx-tablist" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "blocks"} className={tab === "blocks" ? "is-active" : undefined} onClick={() => setTab("blocks")}>{labels.blocks}</button>
