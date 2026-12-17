@@ -40,7 +40,7 @@ export interface CanvasProps {
   stylePreviewCss?: string | null;
 }
 
-const SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="ecx-canvas-body"></body></html>`;
+const SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title></head><body class="ecx-canvas-body"></body></html>`;
 
 /** Khung soạn: iframe mang CSS của website → soạn thấy đúng phông, màu, khoảng cách; media query theo bề rộng thiết bị. */
 export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, header, fluid, after, preview, readOnly, stylePreviewCss }: CanvasProps) {
@@ -70,6 +70,14 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     setDoc(d);
     ui.bump();
   }, [ui, preview]);
+
+  // WCAG 3.1.1 / 2.4.2: tài liệu của khung soạn mang ngôn ngữ nội dung và tiêu đề (axe html-has-lang, document-title)
+  const frameLang = host.contentLang || labels.lang;
+  useEffect(() => {
+    if (!doc) return;
+    doc.documentElement.lang = frameLang || "vi";
+    doc.title = labels.canvas;
+  }, [doc, frameLang, labels.canvas]);
 
   // srcDoc có thể đã nạp xong trước khi React gắn onLoad
   useLayoutEffect(() => {
