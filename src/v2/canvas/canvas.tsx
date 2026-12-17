@@ -4,7 +4,7 @@ import { blockAssets, blockControls, blockReadyFns, onBlockPanelsChange } from "
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { createPortal } from "react-dom";
-import { DEFAULT_BREAKPOINTS, FRAME_WIDTH, MIN_FIT, frameFit } from "./fit";
+import { DEFAULT_BREAKPOINTS, FRAME_WIDTH, frameFit } from "./fit";
 import { DocBlocks, TailOverlay } from "./block-list";
 import { BLOCKS_MIME, blocksFromClipboard, serializeBlocks } from "../core/clipboard";
 import { DocScopeProvider, useEditor, useEditorState, useUiTick } from "../context";
@@ -44,7 +44,7 @@ const SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 
 /** Khung soạn: iframe mang CSS của website → soạn thấy đúng phông, màu, khoảng cách; media query theo bề rộng thiết bị. */
 export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, header, fluid, after, preview, readOnly, stylePreviewCss }: CanvasProps) {
-  const { ui, labels, host } = useEditor();
+  const { ui, labels, host, prefs } = useEditor();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -120,17 +120,17 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
   // Không truyền device → theo khổ dùng chung của trình soạn (DeviceSwitcher, tab Kiểu dáng)
   const device = deviceProp ?? ui.device;
   // Thu nhỏ: khung soạn vẽ ở cỡ thật (máy tính 1440) rồi thu bằng transform → toạ độ kéo thả / thanh công cụ tự tính theo tỉ lệ
-  const { width, fit, zoom: zo } = frameFit(device, wrapW, ui.zoomOut, { ...DEFAULT_BREAKPOINTS, ...host.breakpoints }, winW, ui.fitFrame);
+  const exactView = usePrefs(prefs).exactView;
+  const { width, fit, zoom: zo } = frameFit(device, wrapW, ui.zoomOut, { ...DEFAULT_BREAKPOINTS, ...host.breakpoints }, winW, exactView);
   const zoom = fit * zo;
-  const canFit = device === "desktop" && (ui.fitFrame || (!!width && fit < MIN_FIT));
   const style = zoom === 1 ? { width: width ? `${width}px` : "100%" }
     : { width: width ? `${width}px` : `${100 / zoom}%`, height: wrapH > 0 && device === "desktop" ? `${wrapH / zoom}px` : `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: device === "desktop" ? "top left" : "top center", flex: "none" };
   return (
     <div ref={wrapRef} className={["ecx-canvas-wrap", `is-${device}`, zo !== 1 && "is-zoomed-out", fit !== 1 && "is-fitted", className].filter(Boolean).join(" ")}>
       <iframe ref={frameRef} className="ecx-canvas-frame" title={labels.canvas} srcDoc={SRC_DOC} onLoad={onLoad}
         style={style} {...(preview ? { "data-ecx-preview": "" } : { "data-ecx-canvas": "" })} />
-      {canFit && !preview && (
-        <button type="button" className="ecx-canvas-fit" aria-pressed={ui.fitFrame} title={labels.fitFrameHint} onClick={() => ui.setFitFrame(!ui.fitFrame)}>{labels.fitFrame}</button>
+      {device === "desktop" && fit < 0.995 && !preview && (
+        <div className="ecx-canvas-fit" role="status" title={labels.exactViewHint}>{labels.scaledTo.replace("{n}", String(Math.round(fit * 100)))}</div>
       )}
       {ui.canvasBroken && (
         <div className="ecx-canvas-notice" role="alert">

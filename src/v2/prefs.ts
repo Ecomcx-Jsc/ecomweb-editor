@@ -27,13 +27,15 @@ export interface EditorPrefs {
   hiddenBlockTypes: string[];
   /** Soạn bằng khối hoặc sửa thẳng mã (JSON nội dung). */
   mode: "visual" | "code";
+  /** Khổ Máy tính: "Xem đúng như website" — vẽ ở bề rộng cửa sổ rồi thu cho vừa (bố cục giống website, chữ nhỏ hơn). */
+  exactView: boolean;
   /** Số lần chèn theo loại khối (mục "Dùng nhiều"). */
   insertCounts: Record<string, number>;
 }
 
 export const DEFAULT_PREFS: EditorPrefs = {
   fixedToolbar: false, distractionFree: false, spotlight: false, fullscreen: false, showListView: false, showBreadcrumbs: true,
-  keepCaretInsideBlock: false, showIconLabels: false, mostUsedBlocks: true, hiddenBlockTypes: [], mode: "visual", insertCounts: {},
+  keepCaretInsideBlock: false, showIconLabels: false, mostUsedBlocks: true, hiddenBlockTypes: [], mode: "visual", exactView: false, insertCounts: {},
 };
 
 export interface PrefsStorage {

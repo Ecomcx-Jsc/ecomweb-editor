@@ -315,12 +315,16 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
 
 /** Chọn khổ màn hình đang soạn (máy tính / máy tính bảng / điện thoại): khung soạn và tab Kiểu dáng cùng theo. */
 export function DeviceSwitcher() {
-  const { ui, labels } = useEditor();
+  const { ui, labels, prefs } = useEditor();
+  const p = usePrefs(prefs);
   useUiTick();
   return (
     <div className="ecx-tool-group" role="group" aria-label={labels.devices}>
       {([["desktop", Monitor, labels.deviceDesktop], ["tablet", Tablet, labels.deviceTablet], ["mobile", Smartphone, labels.deviceMobile]] as const).map(([d, I, text]) =>
         <ToolButton key={d} label={text} active={ui.device === d} aria-pressed={ui.device === d} onClick={() => ui.setDevice(d)}><I className="ecx-icon" /></ToolButton>)}
+    {ui.device === "desktop" && (
+        <button type="button" className="ecx-exact-view" data-ecx-exact-view aria-pressed={p.exactView} title={labels.exactViewHint} onMouseDown={(e) => e.preventDefault()} onClick={() => prefs.set({ exactView: !p.exactView })}>{labels.exactView}</button>
+      )}
     </div>
   );
 }

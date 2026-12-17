@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { canvas, clickEnd, open, state, texts } from "./helpers";
 
 /** Khung Máy tính vẽ ở bề rộng cửa sổ rồi thu (transform): mọi thao tác chuột phải trúng đúng chỗ. */
-test.describe("khung bị thu (cửa sổ 1280)", () => {
-  test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 1280, height: 800 }); });
+test.describe("khung bị thu (chế độ Đúng như website, cửa sổ 1280)", () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 1280, height: 800 }); await page.addInitScript(() => localStorage.setItem("ecx-editor-prefs", JSON.stringify({ exactView: true }))); });
 
   const scaleOf = (page: import("@playwright/test").Page) => page.locator("iframe[data-ecx-canvas]").evaluate((f) => f.getBoundingClientRect().width / (f as HTMLElement).offsetWidth);
 
@@ -87,20 +87,29 @@ test.describe("khung bị thu (cửa sổ 1280)", () => {
     const w1 = await img.evaluate((e) => (e as HTMLElement).offsetWidth);
     expect(w1).toBeLessThan(w0);
   });
+});
 
-  test("cuộn khung + nút Vừa khung hiện khi thu quá nhỏ", async ({ page }) => {
+test.describe("công tắc Đúng như website", () => {
+  test("mặc định chữ đúng cỡ thật; bật → vẽ ở bề rộng cửa sổ + nhãn tỉ lệ; tắt → trở lại", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await open(page, "?doc=post");
-    await page.addStyleTag({ content: ".ecx-canvas-wrap{max-width:600px}" }); // chỗ trống hẹp → tỉ lệ < MIN_FIT
-    const fit = page.locator(".ecx-canvas-fit");
-    await expect(fit).toBeVisible();
-    await expect.poll(() => scaleOf(page)).toBeLessThan(0.6);
-    await fit.click();
-    await expect.poll(() => scaleOf(page)).toBeGreaterThan(0.99);
-    const cw = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => (f as HTMLIFrameElement).contentWindow!.innerWidth);
-    expect(cw).toBeLessThan(700);
-    await fit.click();
-    await expect.poll(() => scaleOf(page)).toBeLessThan(0.6);
-    void state;
+    const c = await open(page, "?doc=post");
+    const frame = page.locator("iframe[data-ecx-canvas]");
+    const scale = () => frame.evaluate((f) => f.getBoundingClientRect().width / (f as HTMLElement).offsetWidth);
+    const inner = () => frame.evaluate((f) => (f as HTMLIFrameElement).contentWindow!.innerWidth);
+    const p = c.locator("[data-ecx-rich]", { hasText: "Nội dung bài viết." }).first();
+    await p.evaluate((e) => { (e as HTMLElement).style.fontSize = "17px"; (e as HTMLElement).style.display = "block"; });
+    const px = () => p.evaluate((e) => { const r = document.createRange(); r.setStart(e, 0); r.setEnd(e, 0); const f = frameEl(e); return f; function frameEl(n: Element) { const fr = n.ownerDocument.defaultView!.frameElement as HTMLElement; return parseFloat(getComputedStyle(n).fontSize) * (fr.getBoundingClientRect().width / fr.offsetWidth); } });
+    expect(await scale()).toBeGreaterThan(0.999);
+    expect(await px()).toBeCloseTo(17, 1);
+    await expect(page.locator(".ecx-canvas-fit")).toHaveCount(0);
+    const sw = page.locator("[data-ecx-exact-view]");
+    await sw.click();
+    await expect.poll(inner).toBe(1280);
+    await expect(page.locator(".ecx-canvas-fit")).toContainText("%");
+    expect(await px()).toBeLessThan(16.5);
+    await sw.click();
+    await expect.poll(scale).toBeGreaterThan(0.999);
+    expect(await inner()).toBeLessThan(1280);
+    await expect(page.locator(".ecx-canvas-fit")).toHaveCount(0);
   });
 });
