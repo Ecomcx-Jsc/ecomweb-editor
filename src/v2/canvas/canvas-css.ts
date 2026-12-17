@@ -88,6 +88,8 @@ body.ecx-canvas-body { padding: 0; }
 :where(figure[data-type="image"]:not(:has(figcaption:not([data-empty])))) { margin-block: 0; }
 /* Ảnh trần không căn riêng: website in <img> trần — nếu theme để img inline (data-ecx-img="inline", JS đọc computed của <img>) lề dọc không gộp với khối kề → figure inline-block; img block (Tailwind preflight) thì figure block như cũ */
 figure[data-type="image"][data-ecx-img="inline"]:not([class*="ecx-align"]):not(:has(figcaption:not([data-empty]))) { display: inline-block; max-width: 100%; vertical-align: baseline; }
+/* Ảnh trong khối rộng / toàn trang: giãn đúng bề rộng khối (website: <img> mang class căn nên rộng bằng --_w) */
+:where(figure[data-type="image"]:is(.ecx-align-wide, .ecx-align-full)) > img { width: 100%; height: auto; }
 :where(.ecx-canvas-root) > :where(figure[data-type="image"]:not(:first-child):not(:has(figcaption:not([data-empty])))) { margin-block-start: var(--ecx-flow); }
 .ecx-canvas-col[data-ecx-root-grid] .ecx-canvas-root > figure[data-type="image"]:not(:has(figcaption:not([data-empty]))) > img { display: block; }
 /* Chú thích trống của ảnh: ngoài luồng khi chưa chọn / chưa gõ (website không in <figcaption> rỗng) — chọn ảnh thì hiện để thêm chú thích */

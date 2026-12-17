@@ -273,6 +273,17 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     await expect(h).toHaveText("abc");
   });
 
+  test("C-10 ảnh trong khối toàn trang giãn 100% khung", async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }, { type: "image", attrs: { src: "/sample.svg", alt: "f", align: "full" } }] };
+    await page.addInitScript((d) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = d; }, doc);
+    await page.goto("/?doc=inject&title=1&bare=1");
+    const f = canvas(page).locator(".ecx-align-full");
+    await expect(f).toBeVisible();
+    const [fw, iw] = await f.evaluate((e) => [e.getBoundingClientRect().width, e.querySelector("img")!.getBoundingClientRect().width]);
+    expect(Math.round(iw)).toBe(Math.round(fw));
+  });
+
   test("ô tiêu đề h1: gõ, Enter, dán nhiều dòng, placeholder, IME", async ({ page }) => {
     const c = await open(page, "?doc=post&title=empty");
     const h = c.locator("h1.ecx-doc-title");
