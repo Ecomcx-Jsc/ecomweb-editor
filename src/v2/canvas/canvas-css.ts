@@ -86,17 +86,8 @@ body.ecx-canvas-body { padding: 0; }
 .ecx-canvas-root > :is(.ecx-align-wide, .ecx-align-full) { margin-left: calc((100% - var(--_w, 100%)) / 2); margin-right: calc((100% - var(--_w, 100%)) / 2); }
 /* Soạn bài / trang trong khung của website (class entry-content do PostContent đặt): bề rộng cột do theme quyết định, không phải 760px của trình soạn */
 
-/* Ảnh chưa có chú thích: website in <img> trần (lề "flow" nằm trên ảnh). Khung soạn bọc <figure> nhưng figure không thêm lề / khoảng cách — lề chuyển xuống ảnh để khớp. */
-/* Độ ưu tiên 0: luật .entry-content > * / img của theme (trên figure / img) thắng như website, còn không có thì lề "flow" như img trần */
-:where(figure[data-type="image"]:not(:has(figcaption:not([data-empty])))) { margin-block: 0; }
-/* Ảnh trần không căn riêng: website in <img> trần — nếu theme để img inline (data-ecx-img="inline", JS đọc computed của <img>) lề dọc không gộp với khối kề → figure inline-block; img block (Tailwind preflight) thì figure block như cũ */
-figure[data-type="image"][data-ecx-img="inline"]:not([class*="ecx-align"]):not(:has(figcaption:not([data-empty]))) { display: inline-block; max-width: 100%; vertical-align: baseline; }
 /* Ảnh trong khối rộng / toàn trang: giãn đúng bề rộng khối (website: <img> mang class căn nên rộng bằng --_w) */
 :where(figure[data-type="image"]:is(.ecx-align-wide, .ecx-align-full)) > img { height: auto; }
-:where(.ecx-canvas-root) > :where(figure[data-type="image"]:not(:first-child):not(:has(figcaption:not([data-empty])))) { margin-block-start: var(--ecx-flow); }
-.ecx-canvas-col[data-ecx-root-grid] .ecx-canvas-root > figure[data-type="image"]:not(:has(figcaption:not([data-empty]))) > img { display: block; }
-/* Chú thích trống của ảnh: ngoài luồng khi chưa chọn / chưa gõ (website không in <figcaption> rỗng) — chọn ảnh thì hiện để thêm chú thích */
-figure[data-type="image"]:not(.is-selected):not(.is-editing):not(:focus-within) > figcaption[data-empty] { position: absolute; left: 0; right: 0; bottom: 0; height: 0; min-height: 0; overflow: hidden; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
 .ecx-block { position: relative; scroll-margin: 80px; }
 .ecx-block:focus { outline: none; }
 .ecx-block:not([data-ecx-rich]):hover:not(:has(.ecx-block:hover)) { outline: 1px solid color-mix(in srgb, var(--ecx-ui) 40%, transparent); outline-offset: 3px; }
@@ -143,6 +134,7 @@ span[data-ecx-rich][data-empty][data-placeholder] { display: inline-block; verti
 .ecx-appender { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin: 0; border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); border-radius: 4px; background: transparent; color: inherit; font: 600 20px/1 var(--ecx-ui-font); cursor: pointer; opacity: .6; }
 /* Nút "+" của khối rỗng là con của gốc nội dung: luật "> *" / :first-child của theme (lề, viền, đệm) không được áp lên nút */
 .ecx-canvas-root > .ecx-appender[data-ecx-ui] { margin: 0 !important; padding: 0 !important; max-width: none !important; width: 100% !important; border: 2px dashed color-mix(in srgb, currentColor 35%, transparent) !important; background: transparent !important; box-shadow: none !important; }
+.ecx-canvas-root > .ecx-default-appender[data-ecx-ui] { margin: 0 !important; padding: .25em 0 !important; max-width: none !important; width: 100% !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
 .ecx-appender:hover { opacity: 1; border-color: var(--ecx-ui); color: var(--ecx-ui); }
 
 .ecx-placeholder-block, .ecx-media-placeholder { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); border-radius: 6px; font: 14px/1.4 var(--ecx-ui-font); }
@@ -318,7 +310,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-canvas-root .ecx-table :is(td, th) { position: relative; min-width: 3em; height: 2.5em; outline: 1px dashed color-mix(in srgb, currentColor 22%, transparent); outline-offset: -1px; }
 /* Tabs: thanh tiêu đề luôn thấy và bấm được (thẻ đang ẩn: display none inline) */
 .ecx-canvas-root .ecx-tabs-list { min-height: 2.5em; }
-.ecx-canvas-root .ecx-tab-button { cursor: pointer; }
+.ecx-canvas-root .ecx-tab-button { cursor: pointer; box-sizing: border-box; } /* <button> của website mặc định border-box; thẻ div của khung soạn cho khớp */
 .ecx-canvas-root .ecx-tab-button [data-ecx-rich] { display: inline-block; min-width: 3em; }
 /* tay nắm cột / nút thêm cột định vị theo khối cột (website không cần); nút nằm trong khối cột, góc dưới phải: không tràn khung canvas (thanh cuộn ngang) và không bị thanh công cụ nổi (ở trên khối đang chọn) che */
 .ecx-canvas-root .ecx-columns { position: relative; }
@@ -404,9 +396,13 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-carousel-nav .ecx-carousel-del { margin-left: 4px; color: #b42318; }
 .ecx-carousel-nav .ecx-carousel-count { margin-left: auto; opacity: .6; font-weight: 500; }
 .ecx-carousel-nav { min-width: 0; padding-top: 4px; }
+/* Thanh điều khiển chiếm đúng chỗ của hàng chấm website (margin-top .75rem, cao 20px): nút 28px lồi ra bằng lề âm, chiều cao khối Slider = website */
+.ecx-carousel > .ecx-carousel-nav { margin: .75rem 0 0; padding: 0; min-height: 20px; }
+.ecx-carousel > .ecx-carousel-nav > button { margin-block: -4px; }
 /* Mỗi slide hiện thành một khung riêng trên khung soạn (website không vẽ khung này). Slide nào cũng nằm thật trong track cuộn ngang */
 .ecx-carousel-track { scroll-snap-type: none; } /* khung soạn: không bám mép — bám mép giằng co với con trỏ khi gõ và với lệnh cuộn tới slide */
-.ecx-carousel-track > [data-ecx-block][data-type="group"] { min-height: 140px; padding: 20px; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); border-radius: 8px; box-sizing: border-box; }
+.ecx-carousel-track > [data-ecx-block][data-type="group"] { outline: 1px dashed color-mix(in srgb, currentColor 28%, transparent); outline-offset: -1px; border-radius: 8px; }
+.ecx-carousel-track > [data-ecx-block][data-type="group"]:not(:has(> :not(.ecx-appender))) { min-height: 140px; }
 /* Popup khi soạn: nút mở ở trên, nội dung popup luôn mở trong khung nét đứt có nhãn */
 .ecx-popup-frame { position: relative; margin-top: 10px; padding: 26px 16px 12px; border: 1px dashed color-mix(in srgb, currentColor 32%, transparent); border-radius: 10px; }
 .ecx-popup-frame-label { position: absolute; top: 6px; left: 12px; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .02em; text-transform: uppercase; opacity: .55; user-select: none; }

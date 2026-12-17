@@ -121,7 +121,7 @@ test.describe("bảng, cột, ảnh, nút", () => {
 
   test("ảnh: bấm chọn, kéo tay nắm thu nhỏ giữ tỉ lệ", async ({ page }) => {
     const c = await open(page, "?doc=rich");
-    await c.locator("figure.ecx-image img").click();
+    await c.locator("img[data-type=image], figure.ecx-image img").click();
     const handle = c.locator(".ecx-image-handle");
     await expect(handle).toBeVisible();
     const box = await handle.boundingBox();

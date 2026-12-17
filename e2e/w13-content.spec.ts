@@ -40,7 +40,7 @@ const MEASURE = `([root, keys, props, desc]) => {
     if (!el) { out[k] = null; continue; }
     const target = k.startsWith('img') && !el.matches('img') ? (el.querySelector('img') || el) : el;
     const o = { self: propsOf(target), shape: shape(el), kids: {} };
-    for (const s of desc) { const d = el.querySelector(s); o.kids[s] = d ? propsOf(d) : null; }
+    for (const s of desc) { const d = s === 'button' ? (el.querySelector('.ecx-tab-button') || el.querySelector('button:not(.ecx-add-item):not([data-ecx-ui])')) : el.querySelector(s); o.kids[s] = d ? propsOf(d) : null; }
     out[k] = o;
   }
   const de = root.ownerDocument.documentElement;

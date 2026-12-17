@@ -310,7 +310,7 @@ export function DocBlocks({ docId }: { docId: string }) {
   if (!doc.blocks.length && !ghost) {
     if (doc.mode !== "default") return null;
     return (
-      <p className="ecx-default-appender" data-placeholder={labels.emptyDoc} tabIndex={0} role="button"
+      <p className="ecx-default-appender" data-ecx-ui="" data-placeholder={labels.emptyDoc} tabIndex={0} role="button"
         onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); const p = makeBlock("paragraph"); store.insert(docId, null, 0, [p]); }}
         onKeyDown={(e) => { if (e.key === "Enter") { const p = makeBlock("paragraph"); store.insert(docId, null, 0, [p]); } }}>
         {labels.emptyDoc}

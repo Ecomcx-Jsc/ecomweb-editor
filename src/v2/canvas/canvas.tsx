@@ -203,9 +203,6 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   );
 }
 
-/** Đã đo margin "ảnh trần" cho figure nào, theo khóa (đổi CSS đầu trang / class / hàng xóm thì đo lại). */
-const probed = new WeakMap<HTMLElement, string>();
-let HEAD_VERSION = 0;
 
 /** Theme tự dàn bố cục trên chính phần tử nội dung (grid / flex: lưới breakout…) → không bọc thêm cột đọc, theme quyết bề rộng như trên website. */
 function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null }, declared: boolean) {
@@ -223,40 +220,13 @@ function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null },
       // Ảnh là con trực tiếp của lưới / flex: trên website <img> trần bị blockify (không có khoảng trống baseline dưới ảnh) → img trong figure cũng block
       col.toggleAttribute("data-ecx-root-grid", /grid|flex/.test(d));
     };
-    // Ảnh trần: figure theo display của <img> (theme quyết inline / block) → lề dọc gộp hay không giống hệt website.
-    // Website in <img> trần: luật theme (> * + *, img { margin }) rơi lên chính <img>; khung soạn bọc <figure> nên luật cho "figure" (vd margin: 1.5em 0) rơi sai chỗ.
-    // → đặt một <img> mẫu đúng vị trí của figure, đọc margin tính ra rồi gán cho figure (ảnh chưa chú thích / chưa căn).
-    const tagImages = () => root.querySelectorAll<HTMLElement>('figure[data-type="image"]').forEach((f) => {
-      const img = f.querySelector<HTMLImageElement>(":scope > img");
-      if (!img) return;
-      f.setAttribute("data-ecx-img", win.getComputedStyle(img).display === "inline" ? "inline" : "block");
-      const bare = !/ecx-align/.test(f.className) && !f.querySelector(":scope > figcaption:not([data-empty])");
-      if (!bare) { if (probed.has(f)) { probed.delete(f); for (const m of ["top", "right", "bottom", "left"]) { f.style.removeProperty(`margin-${m}`); img.style.removeProperty(`margin-${m}`); } img.style.removeProperty("max-width"); } return; }
-      if (f.contains(doc.activeElement)) return;
-      const key = `${HEAD_VERSION}|${img.className}|${img.getAttribute("width") ?? ""}|${f.previousElementSibling?.tagName}|${f.nextElementSibling?.tagName}`;
-      if (probed.get(f) === key) return;
-      const probe = img.cloneNode(false) as HTMLImageElement;
-      probe.removeAttribute("src"); probe.removeAttribute("srcset"); probe.removeAttribute("id"); probe.removeAttribute("data-ecx-block");
-      for (const m of ["max-width", "margin-top", "margin-right", "margin-bottom", "margin-left"]) probe.style.removeProperty(m); probe.style.visibility = "hidden";
-      f.replaceWith(probe);
-      const cs = win.getComputedStyle(probe);
-      const margins = { top: cs.marginTop, right: cs.marginRight, bottom: cs.marginBottom, left: cs.marginLeft }, maxW = cs.maxWidth;
-      probe.replaceWith(f);
-      // Lề theo luật theme nằm trên chính <img> (như website); figure không lề (luật "figure { margin }" của theme không áp cho ảnh trần)
-      for (const k of Object.keys(margins)) { f.style.setProperty(`margin-${k}`, "0", "important"); img.style.setProperty(`margin-${k}`, margins[k as keyof typeof margins], "important"); }
-      // max-width của ảnh theo luật theme (vd is-layout-constrained > * { max-width: contentSize }), không ép 100%
-      img.style.setProperty("max-width", maxW, "important");
-      probed.set(f, key);
-    });
-    const run = () => { check(); tagImages(); mo2.takeRecords(); };
-    const mo2 = new MutationObserver(() => { tagImages(); mo2.takeRecords(); });
+    const run = () => { check(); };
     run();
-    const mo = new MutationObserver(() => { HEAD_VERSION++; run(); });
+    const mo = new MutationObserver(() => { run(); });
     mo.observe(doc.head, { childList: true, subtree: true, characterData: true });
-    mo2.observe(root, { childList: true, subtree: true });
-    const onLoad = () => { HEAD_VERSION++; run(); };
+    const onLoad = () => { run(); };
     doc.addEventListener("load", onLoad, true);
-    return () => { mo.disconnect(); mo2.disconnect(); doc.removeEventListener("load", onLoad, true); };
+    return () => { mo.disconnect(); doc.removeEventListener("load", onLoad, true); };
   });
 }
 
@@ -325,6 +295,9 @@ function useCanvasBlank(doc: Document) {
   }, [doc, ui, ui.themeCssOff, host.canvasStyles]);
 }
 
+const LINKED_CSS = new Map<string, string>();
+const LINKED_PENDING = new Map<string, Promise<string>>();
+
 function useCanvasStyles(doc: Document) {
   const { host, store, ui, labels } = useEditor();
   const head = doc.head;
@@ -339,11 +312,23 @@ function useCanvasStyles(doc: Document) {
     // CSS do theme khai (theme.json › editorStyles) — viết riêng cho khung soạn, nạp nguyên văn như add_editor_style của WordPress; iframe giữ giao diện quản trị không bị ảnh hưởng.
     for (const s of ui.themeCssOff ? [] : host.canvasStyles ?? []) {
       if (typeof s === "string") {
-        const l = doc.createElement("link");
-        l.rel = "stylesheet";
-        l.href = s;
-        l.addEventListener("error", () => { if (alive) host.notify?.(labels.themeCssLoadFailed, "error"); });
-        add(l);
+        // Nạp qua fetch rồi gắn <style> (như đường admin): chặn được @import nguồn ngoài; <link> thì trình duyệt tự nạp @import
+        const st = doc.createElement("style");
+        st.dataset.ecxHref = s;
+        add(st);
+        const apply = (css: string) => {
+          const safe = stripForeignImports(css, window.location.origin);
+          if (safe.blocked && alive) host.notify?.(labels.themeCssImportBlocked, "info");
+          st.textContent = safe.css;
+        };
+        // Cache theo địa chỉ: khung dựng lại (đổi cấu hình…) có CSS ngay, không nháy trần
+        const hit = LINKED_CSS.get(s);
+        if (hit !== undefined) apply(hit);
+        else {
+          let p = LINKED_PENDING.get(s);
+          if (!p) { p = fetch(s, { headers: { Accept: "text/css,*/*;q=0.1" } }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); }).then((t) => { LINKED_CSS.set(s, t); return t; }); LINKED_PENDING.set(s, p); p.finally(() => LINKED_PENDING.delete(s)).catch(() => {}); }
+          p.then((t) => { if (alive) apply(t); }).catch(() => { if (alive) host.notify?.(labels.themeCssLoadFailed, "error"); });
+        }
       } else {
         const st = doc.createElement("style");
         const safe = stripForeignImports(s.css, window.location.origin);

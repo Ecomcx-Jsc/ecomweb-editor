@@ -7,7 +7,7 @@ import { canvas } from "./helpers";
  * - theme đặt display:grid cho chính phần tử nội dung vẫn giữ cột (E5);
  * - @import từ nguồn ngoài bị chặn (E16); ảnh trần lấy lề / max-width theo luật theme (E4, E7).
  */
-const DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Xin chào" }] }, { type: "image", attrs: { src: "/sample.svg", alt: "x", className: "w13-img" } }, { type: "paragraph", content: [{ type: "text", text: "Hết" }] }] };
+const DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Xin chào" }] }, { type: "image", attrs: { src: "/sample.svg", alt: "x" } }, { type: "paragraph", content: [{ type: "text", text: "Hết" }] }] };
 
 async function load(page: Page, css: string, query: string) {
   await page.route("**/_decl-test.css", (r) => r.fulfill({ contentType: "text/css", body: css }));
@@ -38,7 +38,7 @@ test("E5: display:grid trên phần tử nội dung vẫn giữ cột đã khai"
 test("E4/E7: ảnh trần lấy lề và max-width theo luật theme", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await load(page, "body{margin:0}.entry-content>*+*{margin-top:30px}.entry-content>*{max-width:500px}.entry-content figure{margin:5em 0}", "contentWidth=760px&declared=1");
-  const img = canvas(page).locator(".ecx-canvas-root figure[data-type=image] > img");
-  const m = await img.evaluate((e) => { const c = getComputedStyle(e), f = getComputedStyle(e.parentElement!); return { mt: c.marginTop, mw: c.maxWidth, fmt: f.marginTop }; });
-  expect(m).toEqual({ mt: "30px", mw: "500px", fmt: "0px" });
+  const img = canvas(page).locator(".ecx-canvas-root img");
+  const m = await img.evaluate((e) => { const c = getComputedStyle(e); return { tag: e.tagName, mt: c.marginTop, mw: c.maxWidth }; });
+  expect(m).toEqual({ tag: "IMG", mt: "30px", mw: "500px" });
 });

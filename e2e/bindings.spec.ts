@@ -66,10 +66,10 @@ test.describe("gắn dữ liệu", () => {
 
 test("ảnh gắn ảnh đại diện của bài: chưa có ảnh mẫu → khung chờ ghi tên nguồn; mô tả ảnh gắn tiêu đề", async ({ page }) => {
   const c = await open(page, "?doc=rich");
-  await c.locator("figure.ecx-image img").click();
+  await c.locator("img[data-type=image], figure.ecx-image img").click();
   await panel(page).locator("summary").click();
   await page.getByLabel("Mô tả ảnh: lấy từ").selectOption("core/post");
-  await expect(c.locator("figure.ecx-image img")).toHaveAttribute("alt", "Bài viết mẫu");
+  await expect(c.locator("img[data-type=image], figure.ecx-image img")).toHaveAttribute("alt", "Bài viết mẫu");
   await page.getByLabel("Ảnh: lấy từ", { exact: true }).selectOption("core/post");
   await page.getByLabel("Ảnh: mục", { exact: true }).selectOption("featuredImage");
   await expect(c.locator(".ecx-ph-bound")).toContainText("Lấy tự động từ dữ liệu");

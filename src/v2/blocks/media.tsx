@@ -37,11 +37,23 @@ function ImageEdit({ block, blockProps, setAttrs, editable, selected }: BlockEdi
   if (bSrc.bound && !src) return <MediaDrop blockId={block.id} kind="image" blockProps={blockProps} />; // chưa có ảnh thật: ô "lấy tự động" (xem BoundMedia)
   if (!src) return <MediaDrop blockId={block.id} kind="image" blockProps={blockProps} />;
   const cls = blockShell("image", a)!.className;
+  // Ảnh thường (không chú thích, không căn): website in <img> trần → khung soạn cũng <img> trần (DOM giống nhau, theme áp luật lên đúng <img>).
+  // Chọn ảnh / có chú thích / có căn: <figure> để có tay nắm kéo cỡ và ô chú thích.
+  if (!selected && !/is-editing/.test(blockProps.className ?? "") && !bCap.bound && !a.caption && !a.align) {
+    const fx = imageFx(a);
+    const { className: bc = "", style: bs, ...rest } = blockProps as typeof blockProps & { style?: CSSProperties };
+    const imgStyle = fx.style as CSSProperties | undefined; // như website: cỡ chỉ qua thuộc tính width / height, không style nội tuyến
+    const imgProps = { src, alt: bAlt.bound ? bAlt.value ?? "" : String(a.alt ?? ""), "data-ecx-bound": bSrc.bound ? "" : undefined, title: bSrc.bound ? bSrc.label : undefined, width: sz?.width ?? (Number(a.width) || undefined), height: sz?.height ?? (Number(a.height) || undefined), draggable: false };
+    // Website bọc <div class> khi khối có class / kiểu / neo / hiệu ứng (decorate), không thì <img> trần
+    const extra = bc.split(/\s+/).filter((c) => c && !/^(ecx-block|is-selected|is-editing|is-locked)$/.test(c));
+    if (extra.length || rest.id) return <div {...rest} className={bc} style={bs}><img {...imgProps} className={fx.className || undefined} style={imgStyle} /></div>;
+    return <img {...rest} {...imgProps} className={cx(bc, fx.className)} style={{ ...(bs ?? {}), ...imgStyle }} />;
+  }
   return (
     <figure {...blockProps} className={cx(blockProps.className, cls)} style={{ ...(blockProps.style ?? {}), position: "relative" }}>
       {selected && editable && <ImageHandle blockId={block.id} />}
       <img src={src} alt={bAlt.bound ? bAlt.value ?? "" : String(a.alt ?? "")} data-ecx-bound={bSrc.bound ? "" : undefined} title={bSrc.bound ? bSrc.label : undefined} width={sz?.width ?? (Number(a.width) || undefined)} height={sz?.height ?? (Number(a.height) || undefined)} draggable={false} className={imageFx(a).className || undefined} style={{ ...(sz ? { width: sz.width, maxWidth: "100%", height: "auto" } : Number(a.width) ? { width: Number(a.width), maxWidth: "100%", height: "auto" } : {}), ...(imageFx(a).style as CSSProperties | undefined) }} />
-      {bCap.bound ? <BoundText tagName="figcaption" preview={bCap} /> : (a.caption || editable) && (
+      {bCap.bound ? <BoundText tagName="figcaption" preview={bCap} /> : (a.caption || (editable && (selected || /is-editing/.test(blockProps.className ?? "")))) && (
         <RichText blockId={block.id} field="caption" tagName="figcaption" value={String(a.caption ?? "")} onChange={(v) => setAttrs({ caption: v })} placeholder={tp.caption} editable={editable} />
       )}
     </figure>
