@@ -1,4 +1,4 @@
-import { normalizeStyle, type BlockStyle, type Device, type StylePresets } from "@ecomcx/ecomweb-content";
+import { deviceValue, withDevice, normalizeStyle, type BlockStyle, type Device, type StylePresets } from "@ecomcx/ecomweb-content";
 import { Link2, Link2Off, Monitor, MoreVertical, Smartphone, Tablet } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { EditorLabels } from "./labels";
@@ -16,6 +16,8 @@ const CONTROLS: Record<Section, Array<[string, boolean]>> = {
   border: [["border", true], ["radius", true]],
   visibility: [["hide", true]],
 };
+/** Thuộc tính tách theo khổ ở tab Kiểu dáng (v2); bảng này chỉ sửa khổ gốc, giữ nguyên các khổ khác. */
+const BASE_ONLY = new Set(["fontFamily", "fontWeight", "fontStyle", "textDecoration", "textTransform", "gradient", "textGradient", "shadow", "radius"]);
 const RESPONSIVE = new Set(["padding", "margin", "gap", "width", "maxWidth", "minHeight", "fontSize", "lineHeight", "letterSpacing", "textAlign"]);
 const STORE_KEY = "cms-ed-style-controls";
 const SIZES: Array<[string, string]> = [["sm", "S"], ["md", "M"], ["lg", "L"], ["xl", "XL"], ["2xl", "2XL"]];
@@ -173,17 +175,18 @@ export function StylePanel({ style: raw, onChange, t, device, onDeviceChange, pr
       const r = { ...(style[k] ?? {}) };
       if (v === undefined || v === null || v === "") delete r[device]; else r[device] = v;
       next[k] = Object.keys(r).length ? r : undefined;
-    } else next[k] = v === "" ? undefined : v;
+    } else if (BASE_ONLY.has(k)) next[k] = withDevice(style[k], "base", v === "" ? undefined : v as never);
+    else next[k] = v === "" ? undefined : v;
     commit(next);
   };
-  const setGroup = (k: "color" | "border", sub: string, v: unknown) => set(k, { ...(style[k] ?? {}), [sub]: v });
+  const setGroup = (k: "color" | "border", sub: string, v: unknown) => set(k, { ...(style[k] ?? {}), [sub]: withDevice((style[k] as any)?.[sub], "base", v as never) });
   const reset = (keys: string[]) => { const next: Style = { ...style }; for (const k of keys) delete next[k]; commit(next); };
   const ok = (k: string) => (v: string) => !!normalizeStyle({ [k]: v });
   const deviceMark = (k: string) => (RESPONSIVE.has(k) && device !== "base" && get(k) === undefined && inherited(k) !== undefined ? <span className="cms-ed-inherit">{t.inherited}: {String(typeof inherited(k) === "object" ? "…" : inherited(k))}</span> : null);
   const row = (k: string, label: string, control: ReactNode) => (
     <div className="cms-ed-ifield" key={k}><span>{label}{RESPONSIVE.has(k) && device !== "base" && <em className="cms-ed-device-tag">{t[`device_${device}` as keyof EditorLabels]}</em>}</span>{control}{deviceMark(k)}</div>
   );
-  const appearance = `${style.fontWeight ?? ""}${style.fontStyle === "italic" ? "i" : ""}`;
+  const appearance = `${deviceValue(style.fontWeight, "base") ?? ""}${deviceValue(style.fontStyle, "base") === "italic" ? "i" : ""}`;
 
   return (
     <div className="cms-ed-style">
@@ -211,7 +214,7 @@ export function StylePanel({ style: raw, onChange, t, device, onDeviceChange, pr
       <Panel title={t.style_typography} section="typography" t={t} visible={visible} setVisible={setVisible}
         onReset={() => reset(["fontFamily", "fontSize", "lineHeight", "letterSpacing", "fontWeight", "fontStyle", "textDecoration", "textTransform", "textAlign"])}>
         {shows("typography", "fontFamily") && row("fontFamily", t.style_fontFamily,
-          <select value={style.fontFamily ?? ""} aria-label={t.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
+          <select value={deviceValue(style.fontFamily, "base") ?? ""} aria-label={t.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
             <option value="">{t.default}</option>
             {fonts.map((f) => <option key={f} value={f}>{(t as Record<string, string>)[`font_${f}`] ?? f}</option>)}
           </select>)}
@@ -232,10 +235,10 @@ export function StylePanel({ style: raw, onChange, t, device, onDeviceChange, pr
         {shows("typography", "letterSpacing") && row("letterSpacing", t.style_letterSpacing,
           <ValueInput label={t.style_letterSpacing} value={get("letterSpacing")} check={ok("letterSpacing")} placeholder="1px, 0.05em" onCommit={(v) => set("letterSpacing", v)} />)}
         {shows("typography", "decoration") && row("decoration", t.style_decoration,
-          <Seg label={t.style_decoration} value={style.textDecoration} onChange={(v) => set("textDecoration", v)}
+          <Seg label={t.style_decoration} value={deviceValue(style.textDecoration, "base")} onChange={(v) => set("textDecoration", v)}
             options={[["none", "—", t.none], ["underline", <u>U</u>, t.underlineText], ["line-through", <s>S</s>, t.strikeText]]} />)}
         {shows("typography", "transform") && row("transform", t.style_transform,
-          <Seg label={t.style_transform} value={style.textTransform} onChange={(v) => set("textTransform", v)}
+          <Seg label={t.style_transform} value={deviceValue(style.textTransform, "base")} onChange={(v) => set("textTransform", v)}
             options={[["none", "—", t.none], ["uppercase", "AB", t.upper], ["lowercase", "ab", t.lower], ["capitalize", "Ab", t.capitalize]]} />)}
         {shows("typography", "textAlign") && row("textAlign", t.textAlign,
           <Seg label={t.textAlign} value={get("textAlign")} onChange={(v) => set("textAlign", v)}
@@ -243,8 +246,8 @@ export function StylePanel({ style: raw, onChange, t, device, onDeviceChange, pr
       </Panel>
 
       <Panel title={t.style_color} section="color" t={t} visible={visible} setVisible={setVisible} onReset={() => reset(["color"])}>
-        {shows("color", "text") && row("text", t.style_text, <ColorField colors={colors} label={t.style_text} t={t} value={style.color?.text} onChange={(v) => setGroup("color", "text", v)} />)}
-        {shows("color", "background") && row("background", t.style_background, <ColorField colors={colors} label={t.style_background} t={t} value={style.color?.background} onChange={(v) => setGroup("color", "background", v)} />)}
+        {shows("color", "text") && row("text", t.style_text, <ColorField colors={colors} label={t.style_text} t={t} value={deviceValue(style.color?.text, "base")} onChange={(v) => setGroup("color", "text", v)} />)}
+        {shows("color", "background") && row("background", t.style_background, <ColorField colors={colors} label={t.style_background} t={t} value={deviceValue(style.color?.background, "base")} onChange={(v) => setGroup("color", "background", v)} />)}
       </Panel>
 
       <Panel title={t.style_spacing} section="spacing" t={t} visible={visible} setVisible={setVisible} onReset={() => reset(["padding", "margin", "gap", "width", "maxWidth", "minHeight"])}>
@@ -256,12 +259,12 @@ export function StylePanel({ style: raw, onChange, t, device, onDeviceChange, pr
 
       <Panel title={t.style_border} section="border" t={t} visible={visible} setVisible={setVisible} onReset={() => reset(["border", "radius"])}>
         {shows("border", "border") && <>
-          {row("borderWidth", t.style_borderWidth, <ValueInput label={t.style_borderWidth} value={typeof style.border?.width === "string" ? style.border.width : undefined} check={ok("radius")} placeholder="1px" onCommit={(v) => setGroup("border", "width", v ?? undefined)} />)}
-          {row("borderStyle", t.style_borderStyle, <Seg label={t.style_borderStyle} value={style.border?.style} onChange={(v) => setGroup("border", "style", v)}
+          {row("borderWidth", t.style_borderWidth, <ValueInput label={t.style_borderWidth} value={typeof deviceValue(style.border?.width, "base") === "string" ? deviceValue(style.border?.width, "base") as string : undefined} check={ok("radius")} placeholder="1px" onCommit={(v) => setGroup("border", "width", v ?? undefined)} />)}
+          {row("borderStyle", t.style_borderStyle, <Seg label={t.style_borderStyle} value={deviceValue(style.border?.style, "base")} onChange={(v) => setGroup("border", "style", v)}
             options={[["solid", "—", t.border_solid], ["dashed", "- -", t.border_dashed], ["dotted", "···", t.border_dotted]]} />)}
-          {row("borderColor", t.style_borderColor, <ColorField colors={colors} label={t.style_borderColor} t={t} value={style.border?.color} onChange={(v) => setGroup("border", "color", v)} />)}
+          {row("borderColor", t.style_borderColor, <ColorField colors={colors} label={t.style_borderColor} t={t} value={deviceValue(style.border?.color, "base")} onChange={(v) => setGroup("border", "color", v)} />)}
         </>}
-        {shows("border", "radius") && row("radius", t.style_radius, <ValueInput label={t.style_radius} value={typeof style.radius === "string" ? style.radius : undefined} check={ok("radius")} placeholder="8px" onCommit={(v) => set("radius", v ?? undefined)} />)}
+        {shows("border", "radius") && row("radius", t.style_radius, <ValueInput label={t.style_radius} value={typeof deviceValue(style.radius, "base") === "string" ? deviceValue(style.radius, "base") as string : undefined} check={ok("radius")} placeholder="8px" onCommit={(v) => set("radius", v ?? undefined)} />)}
       </Panel>
 
       <Panel title={t.style_visibility} section="visibility" t={t} visible={visible} setVisible={setVisible} onReset={() => reset(["hide"])}>

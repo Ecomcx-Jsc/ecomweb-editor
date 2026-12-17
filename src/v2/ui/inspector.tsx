@@ -84,6 +84,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
             {(styled || nodes.length === 1) && <button type="button" role="tab" aria-selected={tab === "advanced"} className={cx(tab === "advanced" && "is-active")} onClick={() => setTab("advanced")}><SlidersHorizontal className="ecx-icon" />{t.advanced}</button>}
           </div>
           {(styled || tab === "settings") && <DeviceBar />}
+          {tab === "settings" && device !== "base" && <p className="ecx-shared-note">{t.sharedAllDevicesNote}</p>}
           <SectionGroup key={`${first.id}:${tab}`}>
           {tab === "settings" || (tab === "style" && !styled) ? (
             <div className="ecx-panel">

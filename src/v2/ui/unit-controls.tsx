@@ -51,7 +51,8 @@ export function UnitInput({ value, onChange, label, max = 100, units = UNITS, sl
  * Một giá trị cho cả 4 (cạnh viền / góc bo), hoặc tách từng cái: xích bật = một ô, tắt = 4 ô nhỏ.
  * Giá trị: chuỗi (cả 4) hoặc `{ [khoá]: chuỗi }`; 4 ô bằng nhau thì gộp lại thành chuỗi.
  */
-export function FourInput({ label, value, keys, keyLabels, units, max, onChange, onReset, corners }: {
+export function FourInput({ label, value, keys, keyLabels, units, max, onChange, onReset, corners, device, overrides, inherited }: {
+  device?: Device; overrides?: Device[]; inherited?: string;
   /** Góc bo (nhãn "từng góc") thay cho cạnh. */
   corners?: boolean; label: string; value?: string | Partial<Record<string, string>>; keys: readonly string[]; keyLabels: Record<string, string>;
   units?: string[]; max?: number; onChange(v: string | Record<string, string> | undefined): void; onReset?(): void;
@@ -65,7 +66,7 @@ export function FourInput({ label, value, keys, keyLabels, units, max, onChange,
     onChange(!Object.keys(next).length ? undefined : vals.every((x) => x !== undefined && x === vals[0]) ? vals[0] : next);
   };
   return (
-    <Row label={label} onReset={onReset}
+    <Row label={<>{label}{inherited && <em className="ecx-inherit">{inherited}</em>}</>} device={device} overrides={overrides} onReset={onReset}
       extra={<button type="button" className={cx("ecx-link-toggle", linked && "is-on")} aria-pressed={!linked} title={linked ? (corners ? t.unlinkCorners : t.unlinkSides) : (corners ? t.linkCorners : t.linkSides)} aria-label={`${label}: ${corners ? t.unlinkCorners : t.unlinkSides}`}
         onClick={() => { if (!linked && typeof value === "object") onChange(each[keys[0]]); setLinked(!linked); }}>{linked ? <Link2 className="ecx-icon" /> : <Link2Off className="ecx-icon" />}</button>}>
       {linked

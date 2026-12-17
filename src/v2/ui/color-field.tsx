@@ -37,7 +37,7 @@ export function useSiteColors(): Record<string, string> {
  * Ô màu gọn: một dòng [chấm màu] tên ô … tên màu. Bấm mở bảng: màu của website (đổi bảng màu website là cả trang đổi theo),
  * màu tự chọn, về mặc định. Thay cho lưới chấm màu luôn mở (tốn chỗ khi khối có nhiều ô màu).
  */
-export function ColorInput({ value, onChange, label }: { value?: string; onChange(v: string | undefined): void; label: string }) {
+export function ColorInput({ value, onChange, label, overrides }: { value?: string; onChange(v: string | undefined): void; label: string; /** Khổ khác đã có giá trị riêng (chấm khổ). */ overrides?: Array<"base" | "tablet" | "mobile"> }) {
   const colors = useSiteColors();
   const t = useMsgs("controls");
   const [open, setOpen] = useState(false);
@@ -58,6 +58,7 @@ export function ColorInput({ value, onChange, label }: { value?: string; onChang
       <button type="button" className={cx("ecx-color-row-btn", open && "is-open")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={cx("ecx-color-dot", !css && "is-none")} style={css ? { background: css } : undefined} />
         <span className="ecx-color-name">{label}</span>
+        {overrides && overrides.length > 0 && <span className="ecx-dev-dot" role="img" title={t.hasOwnValue.replace("{device}", overrides.map((d) => (d === "base" ? t.desktop : d === "tablet" ? t.tablet : t.mobile)).join(", "))} aria-label={t.hasOwnValue.replace("{device}", overrides.join(", "))} />}
         <span className="ecx-color-value">{value ? (alpha < 100 ? `${(colors[base ?? ""] ? base : (base ?? "").toUpperCase())} · ${alpha}%` : colors[value] ? value : value.toUpperCase()) : t.noColor}</span>
       </button>
       {open && (

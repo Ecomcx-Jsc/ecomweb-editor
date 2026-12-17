@@ -50,7 +50,9 @@ export class EditorUi {
   setPreviewHover(id: string | null) { if (this.previewHoverId !== id) { this.previewHoverId = id; this.bump(); } }
   /** Khổ màn hình đang soạn: khung soạn vẽ theo bề rộng này, tab Kiểu dáng sửa giá trị của khổ này (dùng chung, đổi một nơi thì nơi kia theo). */
   device: "desktop" | "tablet" | "mobile" = "desktop";
-  setDevice(d: "desktop" | "tablet" | "mobile") { if (this.device !== d) { this.device = d; this.bump(); } }
+  /** Gọi khi đổi khổ — editor cắt chuỗi gộp bước hoàn tác (mỗi thay đổi theo khổ là một bước riêng). */
+  onDeviceChange: (() => void) | null = null;
+  setDevice(d: "desktop" | "tablet" | "mobile") { if (this.device !== d) { this.device = d; this.onDeviceChange?.(); this.bump(); } }
   /** Mở thư viện khối đầy đủ (cột trái) — nút "Xem tất cả" của chèn nhanh; ứng dụng / BlockEditor gán. */
   browseAll: (() => void) | null = null;
   setZoomOut(v: boolean) { if (this.zoomOut !== v) { this.zoomOut = v; this.bump(); } }

@@ -259,8 +259,8 @@ test.describe("bố cục + hiệu ứng", () => {
     }).toPass();
     await accent.click();
     const st = (await groupOf(page)).attrs.style;
-    expect(st.color.background).toBe("primary");
-    expect(st.background.color).toEqual({ mobile: "accent" });
+    expect(st.color.background).toEqual({ base: "primary", mobile: "accent" }); // fix20: một khoá color.background theo khổ (background.color cũ vẫn đọc được)
+    expect(st.background?.color).toBeUndefined();
     await expect(insp.getByText("Đang dùng màu của máy tính")).toHaveCount(0);
   });
 

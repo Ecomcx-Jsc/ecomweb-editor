@@ -1,5 +1,5 @@
 import { overridesOf } from "./device-logic";
-import { normalizeStyle, type BlockBackground, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
+import { deviceValue, withDevice, normalizeStyle, type BlockBackground, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
 import { useState } from "react";
 import type { MediaItem } from "../../shared/types";
 import { useEditor } from "../context";
@@ -48,14 +48,14 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
     setBg({ [k]: Object.keys(r).length ? r : undefined, ...(k === "image" && device === "base" ? { imageSet: undefined } : {}) });
   };
   /** Màu riêng của khổ tablet / điện thoại (máy tính dùng style.color.background). */
-  const setBgColorAt = (v: string | undefined) => {
-    const r: Record<string, string | undefined> = { ...(bg.color ?? {}) };
-    if (v) r[device] = v; else delete r[device];
-    setBg({ color: Object.keys(r).length ? r : undefined });
-  };
+  /** Màu nền theo khổ nằm ở style.color.background (cùng khoá với tab Kiểu dáng); `background.color` (cũ) vẫn đọc được cho khổ nhỏ. */
+  const ownColor = (d: Device) => deviceValue(style.color?.background, d) ?? (d === "base" ? legacy : bg.color?.[d]);
   const setColor = (v: string | undefined) => {
-    if (device !== "base") return setBgColorAt(v);
-    const next: BlockStyle = { ...style, color: { ...style.color, background: v } };
+    const next: BlockStyle = { ...style, color: { ...style.color, background: withDevice(style.color?.background, device, v) } };
+    if (device !== "base") {
+      if (bg.color?.[device]) { const c = { ...bg.color }; delete c[device]; next.background = { ...bg, color: Object.keys(c).length ? c : undefined }; }
+      return commitStyle(next);
+    }
     if (legacy === undefined) return commitStyle(next);
     // Màu cũ của nhóm kéo theo khoảng đệm + bo góc trong vỏ → giữ nguyên dáng khi chuyển sang style
     if (!next.radius && attrs.align !== "full") next.radius = "12px";
@@ -141,7 +141,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
       <StateTabs value={state} onChange={setState} />
       {state === "hover" ? (
         <>
-          <ColorInput label={b.bg.hoverColor} value={style.hover?.color?.background} onChange={(v) => commitStyle({ ...style, hover: { ...style.hover, color: { ...style.hover?.color, background: v } } })} />
+          <ColorInput label={b.bg.hoverColor} value={deviceValue(style.hover?.color?.background, device)} onChange={(v) => commitStyle({ ...style, hover: { ...style.hover, color: { ...style.hover?.color, background: withDevice(style.hover?.color?.background, device, v) } } })} />
           <p className="ecx-muted">{b.bg.hoverNote}</p>
         </>
       ) : (
@@ -155,12 +155,12 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
           </Row>
           {kind === "color" && (
             <>
-              <Row label={b.bg.color} device={device} overrides={overridesOf({ ...bg.color, base: style.color?.background ?? legacy }, device)}><ColorInput label={b.bg.color} value={device === "base" ? style.color?.background ?? legacy : bg.color?.[device]} onChange={setColor} /></Row>
-              {device !== "base" && !bg.color?.[device] && <p className="ecx-muted">{b.bg.colorInherit}</p>}
+              <Row label={b.bg.color} device={device} overrides={(["base", "tablet", "mobile"] as const).filter((d) => d !== device && ownColor(d))}><ColorInput label={b.bg.color} value={ownColor(device)} onChange={setColor} /></Row>
+              {device !== "base" && !ownColor(device) && <p className="ecx-muted">{b.bg.colorInherit}</p>}
               {legacy && !style.color?.background && <p className="ecx-muted">{b.bg.legacy}</p>}
             </>
           )}
-          {kind === "gradient" && <Row label={b.bg.gradient}><GradientField value={style.gradient} onChange={(g) => commitStyle({ ...style, gradient: g })} /></Row>}
+          {kind === "gradient" && <Row label={b.bg.gradient} device={device} overrides={overridesOf(style.gradient, device)}><GradientField value={deviceValue(style.gradient, device)} onChange={(g) => commitStyle({ ...style, gradient: withDevice(style.gradient, device, g) })} /></Row>}
           {kind === "image" && (
             <>
               <Row label={t.image} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.image, device)}>
