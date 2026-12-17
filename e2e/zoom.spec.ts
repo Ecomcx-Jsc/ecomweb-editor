@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickEnd, open, shape, showToolbar, state, texts } from "./helpers";
+import { clickEnd, frameScale, open, shape, showToolbar, state, texts } from "./helpers";
 
 /** Thu nhỏ để sắp xếp: thấy cả trang, chọn / di chuyển / xoá cả phần; bấm đúp hoặc Enter để quay lại sửa. */
 const zoomBtn = (page: Page) => page.locator(".ecx-topbar").getByRole("button", { name: "Thu nhỏ để sắp xếp" });
@@ -7,13 +7,15 @@ const selected = async (page: Page) => (await state(page)).selection.ids as stri
 const topTypes = async (page: Page) => (await state(page)).docs.root.blocks.map((b: { type: string }) => b.type);
 
 test.describe("thu nhỏ", () => {
-  test.use({ viewport: { width: 2300, height: 1000 } }); // chỗ trống ≥1440: khung vẽ 100%, không thu → tỉ lệ đúng 0.5 / none
+  test.use({ viewport: { width: 2300, height: 1000 } }); // khung vẽ ở bề rộng cửa sổ rồi thu cho vừa (k0); thu nhỏ = 0.5 × k0
   test("bật: khung soạn thu còn một nửa; bấm vào chữ trong danh sách chọn cả danh sách, không gõ được", async ({ page }) => {
     const c = await open(page);
+    await page.waitForTimeout(400);
+    const k0 = await frameScale(page); // khung Máy tính vẽ ở bề rộng cửa sổ rồi thu cho vừa → thu nhỏ nhân thêm 0,5
     await zoomBtn(page).click();
     await expect(zoomBtn(page)).toHaveAttribute("aria-pressed", "true");
     const frame = page.locator("iframe[data-ecx-canvas]");
-    await expect.poll(() => frame.evaluate((f) => getComputedStyle(f).transform)).toBe("matrix(0.5, 0, 0, 0.5, 0, 0)");
+    await expect.poll(async () => Math.abs((await frameScale(page)) - 0.5 * k0)).toBeLessThan(0.005);
     const before = await texts(page);
     await c.locator("[data-ecx-rich]", { hasText: "Mục hai" }).click();
     const root = (await state(page)).docs.root.blocks;
@@ -50,12 +52,14 @@ test.describe("thu nhỏ", () => {
 
   test("bấm đúp một phần: về cỡ thường, phần đó vẫn được chọn; Enter cũng thoát", async ({ page }) => {
     const c = await open(page);
+    await page.waitForTimeout(400);
+    const k0 = await frameScale(page);
     await zoomBtn(page).click();
     await c.locator("[data-ecx-rich]", { hasText: "Cột trái" }).dblclick();
     await expect(zoomBtn(page)).toHaveAttribute("aria-pressed", "false");
     const root = (await state(page)).docs.root.blocks;
     expect(await selected(page)).toEqual([root[4].id]);
-    await expect.poll(() => page.locator("iframe[data-ecx-canvas]").evaluate((f) => getComputedStyle(f).transform)).toBe("none");
+    await expect.poll(async () => Math.abs((await frameScale(page)) - k0)).toBeLessThan(0.005);
     await zoomBtn(page).click();
     await c.locator("[data-ecx-rich]", { hasText: "Chào mừng tới website" }).click();
     await page.keyboard.press("Enter");

@@ -44,7 +44,8 @@ export async function clickEnd(c: FrameLocator, text: string) {
   const el = c.locator("[data-ecx-rich]", { hasText: text }).first();
   // Bấm mép phải dòng (thanh công cụ nổi của khối dưới có thể che phần giữa — như người dùng thật)
   const box = await el.boundingBox();
-  await el.click({ position: { x: Math.max(2, box!.width - 4), y: box!.height / 2 } });
+  // Khung có thể bị thu (transform): Playwright tính điểm bấm trong iframe sai tỉ lệ → bấm bằng toạ độ màn hình (boundingBox đã đúng)
+  await el.page().mouse.click(box!.x + Math.max(2, box!.width - 4), box!.y + box!.height / 2);
   await el.press(END);
   return el;
 }
@@ -67,4 +68,15 @@ export async function imeType(page: Page, steps: string[], final: string) {
   for (const s of steps) await cdp.send("Input.imeSetComposition", { text: s, selectionStart: s.length, selectionEnd: s.length });
   await cdp.send("Input.insertText", { text: final });
   await cdp.detach();
+}
+
+/** Tỉ lệ thu của khung soạn (khổ Máy tính vẽ ở bề rộng cửa sổ rồi thu bằng transform): px màn hình / px CSS trong khung. */
+export const frameScale = (page: Page) => page.locator("iframe[data-ecx-canvas]").evaluate((f) => f.getBoundingClientRect().width / ((f as HTMLElement).offsetWidth || 1));
+
+/** Bấm giữa phần tử bằng toạ độ màn hình (Playwright tính điểm bấm sai tỉ lệ khi iframe bị thu), tuỳ chọn giữ phím. */
+export async function mclick(loc: import("@playwright/test").Locator, modifiers: string[] = []) {
+  const page = loc.page(), b = (await loc.boundingBox())!;
+  for (const m of modifiers) await page.keyboard.down(m);
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  for (const m of modifiers) await page.keyboard.up(m);
 }

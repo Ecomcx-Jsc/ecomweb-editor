@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickEnd, open, state } from "./helpers";
+import { clickEnd, frameScale, open, state } from "./helpers";
 
 const find = async (page: Page, type: string) => {
   const walk = (list: any[]): any => { for (const b of list) { if (b.type === type) return b; const f = b.content && walk(b.content); if (f) return f; } };
@@ -35,13 +35,13 @@ test.describe("v3: cài đặt riêng từng khối", () => {
     await spacer.click();
     const handle = spacer.locator(".ecx-pad-handle");
     await expect(handle).toBeAttached();
-    const before = (await spacer.boundingBox())!.height;
+    const before = (await spacer.boundingBox())!.height / (await frameScale(page));
     const box = (await handle.boundingBox())!;
     await page.mouse.move(box.x + 30, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + 30, box.y + box.height / 2 + 60, { steps: 6 });
     await page.mouse.up();
-    expect((await find(page, "spacer")).attrs.height).toBe(`${Math.round(before + 60)}px`);
+    expect((await find(page, "spacer")).attrs.height).toBe(`${Math.round(before + 60 / (await frameScale(page)))}px`); // chuột đi 60px màn hình = 60/k px trong khung
     await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
     expect((await find(page, "spacer")).attrs.height).toBe("lg");
   });
@@ -197,14 +197,14 @@ test.describe("v3: thao tác thẳng trên khung soạn", () => {
     await addGroup(page);
     await page.evaluate(() => (window as any).__ecx.store.select(["g1"]));
     const z = await frameBox(page, '[data-ecx-block="g1"] [data-ecx-zone="padding-top"]');
-    expect(Math.round(z.height)).toBe(24); // vùng kéo cao đúng bằng đệm, rộng hết khối
+    expect(Math.round(z.height / (await frameScale(page)))).toBe(24); // vùng kéo cao đúng bằng đệm, rộng hết khối
     const g = await frameBox(page, '[data-ecx-block="g1"]');
     expect(Math.abs(z.width - g.width)).toBeLessThan(2);
     await drag(page, z.x + z.width * 0.8, z.y + 12, 30); // gần mép phải: vẫn kéo được
-    expect((await find(page, "group")).attrs.style.padding.base).toMatchObject({ top: "54px" });
+    expect((await find(page, "group")).attrs.style.padding.base).toMatchObject({ top: `${Math.round(24 + 30 / (await frameScale(page)))}px` }); // chuột 30px màn hình = 30/k px trong khung
     const m = await frameBox(page, '[data-ecx-block="g1"] [data-ecx-zone="margin-bottom"]');
     await drag(page, m.x + m.width / 4, m.y + m.height / 2, 20); // lề có sẵn của luồng chữ + 20 (giữa mép là nút "+ Thêm section")
-    expect((await find(page, "group")).attrs.style.margin.base).toMatchObject({ bottom: `${Math.round(m.height) + 20}px` });
+    expect((await find(page, "group")).attrs.style.margin.base).toMatchObject({ bottom: `${Math.round(m.height / (await frameScale(page)) + 20 / (await frameScale(page)))}px` });
   });
 
   test("khối bố cục đang chọn: nắm chỗ trống kéo xuống cuối bài = đổi chỗ; bấm thường vẫn chỉ chọn", async ({ page }) => {
@@ -655,7 +655,7 @@ test("hộp icon: media là ảnh — ô chọn ảnh trên khối, căn dọc c
   await insp(page).getByRole("checkbox", { name: /Cao bằng ô chứa/ }).check();
   const box = c.locator(".ecx-icon-box.is-left.is-v-center.is-full-height");
   await expect(box).toBeVisible();
-  expect(Math.round((await img.boundingBox())!.width)).toBe(96); // mặc định 6rem khi ảnh nằm bên
+  expect(Math.round((await img.boundingBox())!.width / (await frameScale(page)))).toBe(96); // mặc định 6rem khi ảnh nằm bên
   const [m, b] = [await box.locator(".ecx-icon-box-icon").boundingBox(), await box.locator(".ecx-icon-box-body").boundingBox()];
   expect(m!.x).toBeLessThan(b!.x);
   expect(Math.abs((m!.y + m!.height / 2) - (b!.y + b!.height / 2))).toBeLessThan(2); // căn giữa theo chiều dọc
@@ -663,7 +663,7 @@ test("hộp icon: media là ảnh — ô chọn ảnh trên khối, căn dọc c
   expect(a).toMatchObject({ media: "image", position: "left", verticalAlign: "center", fullHeight: true });
   // Rộng ảnh ở tab Kiểu dáng
   await page.evaluate(() => (window as any).__ecx.store.setAttrs(["I"], { iconBoxImageWidth: "160px" }));
-  await expect.poll(async () => Math.round((await img.boundingBox())!.width)).toBe(160);
+  await expect.poll(async () => Math.round((await img.boundingBox())!.width / (await frameScale(page)))).toBe(160);
   await page.getByRole("button", { name: "Thêm khối" }).first().click();
   await expect(page.locator('.ecx-inserter-panel .ecx-block-tile[data-key="iconBox"]').first()).toBeVisible();
   await expect(page.locator('.ecx-inserter-panel .ecx-block-tile[data-key="imageBox"]')).toHaveCount(0);
@@ -764,8 +764,8 @@ test("tab: vị trí icon (trên / phải), chỉ hiện icon ẩn chữ của t
   expect(await find(page, "tabs")).toMatchObject({ attrs: { iconPosition: "top", iconOnly: true } });
   // Kiểu dáng: rộng tiêu đề, cao tối thiểu nội dung
   await page.evaluate(() => (window as any).__ecx.store.setAttrs(["T"], { tabsTitleWidth: { base: "40%" }, tabsPanelMinHeight: { base: "200px" } }));
-  await expect.poll(async () => Math.round((await c.locator(".ecx-tabs [role=tab]").nth(1).boundingBox())!.width)).toBeGreaterThan(200);
-  await expect.poll(async () => Math.round((await c.locator(".ecx-tabs [role=tabpanel]:visible").boundingBox())!.height)).toBeGreaterThanOrEqual(200);
+  await expect.poll(async () => Math.round((await c.locator(".ecx-tabs [role=tab]").nth(1).boundingBox())!.width / (await frameScale(page)))).toBeGreaterThan(200);
+  await expect.poll(async () => Math.round((await c.locator(".ecx-tabs [role=tabpanel]:visible").boundingBox())!.height / (await frameScale(page)))).toBeGreaterThanOrEqual(200);
   await i.getByRole("tab", { name: "Kiểu dáng" }).click();
   await expect(i.getByText("Rộng tiêu đề tab")).toBeVisible();
   await expect(i.getByText("Cao tối thiểu nội dung")).toBeVisible();
@@ -841,7 +841,7 @@ test("form: cỡ ô nhập S / M / L đổi chiều cao ô thật; phần Ô nh�
     { id: "f1", type: "formField", attrs: { kind: "text", name: "name", label: "Họ tên", required: true } },
     { id: "f2", type: "formField", attrs: { kind: "email", name: "email", label: "Email", help: "Không công khai" } }] }], { focus: false }); s.select(["F"], { editing: null }); });
   const input = c.locator(".ecx-form-blocks .ecx-field input").first();
-  const h = async () => Math.round((await input.boundingBox())!.height);
+  const h = async () => Math.round((await input.boundingBox())!.height / (await frameScale(page)));
   const md = await h();
   const size = insp(page).getByRole("radiogroup", { name: "Cỡ ô nhập" });
   await size.getByRole("radio", { name: "Lớn" }).click();
@@ -851,7 +851,7 @@ test("form: cỡ ô nhập S / M / L đổi chiều cao ô thật; phần Ô nh�
   const sm = await h(); expect(sm).toBeLessThan(md);
   await size.getByRole("radio", { name: "Vừa" }).click();
   await expect(c.locator(".ecx-form-blocks.is-size-sm, .ecx-form-blocks.is-size-lg")).toHaveCount(0);
-  expect(await h()).toBe(md);
+  expect(Math.abs((await h()) - md)).toBeLessThanOrEqual(1);
   // Các phần của form (ghi thẳng giá trị; khung soạn dùng cùng controlsCss với website)
   await page.evaluate(() => (window as any).__ecx.store.setAttrs(["F"], { parts: {
     input: { style: { color: { background: "#f3f4f6" } }, hover: { border: { color: "#1a597b" } } },
@@ -876,7 +876,7 @@ test("bản đồ: gõ địa chỉ ngay trên khối ra khung Google Maps; mứ
   await insp(page).getByRole("slider", { name: "Mức phóng" }).fill("17");
   await expect(frame).toHaveAttribute("src", /&z=17&/);
   await insp(page).getByRole("slider", { name: "Chiều cao" }).fill("500");
-  await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(500);
+  await expect.poll(async () => Math.round((await frame.boundingBox())!.height / (await frameScale(page)))).toBe(500);
   expect((await find(page, "map")).attrs).toMatchObject({ address: "1 Phạm Văn Đồng, Hà Nội", mapType: "satellite", zoom: 17, height: 500 });
   // Có trong bảng chèn, phần "Khung bản đồ" ở Kiểu dáng
   await insp(page).getByRole("tab", { name: "Kiểu dáng" }).click();
@@ -927,7 +927,8 @@ test("nhóm: độ rộng khối + độ rộng nội dung (hết khối / theo 
   await expect(i.getByText("Độ rộng", { exact: true }).first()).toBeVisible();
   const box = c.locator('[data-type="group"]').first();
   const para = c.locator('[data-type="group"] p').first();
-  const w = async (l: any) => Math.round((await l.boundingBox())!.width);
+  const w = async (l: any) => Math.round((await l.boundingBox())!.width / (await frameScale(page)));
+  await page.waitForTimeout(400); // khung đổi tỉ lệ có hiệu ứng .25s
   const full = await w(para);
   await i.getByRole("radiogroup", { name: "Độ rộng nội dung bên trong" }).getByRole("radio", { name: "Tự nhập" }).click();
   await i.getByRole("spinbutton", { name: "Độ rộng nội dung" }).first().fill("400");

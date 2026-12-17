@@ -249,6 +249,8 @@ export const v2 = {
   resize: "Kéo để đổi độ rộng",
   showTemplate: "Hiện template",
   zoomOut: "Thu nhỏ để sắp xếp",
+  fitFrame: "Vừa khung",
+  fitFrameHint: "Vẽ khung theo chỗ trống để chữ to dễ soạn (cỡ chữ vw / media query sẽ theo khung, không theo cửa sổ)",
   zoomOutHint: "Bấm chọn một phần để kéo, di chuyển, xoá; bấm đúp để sửa",
   options: "Tuỳ chọn",
   view: "Xem",

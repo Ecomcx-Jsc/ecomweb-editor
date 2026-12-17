@@ -1,6 +1,6 @@
 // Bố cục chọn sẵn: chèn từ bảng chèn → ô chọn thẻ có hình thu nhỏ thế chỗ khối; chọn / bỏ qua; đổi lại ở bảng phải.
 import { expect, test } from "@playwright/test";
-import { canvas, open } from "./helpers";
+import { canvas, frameScale, open } from "./helpers";
 
 const CASES: Array<[key: string, type: string, pick: string, expected: Record<string, unknown>]> = [
   ["tabs", "tabs", "Dọc", { orientation: "vertical" }],
@@ -156,7 +156,7 @@ test("kéo độ rộng nội dung Nhóm: có khung vùng nội dung theo số p
   await page.mouse.move(hb.x + 5, hb.y + 20); await page.mouse.down(); await page.mouse.move(hb.x - 200, hb.y + 20, { steps: 6 });
   const guide = c.locator('[data-ecx-block="g1"] .ecx-cw-guide');
   await expect(guide).toHaveClass(/is-dragging/);
-  const gw = (await guide.boundingBox())!.width;
+  const gw = (await guide.boundingBox())!.width / (await frameScale(page));
   const tip = parseInt((await c.locator(".ecx-cw-tip").first().textContent())!, 10);
   expect(Math.abs(gw - tip)).toBeLessThan(3);
   await page.mouse.up();

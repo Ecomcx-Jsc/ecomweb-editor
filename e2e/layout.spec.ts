@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { canvas, clickEnd, open, showToolbar, state } from "./helpers";
+import { canvas, clickEnd, frameScale, mclick, open, showToolbar, state } from "./helpers";
 
 /** Bố cục (Hàng ngang / Xếp dọc / Lưới), nền chuyển màu, bóng, hover (@ecomcx/ecomweb-content 1.15) — kiểm CSS thật trên khung soạn. */
 const groupOf = async (page: Page) => (await state(page)).docs.root.blocks.find((b: { type: string }) => b.type === "group");
@@ -227,7 +227,7 @@ test.describe("bố cục + hiệu ứng", () => {
     const w = parseInt((await groupOf(page)).attrs.contentWidth, 10);
     expect(w).toBeGreaterThan(240);
     const kid = await c.locator('[data-type="group"] > [data-ecx-block]').first().boundingBox();
-    expect(Math.abs(kid!.width - w)).toBeLessThan(3);
+    expect(Math.abs(kid!.width / (await frameScale(page)) - w)).toBeLessThan(3);
     // kéo ngược ra quá mép → bỏ giá trị (Hết khối)
     const h2 = c.locator('[data-ecx-zone="content-width-right"]');
     const b2 = (await h2.boundingBox())!;
@@ -321,7 +321,7 @@ test.describe("bố cục + hiệu ứng", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
     await insertVia(page, "nhom");
-    await c.locator(".ecx-ph-choice", { hasText: "Xếp dọc" }).click();
+    await mclick(c.locator(".ecx-ph-choice", { hasText: "Xếp dọc" }));
     await page.keyboard.type("Nội dung A");
     await showToolbar(page);
     await page.locator(".ecx-toolbar").getByRole("button", { name: "Chọn khối cha" }).click();
@@ -335,7 +335,7 @@ test.describe("bố cục + hiệu ứng", () => {
       await page.mouse.up();
       const w = parseInt((await groupOf(page)).attrs.contentWidth, 10);
       const kid = (await c.locator('[data-type="group"] > [data-ecx-block]').first().boundingBox())!;
-      expect(Math.abs(kid.width - w)).toBeLessThan(3);
+      expect(Math.abs(kid.width / (await frameScale(page)) - w)).toBeLessThan(3);
       widths.push(w);
     }
     expect(widths[0]).toBeGreaterThan(widths[1]);
@@ -346,7 +346,7 @@ test.describe("bố cục + hiệu ứng", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
     await insertVia(page, "nhom");
-    await c.locator(".ecx-ph-choice", { hasText: "Xếp dọc" }).click();
+    await mclick(c.locator(".ecx-ph-choice", { hasText: "Xếp dọc" }));
     await page.keyboard.type("Chào mừng bạn");
     const g = await groupOf(page);
     expect(g.content[0].inline.map((n: { text?: string }) => n.text ?? "").join("")).toBe("Chào mừng bạn");

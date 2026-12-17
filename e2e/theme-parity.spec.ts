@@ -74,7 +74,7 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
       await page.waitForTimeout(1200);
     };
     await openEditor();
-    const viewport = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => Math.round(f.getBoundingClientRect().width));
+    const viewport = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => (f as HTMLIFrameElement).contentWindow!.innerWidth);
 
     // B: trang frontend cùng khổ với iframe (media query như nhau)
     const fp = await browser.newPage({ viewport: { width: viewport, height: 1000 } });
@@ -121,7 +121,7 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
     await expect(c.locator(".ecx-canvas-root")).toBeVisible();
     await page.waitForTimeout(800);
     const w = (sel: string) => c.locator(sel).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
-    const vw = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => Math.round(f.getBoundingClientRect().width));
+    const vw = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => (f as HTMLIFrameElement).contentWindow!.innerWidth);
     const [text, wide, full] = [await w(".ecx-canvas-root p"), await w(".ecx-align-wide"), await w(".ecx-align-full")];
     expect(text).toBe(700);
     expect(wide).toBe(Math.min(1200, vw));

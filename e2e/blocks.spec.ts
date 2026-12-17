@@ -115,7 +115,7 @@ test.describe("chọn khối + thanh công cụ", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Tiêu đề bài");
     await page.keyboard.press("Escape");
-    await c.locator("p", { hasText: "Nội dung bài viết." }).click({ modifiers: ["Shift"] });
+    await c.locator("p", { hasText: "Nội dung bài viết." }).dispatchEvent("mousedown", { shiftKey: true, button: 0, bubbles: true }); // khung bị thu: Playwright tính điểm bấm trong iframe sai tỉ lệ
     expect((await state(page)).selection.ids.length).toBe(2);
     await page.keyboard.press("Backspace");
     expect(await texts(page)).toEqual(["paragraph:Đoạn thứ hai."]);

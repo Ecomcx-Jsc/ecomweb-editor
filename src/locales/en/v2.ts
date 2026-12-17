@@ -248,6 +248,8 @@ export const v2 = {
   resize: "Drag to resize",
   showTemplate: "Show template",
   zoomOut: "Zoom out",
+  fitFrame: "Fit frame",
+  fitFrameHint: "Draw the frame at the available width for larger text (vw sizes / media queries follow the frame, not the window)",
   zoomOutHint: "Click a section to drag, move or delete it; double-click to edit",
   options: "Options",
   view: "View",

@@ -95,25 +95,23 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(Object.keys(pad.base)).toEqual(["bottom"]);
   });
 
-  test("khổ Máy tính: chỗ hẹp thì iframe rộng đúng bề rộng nhìn thấy, không scale (media query theo khung thật)", async ({ page }) => {
+  test("khổ Máy tính: cửa sổ hẹp 900 → iframe vẽ 900 (media query như website mở ở 900), thu cho vừa", async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 800 });
     await open(page, "?doc=post");
     await page.waitForTimeout(500); // khung đổi bề rộng có hiệu ứng .25s
     const m = await page.evaluate(() => { const f = document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement; return { inner: f.contentWindow!.innerWidth, shown: Math.round(f.getBoundingClientRect().width) }; });
-    expect(m.inner).toBe(m.shown); // như WordPress: bề rộng iframe = bề rộng nhìn thấy
+    expect(m.inner).toBe(900); // bề rộng vẽ = bề rộng cửa sổ
     expect(m.shown).toBeLessThanOrEqual(900); // vẫn nằm gọn trong trang
   });
 
-  test("khổ Máy tính: chỗ trống ≥1440 thì vẽ 100% bề rộng, không thu", async ({ page }) => {
+  test("khổ Máy tính: cửa sổ 2000 → vẽ 2000 rồi thu cho vừa chỗ trống", async ({ page }) => {
     await page.setViewportSize({ width: 2000, height: 800 });
     await open(page, "?doc=post");
     await page.waitForTimeout(500);
-    const m = await page.evaluate(() => { const f = document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement; return { inner: f.contentWindow!.innerWidth, shown: Math.round(f.getBoundingClientRect().width), transform: getComputedStyle(f).transform }; });
+    const m = await page.evaluate(() => { const f = document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement; return { inner: f.contentWindow!.innerWidth, shown: Math.round(f.getBoundingClientRect().width) }; });
     const wrapW = await page.evaluate(() => Math.round(document.querySelector(".ecx-canvas-wrap")!.getBoundingClientRect().width));
-    expect(wrapW).toBeGreaterThan(1440);
-    expect(m.shown).toBe(wrapW);
-    expect(m.inner).toBe(wrapW);
-    expect(m.transform).toBe("none");
+    expect(m.inner).toBe(2000);
+    expect(Math.abs(m.shown - wrapW)).toBeLessThanOrEqual(1);
   });
 
   test("thư viện khối: khối có luật vị trí ('Tổng số bài' chỉ trong Query) không hiện khi chèn ở cấp gốc", async ({ page }) => {
@@ -285,15 +283,21 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(Math.round(iw)).toBeLessThanOrEqual(400);
   });
 
-  test("C-08 media query theo bề rộng khung thật (không vẽ 1440 rồi scale)", async ({ page }) => {
+  test("C-08 khung Máy tính vẽ ở bề rộng cửa sổ (vw + media query như website) rồi thu cho vừa", async ({ page }) => {
+    const css = encodeURIComponent("p{color:rgb(0,0,255);font-size:4vw} @media (max-width:1100px){p{color:rgb(255,0,0)}}");
+    const probe = async () => page.locator("iframe[data-ecx-canvas]").evaluate((f) => ({ cw: (f as HTMLIFrameElement).contentWindow!.innerWidth, iw: f.getBoundingClientRect().width, sw: document.documentElement.scrollWidth, ww: window.innerWidth }));
     await page.setViewportSize({ width: 1280, height: 800 });
-    const css = encodeURIComponent("p{color:rgb(0,0,255)} @media (max-width:1100px){p{color:rgb(255,0,0)}} @media (min-width:1280px){p{color:rgb(0,255,0)}}");
     const c = await open(page, `?doc=post&title=1&bare=1&css=${css}`);
     const p = c.locator(".ecx-canvas-root p").first();
     await expect(p).toBeVisible();
-    const w = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => ({ iw: f.getBoundingClientRect().width, cw: (f as HTMLIFrameElement).contentWindow!.innerWidth, t: getComputedStyle(f).transform }));
-    expect(w.t).toBe("none");
-    expect(Math.round(w.iw)).toBe(w.cw);
+    const w = await probe();
+    expect(w.cw).toBe(1280);
+    expect(w.iw).toBeLessThanOrEqual(w.ww);
+    expect(w.sw).toBeLessThanOrEqual(w.ww + 1);
+    expect(await p.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(0, 0, 255)");
+    expect(parseFloat(await p.evaluate((e) => getComputedStyle(e).fontSize))).toBeCloseTo(51.2, 1);
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await expect.poll(async () => (await probe()).cw).toBe(1024);
     expect(await p.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(255, 0, 0)");
   });
 

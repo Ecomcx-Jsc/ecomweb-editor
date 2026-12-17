@@ -49,6 +49,10 @@
 .ecx-canvas-wrap.is-tablet, .ecx-canvas-wrap.is-mobile { padding: 20px 0; }
 /* Thu nhỏ: khung gấp đôi thu còn nửa — giữ khung ở mép trái (không căn giữa phần tràn), không cuộn khung ngoài */
 .ecx-canvas-wrap.is-zoomed-out { overflow: hidden; background: var(--ecx-ed-bg); }
+.ecx-canvas-wrap.is-fitted { overflow: hidden; }
+.ecx-canvas-wrap.is-fitted.is-desktop { justify-content: flex-start; }
+.ecx-canvas-fit { position: absolute; z-index: 20; right: 12px; bottom: 12px; padding: 6px 12px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: #fff; color: #111; font: 600 12px var(--ecx-ed-font, system-ui); box-shadow: 0 4px 16px rgb(0 0 0 / .12); cursor: pointer; }
+.ecx-canvas-fit[aria-pressed="true"] { background: #111; color: #fff; }
 .ecx-canvas-wrap.is-zoomed-out.is-desktop { justify-content: flex-start; }
 .ecx-canvas-wrap.is-tablet .ecx-canvas-frame, .ecx-canvas-wrap.is-mobile .ecx-canvas-frame { border-radius: 12px; box-shadow: var(--ecx-ed-shadow); outline: 1px solid var(--ecx-ed-line); }
 @media (max-width: 960px) {

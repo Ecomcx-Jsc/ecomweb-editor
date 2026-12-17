@@ -19,10 +19,13 @@ async function load(page: Page, css: string, query: string) {
 const rootWidth = (page: Page) => canvas(page).locator(".ecx-canvas-root").evaluate((r) => Math.round(r.getBoundingClientRect().width));
 
 test("E3: cột theme khai không trừ gutter ở khung hẹp; chưa khai thì có gutter 1rem", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const phone = async () => { await page.getByRole("button", { name: "Điện thoại", exact: true }).first().click(); await page.waitForTimeout(400); };
   await load(page, "body{margin:0}", "contentWidth=760px&declared=1");
+  await phone();
   expect(await rootWidth(page)).toBe(390);
   await load(page, "body{margin:0}", "contentWidth=760px");
+  await phone();
   expect(await rootWidth(page)).toBe(358);
 });
 

@@ -39,6 +39,9 @@ export class EditorUi {
   typing = false;
   /** Thu nhỏ: cả trang trong tầm nhìn, chỉ chọn / sắp xếp các phần (khối cấp cao nhất). */
   zoomOut = false;
+  /** Khổ Máy tính: "Vừa khung" — vẽ đúng bề rộng chỗ trống thay vì bề rộng cửa sổ rồi thu. */
+  fitFrame = false;
+  setFitFrame(v: boolean) { if (this.fitFrame !== v) { this.fitFrame = v; this.bump(); } }
   /** Khung soạn rỗng do CSS theme (gốc / mọi khối 0×0): hiện thông báo + nút tạm tắt. */
   canvasBroken = false;
   setCanvasBroken(v: boolean) { if (this.canvasBroken !== v) { this.canvasBroken = v; this.bump(); } }
