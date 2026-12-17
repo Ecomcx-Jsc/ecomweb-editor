@@ -284,6 +284,18 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(Math.round(iw)).toBe(Math.round(fw));
   });
 
+  test("C-08 media query theo bề rộng khung thật (không vẽ 1440 rồi scale)", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const css = encodeURIComponent("p{color:rgb(0,0,255)} @media (max-width:1100px){p{color:rgb(255,0,0)}} @media (min-width:1280px){p{color:rgb(0,255,0)}}");
+    const c = await open(page, `?doc=post&title=1&bare=1&css=${css}`);
+    const p = c.locator(".ecx-canvas-root p").first();
+    await expect(p).toBeVisible();
+    const w = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => ({ iw: f.getBoundingClientRect().width, cw: (f as HTMLIFrameElement).contentWindow!.innerWidth, t: getComputedStyle(f).transform }));
+    expect(w.t).toBe("none");
+    expect(Math.round(w.iw)).toBe(w.cw);
+    expect(await p.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(255, 0, 0)");
+  });
+
   test("ô tiêu đề h1: gõ, Enter, dán nhiều dòng, placeholder, IME", async ({ page }) => {
     const c = await open(page, "?doc=post&title=empty");
     const h = c.locator("h1.ecx-doc-title");
