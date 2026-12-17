@@ -95,12 +95,12 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(Object.keys(pad.base)).toEqual(["bottom"]);
   });
 
-  test("khổ Máy tính: chỗ hẹp thì thu nhỏ vừa khung, không vẽ hẹp (CSS tablet không áp lên desktop)", async ({ page }) => {
+  test("khổ Máy tính: chỗ hẹp thì iframe rộng đúng bề rộng nhìn thấy, không scale (media query theo khung thật)", async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 800 });
     await open(page, "?doc=post");
     await page.waitForTimeout(500); // khung đổi bề rộng có hiệu ứng .25s
     const m = await page.evaluate(() => { const f = document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement; return { inner: f.contentWindow!.innerWidth, shown: Math.round(f.getBoundingClientRect().width) }; });
-    expect(m.inner).toBe(1440); // máy tính = đúng 1440 như website thật, thu nhỏ bằng transform
+    expect(m.inner).toBe(m.shown); // như WordPress: bề rộng iframe = bề rộng nhìn thấy
     expect(m.shown).toBeLessThanOrEqual(900); // vẫn nằm gọn trong trang
   });
 
