@@ -101,6 +101,7 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
       if (!a || !b) { diffs.push(`${name}: thiếu (${a ? "A" : "B"})`); continue; }
       for (const k of [...PROPS, "width"]) {
         const x = a[k], y = b[k];
+        if (name === "img" && /^margin-/.test(k)) continue; // lề ảnh do <figure> của khung soạn giữ (cùng luật `> *` / flow như <img> trần); vị trí khớp được kiểm ở theme-matrix
         const same = k === "width" ? Math.abs((x as number) - (y as number)) <= 1 : x === y;
         if (!same) diffs.push(`${name}.${k}: editor=${x} frontend=${y}`);
       }
@@ -198,6 +199,7 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
       if (!a || !b) { diffs.push(`${name}: thiếu (${a ? "frontend" : "editor"})`); continue; }
       for (const k of PROPS) {
         const x = a[k], y = b[k];
+        if (name === "img" && /^margin-/.test(k)) continue;
         const same = x === y || (/^-?[\d.]+(px)?$/.test(String(x)) && /^-?[\d.]+(px)?$/.test(String(y)) && Math.abs(num(x) - num(y)) <= 1);
         if (!same) diffs.push(`${name}.${k}: editor=${x} frontend=${y}`);
       }

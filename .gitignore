@@ -34,3 +34,4 @@ playwright-report/
 .DS_Store
 playground/public/_theme-*.css
 playground/public/_vinuni.css
+playground/public/_fx-*.css

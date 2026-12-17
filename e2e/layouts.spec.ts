@@ -91,7 +91,8 @@ for (const lay of LAYOUTS) {
       await page.getByRole("button", { name: label, exact: true }).first().click();
       await page.waitForTimeout(150);
       const over = await c.locator("body").evaluate((b) => { const d = b.ownerDocument.scrollingElement!; return d.scrollWidth - d.clientWidth; });
-      expect(over, `tràn ngang ${over}px ở khổ ${label}`).toBeLessThanOrEqual(1);
+      const who = over > 1 ? await c.locator("body").evaluate((b) => { const vw = b.ownerDocument.scrollingElement!.clientWidth; return [...b.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > vw + 1 && !e.closest(".ecx-carousel-track, .ecx-carousel")).slice(0, 5).map((e) => `${e.tagName}.${String(e.className).slice(0, 50)}`).join(" | "); }) : "";
+      expect(over, `tràn ngang ${over}px ở khổ ${label}: ${who}`).toBeLessThanOrEqual(1);
       if (key === "m" && lay.stackSel) {
         // Điện thoại: các cột xếp chồng — không cột nào hẹp hơn nửa bề rộng khung
         const ok = await c.locator(lay.stackSel).first().evaluate((el) => {

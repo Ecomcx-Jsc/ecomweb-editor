@@ -39,12 +39,12 @@ test.describe("bố cục + hiệu ứng", () => {
     await clickEnd(c, "Đoạn thứ hai.");
     await insertVia(page, "cot 50");
     const r = await c.locator("body").evaluate((body) => {
-      const w = [...body.children].filter((e) => !e.classList.contains("ecx-canvas-root")).map(() => ({ d: "block", p: "static", w: body.clientWidth }));
-      const root = body.querySelector(".ecx-canvas-root")!.getBoundingClientRect(), p = body.querySelector(".ecx-canvas-root > p")!.getBoundingClientRect();
+      const w = [...body.children].filter((e) => !e.classList.contains("ecx-canvas-col")).map(() => ({ d: "block", p: "static", w: body.clientWidth }));
+      const root = body.querySelector(".ecx-canvas-col")!.getBoundingClientRect(), p = body.querySelector(".ecx-canvas-root > p")!.getBoundingClientRect();
       return { w, root: root.width, body: body.clientWidth, p: p.width, left: p.left - root.left, right: root.right - p.right };
     });
     expect(r.w.every((e) => e.d === "block" && e.p === "static" && Math.abs(e.w - r.body) < 2)).toBe(true);
-    expect(Math.abs(r.root - r.body)).toBeLessThan(2);
+    expect(r.root).toBeLessThanOrEqual(r.body + 1); // cột đọc (nhỏ hơn hoặc bằng khung), không bị khung bao Tailwind co lại
     expect(r.p).toBeLessThanOrEqual(820);
     expect(Math.abs(r.left - r.right)).toBeLessThan(2);
     const cols = c.locator(".ecx-columns").first();

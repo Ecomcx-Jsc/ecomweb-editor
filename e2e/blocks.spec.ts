@@ -198,9 +198,7 @@ test.describe("chèn khối", () => {
 
   test("bấm dưới khối cuối: thêm đoạn trống và gõ được ngay", async ({ page }) => {
     const c = await open(page, "?doc=post");
-    const root = c.locator(".ecx-canvas-root");
-    const box = await root.boundingBox();
-    await root.click({ position: { x: box!.width / 2, y: box!.height - 40 } });
+    await c.locator(".ecx-canvas-fill").click(); // chỗ trống dưới khối cuối (ngoài vùng nội dung)
     await page.keyboard.type("cuối trang");
     expect((await texts(page)).at(-1)).toBe("paragraph:cuối trang");
   });
