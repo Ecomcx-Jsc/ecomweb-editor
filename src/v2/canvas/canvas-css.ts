@@ -35,8 +35,8 @@ body.ecx-canvas-body { padding: 0; }
 @media (pointer: coarse) and (max-width: 900px) { figcaption[contenteditable="true"], figcaption .ProseMirror { font-size: 16px; } }
 /* Nền trắng chỉ là mặc định (độ ưu tiên 0): theme nền tối / có màu nền riêng trên body thì canvas phải theo theme */
 :where(body.ecx-canvas-body) { background: var(--ecx-color-background, #fff); }
-/* Viền trái trích dẫn = màu liên kết/thương hiệu như website (editor.css của theme có thể đặt màu viền trung tính) */
-.ecx-canvas-root blockquote:not(.ecx-is-plain) { border-left-color: var(--ecx-color-link, var(--ecx-color-primary, currentColor)); }
+/* Viền trái trích dẫn = màu liên kết/thương hiệu như website khi editor.css của theme tô viền bằng màu trung tính (cờ do canvas.tsx đặt) */
+[data-ecx-quote-brand] .ecx-canvas-root blockquote:where(:not(.ecx-is-plain)) { border-left-color: var(--ecx-color-link, var(--ecx-color-primary, currentColor)); }
 /* Nền mặc định khi theme không khai CSS: gán token vào body / link (layer thấp nhất, đặt ở html để html/body của theme thắng), không rơi về Times 16px */
 @layer ecx-defaults, properties, theme, base, ecx-content;
 @layer ecx-defaults {

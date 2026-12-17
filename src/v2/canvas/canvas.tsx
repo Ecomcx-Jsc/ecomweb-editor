@@ -218,6 +218,15 @@ function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null },
       col.toggleAttribute("data-ecx-own-layout", owns);
       // Ảnh là con trực tiếp của lưới / flex: trên website <img> trần bị blockify (không có khoảng trống baseline dưới ảnh) → img trong figure cũng block
       col.toggleAttribute("data-ecx-root-grid", /grid|flex/.test(d));
+      // Viền trích dẫn: editor.css của theme có thể tô viền bằng token trung tính --ecx-color-border trong khi website dùng màu liên kết (content) →
+      // chỉ khi viền đúng bằng màu trung tính đó mới đổi sang màu website (theme tự đặt màu riêng cho trích dẫn thì giữ nguyên)
+      col.removeAttribute("data-ecx-quote-brand");
+      const q = doc.createElement("blockquote"), n = doc.createElement("span");
+      q.style.cssText = "position:absolute;visibility:hidden;pointer-events:none"; n.style.color = "var(--ecx-color-border, rgba(0, 0, 0, 0))";
+      root.appendChild(q); root.appendChild(n);
+      const bc = win.getComputedStyle(q).borderLeftColor, neutral = win.getComputedStyle(n).color;
+      q.remove(); n.remove();
+      col.toggleAttribute("data-ecx-quote-brand", neutral !== "rgba(0, 0, 0, 0)" && bc === neutral);
     };
     const run = () => { check(); };
     run();

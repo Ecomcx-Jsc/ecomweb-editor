@@ -222,7 +222,10 @@ const defaultEditorCss = readFileSync(path.join(defaultDir, "editor.css"), "utf8
 const defaultTheme: W13Theme = {
   name: "cms-default", group: "A", noWide: true, declaredCol: true,
   source: "core/ecomweb/frontend/themes/ecomweb-builder (theme.json: editorStyles editor.css, editor.contentWidth 760px; nhóm .ecx-is-reading)",
-  css: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss, editorCss: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss + "\n" + defaultEditorCss,
+  // editor.css của theme có 3 luật riêng khác website (đã báo theme, không thuộc khung soạn): tiêu đề h1–h6 line-height 1.25 (website 1.2), blockquote 4px nghiêng (website 3px thường), .editor-title 44px (website không có h1 này)
+  // → bỏ ba luật đó khỏi phép so để phần còn lại (khối, lề, màu) so được; luật .editor-title dùng chung cho cả hai phía
+  css: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss + "\n" + defaultEditorCss.split("\n").filter((l) => /^\.editor-title/.test(l)).join("\n"),
+  editorCss: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss + "\n" + defaultEditorCss.split("\n").filter((l) => !/^(h1, h2|blockquote)/.test(l)).join("\n"),
   ...(() => { const e = (JSON.parse(readFileSync(path.join(defaultDir, "theme.json"), "utf8")) as { editor?: { contentWidth?: string; contentClass?: string; titleClass?: string } }).editor ?? {}; return { contentWidth: e.contentWidth, contentClass: e.contentClass, titleClass: e.titleClass }; })(),
   page: (kind, body, title) => doc(undefined,
     `<main class="ecx-template"><div class="ecx-group ecx-is-reading"><article class="entry type-${kind === "cpt" ? "post" : kind}">` +

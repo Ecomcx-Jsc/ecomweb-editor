@@ -16,6 +16,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.resolve(here, "../playground/public");
 const contentCss = readFileSync(path.resolve(here, "../../content/style.css"), "utf8");
 const theme = W13_ALL.find((t) => t.name === "cms-default")!;
+// editor.css NGUYÊN BẢN của theme ecomweb-builder (fixture đã lọc bớt 3 luật lệch website; phép đo này cần đủ để thấy luật blockquote của theme)
+const BUILDER = path.resolve(here, "../../core/ecomweb/frontend/themes/ecomweb-builder");
+const builderEditorCss = `:root{--ecx-color-primary:#1d4ed8}\n${readFileSync(path.join(BUILDER, "styles.css"), "utf8")}\n${readFileSync(path.join(BUILDER, "editor.css"), "utf8")}`;
 // Đoạn rỗng: trình soạn phải hiện dòng trống để gõ (website bỏ) → không so
 const KEYS = FULL_KEYS.filter((k) => k !== "empty" && k !== "last");
 const MEASURE = `([root, keys]) => { const top = root.getBoundingClientRect().top; const o = {};
@@ -40,7 +43,7 @@ for (const VW of [1440, 768, 390]) test(`fix32: chiều cao/lề/màu khối khu
   const TOK = ":root{--ecx-color-link:#1d4ed8;--ecx-color-border:#e2e8f0}"; // token như website: viền trích dẫn = màu liên kết, editor.css của theme đặt màu viền trung tính
   const frontCss = `${TOK}${theme.css}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
   // editor.css của theme đặt line-height 1.25 cho tiêu đề (website 1.2) — lỗi nằm ở theme, không phải khung soạn → bỏ khỏi phép so
-  const editCss = `${TOK}${theme.editorCss!.replace(/(h1, h2, h3, h4, h5, h6 \{[^}]*?)line-height: 1\.25;/, "$1")}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
+  const editCss = `${TOK}${builderEditorCss.replace(/(h1, h2, h3, h4, h5, h6 \{[^}]*?)line-height: 1\.25;/, "$1")}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
   writeFileSync(path.join(PUB, "_w13c-fix32-front.css"), frontCss);
   writeFileSync(path.join(PUB, "_w13c-fix32-edit.css"), editCss);
   await page.setViewportSize({ width: VW, height: 1000 });
@@ -88,7 +91,7 @@ for (const VW of [1440, 390]) test(`fix32: fixtures tabs/testimonial/carousel = 
   await page.addInitScript((d) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = d; }, doc);
   const html = theme.page("post", body, "Tiêu đề");
   const frontCss = `${theme.css}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
-  const editCss = `${theme.editorCss!.replace(/(h1, h2, h3, h4, h5, h6 \{[^}]*?)line-height: 1\.25;/, "$1")}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
+  const editCss = `${builderEditorCss.replace(/(h1, h2, h3, h4, h5, h6 \{[^}]*?)line-height: 1\.25;/, "$1")}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
   writeFileSync(path.join(PUB, "_w13c-fix32b-front.css"), frontCss);
   writeFileSync(path.join(PUB, "_w13c-fix32b-edit.css"), editCss);
   await page.setViewportSize({ width: VW, height: 1000 });
@@ -119,7 +122,7 @@ for (const VW of [1440, 390]) test(`fix32: fixtures tabs/testimonial/carousel = 
 
 /** Chế độ tối: nền khung soạn theo token nền của theme (không ép trắng) → chữ sáng đọc được (≥ 4,5:1). */
 test("fix32: nền canvas theo theme tối, tương phản chữ ≥ 4,5:1", async ({ page }) => {
-  writeFileSync(path.join(PUB, "_w13c-fix32-dark.css"), `:root{--ecx-color-background:#0b1220;--ecx-color-text:#e2e8f0}\n${theme.editorCss}`);
+  writeFileSync(path.join(PUB, "_w13c-fix32-dark.css"), `:root{--ecx-color-background:#0b1220;--ecx-color-text:#e2e8f0}\n${builderEditorCss}`);
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, { type: "doc", content: [{ type: "paragraph", attrs: { className: "w13-last" }, content: [{ type: "text", text: "Chữ trên nền tối" }] }] });
   await page.goto(`/?${new URLSearchParams({ bare: "1", cssUrl: "/_w13c-fix32-dark.css" })}`);
