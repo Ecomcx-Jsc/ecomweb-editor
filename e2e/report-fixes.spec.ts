@@ -296,6 +296,16 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(await p.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(255, 0, 0)");
   });
 
+  test("B6 CSS theme làm khung soạn rỗng → thông báo + nút tạm tắt CSS giao diện", async ({ page }) => {
+    const css = encodeURIComponent(".ecx-canvas-root *{display:none!important}");
+    await page.goto(`/?doc=post&title=1&bare=1&css=${css}`);
+    const note = page.locator(".ecx-canvas-notice");
+    await expect(note).toBeVisible();
+    await note.getByRole("button").click();
+    await expect(note).toBeHidden();
+    await expect(canvas(page).locator(".ecx-canvas-root p").first()).toBeVisible();
+  });
+
   test("ô tiêu đề h1: gõ, Enter, dán nhiều dòng, placeholder, IME", async ({ page }) => {
     const c = await open(page, "?doc=post&title=empty");
     const h = c.locator("h1.ecx-doc-title");

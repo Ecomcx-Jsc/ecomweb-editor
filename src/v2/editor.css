@@ -43,6 +43,9 @@
 .ecx-canvas-wrap { flex: 1; display: flex; justify-content: center; align-items: stretch; overflow: auto; background: var(--ecx-ed-bg); }
 .ecx-canvas-frame { display: block; height: 100%; border: 0; background: #fff; transition: transform .25s var(--ecx-ed-ease), opacity .25s var(--ecx-ed-ease); }
 @media (prefers-reduced-motion: reduce) { .ecx-canvas-frame { transition: none; } }
+.ecx-canvas-wrap { position: relative; }
+.ecx-canvas-notice { position: absolute; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; max-width: calc(100% - 24px); padding: 8px 12px; border: 1px solid #d97706; border-radius: 8px; background: #fffbeb; color: #7c2d12; font: 13px var(--ecx-ed-font, system-ui); box-shadow: 0 4px 16px rgb(0 0 0 / .12); }
+.ecx-canvas-notice button { flex: none; padding: 4px 10px; border: 1px solid #d97706; border-radius: 6px; background: #fff; color: inherit; font: 600 12px var(--ecx-ed-font, system-ui); cursor: pointer; }
 .ecx-canvas-wrap.is-tablet, .ecx-canvas-wrap.is-mobile { padding: 20px 0; }
 /* Thu nhỏ: khung gấp đôi thu còn nửa — giữ khung ở mép trái (không căn giữa phần tràn), không cuộn khung ngoài */
 .ecx-canvas-wrap.is-zoomed-out { overflow: hidden; background: var(--ecx-ed-bg); }

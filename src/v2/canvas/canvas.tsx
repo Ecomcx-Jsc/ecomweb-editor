@@ -113,6 +113,12 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     <div ref={wrapRef} className={["ecx-canvas-wrap", `is-${device}`, zoom !== 1 && "is-zoomed-out", className].filter(Boolean).join(" ")}>
       <iframe ref={frameRef} className="ecx-canvas-frame" title={labels.canvas} srcDoc={SRC_DOC} onLoad={onLoad}
         style={style} {...(preview ? { "data-ecx-preview": "" } : { "data-ecx-canvas": "" })} />
+      {ui.canvasBroken && (
+        <div className="ecx-canvas-notice" role="alert">
+          <span>{ui.themeCssOff ? labels.themeCssOffNote : labels.themeCssBroken}</span>
+          <button type="button" onClick={() => ui.setThemeCssOff(!ui.themeCssOff)}>{ui.themeCssOff ? labels.themeCssOn : labels.themeCssOff}</button>
+        </div>
+      )}
       {doc && createPortal(<CanvasRoot doc={doc} contentClassName={contentClassName} before={before} header={header} fluid={fluid} after={after} readOnly={readOnly} />, doc.body)}
     </div>
   );
@@ -131,6 +137,7 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   const mode = useEditorState(useCallback((s) => s.docs[activeId]?.mode ?? "default", [activeId]));
   const title = useEditorState(useCallback((s) => s.docs[activeId]?.title, [activeId]));
   useCanvasStyles(doc);
+  useCanvasBlank(doc);
   useHoverPreview(doc);
   useCanvasKeys(doc, readOnly);
   useCanvasEvents(doc, readOnly);
@@ -252,8 +259,28 @@ function useHoverPreview(doc: Document) {
   }, [doc, ui, tick, ui.previewHoverId]);
 }
 
+/** CSS theme làm khung soạn rỗng (gốc hoặc mọi khối 0×0, vd `*{display:none}`) → báo để người dùng tạm tắt CSS giao diện. */
+export function canvasIsBlank(doc: Document): boolean {
+  const root = doc.querySelector<HTMLElement>(".ecx-canvas-root");
+  if (!root) return false;
+  const empty = (e: Element) => { const r = e.getBoundingClientRect(); return r.width === 0 || r.height === 0; };
+  if (empty(root)) return true;
+  const blocks = Array.from(root.querySelectorAll(":scope > .ecx-block, :scope > .ecx-appender"));
+  return blocks.length > 0 && blocks.every(empty);
+}
+
+function useCanvasBlank(doc: Document) {
+  const { host, ui } = useEditor();
+  useEffect(() => {
+    const win = doc.defaultView;
+    if (!win) return;
+    const id = win.setTimeout(() => ui.setCanvasBroken(canvasIsBlank(doc)), 600);
+    return () => win.clearTimeout(id);
+  }, [doc, ui, ui.themeCssOff, host.canvasStyles]);
+}
+
 function useCanvasStyles(doc: Document) {
-  const { host, store } = useEditor();
+  const { host, store, ui } = useEditor();
   const head = doc.head;
   useLayoutEffect(() => {
     const nodes: HTMLElement[] = [];
@@ -264,7 +291,7 @@ function useCanvasStyles(doc: Document) {
     add(base);
     let alive = true;
     // CSS do theme khai (theme.json › editorStyles) — viết riêng cho khung soạn, nạp nguyên văn như add_editor_style của WordPress; iframe giữ giao diện quản trị không bị ảnh hưởng.
-    for (const s of host.canvasStyles ?? []) {
+    for (const s of ui.themeCssOff ? [] : host.canvasStyles ?? []) {
       if (typeof s === "string") {
         const l = doc.createElement("link");
         l.rel = "stylesheet";
@@ -296,7 +323,7 @@ function useCanvasStyles(doc: Document) {
       add(p);
     }
     return () => { alive = false; nodes.forEach((n) => n.remove()); };
-  }, [doc, head, host.canvasStyles, host.presets]);
+  }, [doc, head, host.canvasStyles, host.presets, ui.themeCssOff]);
 
   // Kiểu dáng khối (class ecx-s-…) gom từ mọi tài liệu đang mở — cùng hàm website dùng
   const docs = useEditorState((s) => s.docs);

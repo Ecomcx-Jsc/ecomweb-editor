@@ -39,6 +39,12 @@ export class EditorUi {
   typing = false;
   /** Thu nhỏ: cả trang trong tầm nhìn, chỉ chọn / sắp xếp các phần (khối cấp cao nhất). */
   zoomOut = false;
+  /** Khung soạn rỗng do CSS theme (gốc / mọi khối 0×0): hiện thông báo + nút tạm tắt. */
+  canvasBroken = false;
+  setCanvasBroken(v: boolean) { if (this.canvasBroken !== v) { this.canvasBroken = v; this.bump(); } }
+  /** Tạm tắt CSS giao diện (host.canvasStyles) của khung soạn — chỉ trong phiên. */
+  themeCssOff = false;
+  setThemeCssOff(v: boolean) { if (this.themeCssOff !== v) { this.themeCssOff = v; this.bump(); } }
   /** Khối đang "xem trước khi rê chuột": khung soạn vẽ mọi quy tắc :hover của khối đó như đang rê (Kiểu dáng › Xem trước khi rê chuột). */
   previewHoverId: string | null = null;
   setPreviewHover(id: string | null) { if (this.previewHoverId !== id) { this.previewHoverId = id; this.bump(); } }
