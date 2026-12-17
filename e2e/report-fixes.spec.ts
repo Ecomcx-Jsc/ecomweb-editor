@@ -252,6 +252,15 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(tc.fw).toBe(800);
   });
 
+  test("C-02 ô tiêu đề: không viền/đệm riêng, line-height theo token heading như website", async ({ page }) => {
+    const css = encodeURIComponent("body{font:17px/1.7 sans-serif;--ecx-line-height-heading:1.2} h1{font-size:40px;line-height:var(--ecx-line-height-heading,inherit);margin:0}");
+    const c = await open(page, `?doc=post&title=1&css=${css}`);
+    const r = await c.locator("h1.ecx-doc-title").evaluate((e) => { const s = getComputedStyle(e); return { pb: s.paddingBottom, bb: s.borderBottomWidth, lh: parseFloat(s.lineHeight) }; });
+    expect(r.pb).toBe("0px");
+    expect(r.bb).toBe("0px");
+    expect(r.lh).toBeCloseTo(48, 0);
+  });
+
   test("ô tiêu đề h1: gõ, Enter, dán nhiều dòng, placeholder, IME", async ({ page }) => {
     const c = await open(page, "?doc=post&title=empty");
     const h = c.locator("h1.ecx-doc-title");
