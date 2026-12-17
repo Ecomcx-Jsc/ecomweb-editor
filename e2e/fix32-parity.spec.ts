@@ -24,9 +24,9 @@ const MEASURE = `([root, keys]) => { const top = root.getBoundingClientRect().to
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     const gap = prev === null ? 0 : +(r.top - prev).toFixed(1); prev = r.bottom;
     const t = el.querySelector('img'); const tr = t ? t.getBoundingClientRect() : null;
-    o[k] = { h: +r.height.toFixed(1), w: +r.width.toFixed(1), l: +r.left.toFixed(1), gap, br: cs.borderRadius, bl: cs.borderLeftColor, imgH: tr ? +tr.height.toFixed(1) : null, imgDy: tr ? +(tr.top - r.top).toFixed(1) : null, pad: cs.paddingTop }; }
+    o[k] = { mt: cs.marginTop, mb: cs.marginBottom, h: +r.height.toFixed(1), w: +r.width.toFixed(1), l: +r.left.toFixed(1), gap, br: cs.borderRadius, bl: cs.borderLeftColor, imgH: tr ? +tr.height.toFixed(1) : null, imgDy: tr ? +(tr.top - r.top).toFixed(1) : null, pad: cs.paddingTop }; }
   return o; }`;
-type M = Record<string, { h: number; w: number; l: number; gap: number; br: string; bl: string; imgH: number | null; imgDy: number | null; pad: string } | null>;
+type M = Record<string, { mt: string; mb: string; h: number; w: number; l: number; gap: number; br: string; bl: string; imgH: number | null; imgDy: number | null; pad: string } | null>;
 
 for (const VW of [1440, 768, 390]) test(`fix32: chiều cao/lề/màu khối khung soạn = website (theme ecomweb-builder, ${VW})`, async ({ page, browser }) => {
   test.setTimeout(120_000);
@@ -37,9 +37,10 @@ for (const VW of [1440, 768, 390]) test(`fix32: chiều cao/lề/màu khối khu
   writeFileSync(path.join(PUB, "_w13-content.css"), contentCss);
   await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, FULL_DOC);
   const html = theme.page("post", body, "Tiêu đề");
-  const frontCss = `${theme.css}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
+  const TOK = ":root{--ecx-color-link:#1d4ed8;--ecx-color-border:#e2e8f0}"; // token như website: viền trích dẫn = màu liên kết, editor.css của theme đặt màu viền trung tính
+  const frontCss = `${TOK}${theme.css}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
   // editor.css của theme đặt line-height 1.25 cho tiêu đề (website 1.2) — lỗi nằm ở theme, không phải khung soạn → bỏ khỏi phép so
-  const editCss = `${theme.editorCss!.replace(/(h1, h2, h3, h4, h5, h6 \{[^}]*?)line-height: 1\.25;/, "$1")}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
+  const editCss = `${TOK}${theme.editorCss!.replace(/(h1, h2, h3, h4, h5, h6 \{[^}]*?)line-height: 1\.25;/, "$1")}\n${blockCss}\nbody{text-rendering:geometricPrecision}`;
   writeFileSync(path.join(PUB, "_w13c-fix32-front.css"), frontCss);
   writeFileSync(path.join(PUB, "_w13c-fix32-edit.css"), editCss);
   await page.setViewportSize({ width: VW, height: 1000 });
@@ -58,7 +59,7 @@ for (const VW of [1440, 768, 390]) test(`fix32: chiều cao/lề/màu khối khu
   for (const k of KEYS) {
     const a = edit[k], b = front[k];
     if (!a || !b) { diffs.push(`${k}: thiếu ở ${a ? "website" : "editor"}`); continue; }
-    for (const f of ["h", "gap", "br", "bl", "imgH", "pad"] as const) {
+    for (const f of (/wide|full|g-grid|g-section|cover|cols/.test(k) ? ["h", "gap", "br", "bl", "imgH", "pad", "w", "l"] : k === "p" ? ["h", "gap", "br", "bl", "imgH", "pad", "mt", "mb"] : ["h", "gap", "br", "bl", "imgH", "pad"]) as Array<"mt" | "mb" | "h" | "gap" | "br" | "bl" | "imgH" | "pad" | "w" | "l">) {
       const x = a[f], y = b[f];
       const same = typeof x === "number" && typeof y === "number" ? Math.abs(x - y) <= 1 : x === y;
       if (!same) diffs.push(`${k}.${f}: editor=${x} website=${y}`);
@@ -114,4 +115,18 @@ for (const VW of [1440, 390]) test(`fix32: fixtures tabs/testimonial/carousel = 
   console.log("FIX32B " + JSON.stringify({ edit, front, diffs }));
   expect(diffs).toEqual([]);
   expect(front.tabs, "fixture phải có tabs").not.toBeNull();
+});
+
+/** Chế độ tối: nền khung soạn theo token nền của theme (không ép trắng) → chữ sáng đọc được (≥ 4,5:1). */
+test("fix32: nền canvas theo theme tối, tương phản chữ ≥ 4,5:1", async ({ page }) => {
+  writeFileSync(path.join(PUB, "_w13c-fix32-dark.css"), `:root{--ecx-color-background:#0b1220;--ecx-color-text:#e2e8f0}\n${theme.editorCss}`);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, { type: "doc", content: [{ type: "paragraph", attrs: { className: "w13-last" }, content: [{ type: "text", text: "Chữ trên nền tối" }] }] });
+  await page.goto(`/?${new URLSearchParams({ bare: "1", cssUrl: "/_w13c-fix32-dark.css" })}`);
+  await expect(canvas(page).locator(".ecx-canvas-root .w13-last")).toBeVisible();
+  const m = await canvas(page).locator(".ecx-canvas-root .w13-last").evaluate((p) => ({ bg: getComputedStyle(p.ownerDocument.body).backgroundColor, fg: getComputedStyle(p).color }));
+  const lum = (c: string) => { const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const [a, b] = [lum(m.bg), lum(m.fg)].sort((x, y) => y - x);
+  expect(m.bg).toBe("rgb(11, 18, 32)");
+  expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
 });
