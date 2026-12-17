@@ -1,4 +1,4 @@
-import { normalizeStyle, scopeCustomCss, CUSTOM_CSS_MAX, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
+import { normalizeStyle, scopeCustomCss, CUSTOM_CSS_MAX, type BlockStyle, type Device, type TextShadow } from "@ecomcx/ecomweb-content";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { labelsLegacy, type EditorLabels } from "../../shared/labels";
@@ -22,7 +22,7 @@ import { Checkbox, Select, TextInput, Textarea } from "../../kit";
  * chưa đặt cho khổ nhỏ thì hiện giá trị kế thừa từ khổ lớn hơn.
  */
 type Style = BlockStyle & Record<string, any>;
-const RESPONSIVE = new Set(["padding", "margin", "gap", "width", "maxWidth", "minHeight", "fontSize", "lineHeight", "letterSpacing", "textAlign", "order"]);
+const RESPONSIVE = new Set(["padding", "margin", "gap", "width", "maxWidth", "minHeight", "fontSize", "lineHeight", "letterSpacing", "textAlign", "order", "textShadow"]);
 const SIZES = ["sm", "md", "lg", "xl", "2xl"];
 const SPACES = ["0", "xs", "sm", "md", "lg", "xl", "2xl"];
 const WEIGHTS = ["300", "400", "500", "600", "700", "800", "900"];
@@ -70,14 +70,25 @@ function ValueInput({ value, onCommit, check, placeholder, label, inherited }: {
  * `part`: "style" = biến thể, chữ, màu (tab Kiểu dáng); "advanced" = khoảng cách, viền, bố cục / hiệu ứng, hover, chuyển động, ẩn hiện
  * (tab Nâng cao — lớp chung của mọi khối như Advanced của Elementor); bỏ trống = tất cả. Ô Nền vẽ ở BackgroundControl.
  */
-function TextShadowRow({ style, set }: { style: BlockStyle; set(k: "textShadow", v: BlockStyle["textShadow"]): void }) {
+function TextShadowRow({ style, set, device, inheritedLabel }: { style: BlockStyle; set(k: "textShadow", v: TextShadow | undefined): void; device: "base" | "tablet" | "mobile"; inheritedLabel: string }) {
   const lt = useMsgs("layout") as Record<string, string>;
-  const sh = style.textShadow;
-  const put = (p: Partial<NonNullable<BlockStyle["textShadow"]>>) => set("textShadow", { x: 0, y: 2, blur: 4, color: "black/30", ...sh, ...p });
+  const all = style.textShadow ?? {};
+  // Khổ nhỏ kế thừa khổ lớn như cỡ chữ: máy tính bảng ← máy tính; điện thoại ← máy tính bảng ← máy tính
+  const own = all[device];
+  const inherited = device === "mobile" ? all.tablet ?? all.base : device === "tablet" ? all.base : undefined;
+  const sh = own ?? inherited;
+  const off = (v: typeof sh) => !v || (v.x === 0 && v.y === 0 && v.blur === 0);
+  const on = !off(sh);
+  const put = (p: Partial<NonNullable<typeof sh>>) => set("textShadow", { x: 0, y: 2, blur: 4, color: "black/30", ...(off(sh) ? {} : sh), ...p });
+  const toggle = (checked: boolean) => {
+    if (checked) return set("textShadow", { x: 0, y: 2, blur: 4, color: "black/30" });
+    // Tắt ở khổ nhỏ khi khổ lớn đang có bóng → ghi đè bằng "không bóng" (không đụng khổ lớn)
+    set("textShadow", device !== "base" && inherited && !off(inherited) ? { x: 0, y: 0, blur: 0, color: "black/0" } : undefined);
+  };
   return (
     <>
-      <label className="ecx-check-row"><input type="checkbox" role="switch" className="ecx-switch" aria-label={lt.textShadow} checked={!!sh} onChange={(e) => set("textShadow", e.target.checked ? { x: 0, y: 2, blur: 4, color: "black/30" } : undefined)} /> {lt.textShadow}</label>
-      {sh && (
+      <label className="ecx-check-row"><input type="checkbox" role="switch" className="ecx-switch" aria-label={lt.textShadow} checked={on} onChange={(e) => toggle(e.target.checked)} /> {lt.textShadow}{device !== "base" && own === undefined && inherited ? <span className="cms-ed-inherit"> ({inheritedLabel})</span> : null}</label>
+      {on && sh && (
         <div className="ecx-textshadow">
           {([["x", lt.tsX, -20, 20], ["y", lt.tsY, -20, 20], ["blur", lt.tsBlur, 0, 40]] as const).map(([k, label, min, max]) => (
             <label key={k} className="ecx-textshadow-row"><span>{label}: {sh[k]}px</span><input type="range" className="ecx-range" min={min} max={max} aria-label={label} value={sh[k]} onChange={(e) => put({ [k]: Number(e.target.value) })} /></label>
@@ -188,7 +199,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
             options={[["none", "—", t.none], ["uppercase", "AB", t.upper], ["lowercase", "ab", t.lower], ["capitalize", "Ab", t.capitalize]]} />)}
           {row("writingMode", lt.writingMode, <Seg label={lt.writingMode} value={style.writingMode ?? "horizontal"} onChange={(v) => set("writingMode", v === "vertical" ? "vertical" : undefined)}
             options={[["horizontal", lt.wmHorizontal, lt.wmHorizontal], ["vertical", lt.wmVertical, lt.wmVertical]]} />)}
-          {allow("textShadow") && <TextShadowRow style={style} set={set} />}
+          {allow("textShadow") && <TextShadowRow style={style} set={set} device={device} inheritedLabel={t.inherited} />}
         </>}>
         {row("fontSize", t.style_fontSize, <>
           <Seg label={t.style_fontSize} value={get("fontSize")} onChange={(v) => set("fontSize", v)} options={sizes.map((v) => [v, v.toUpperCase(), presets?.fontSizes?.[v] ? `${v} · ${presets.fontSizes[v]}` : v] as [string, string, string])} />

@@ -13,7 +13,7 @@ import { buildTailwindFor, writeThemeCss } from "./theme-css";
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const contentCss = path.resolve(here, "../../content/style.css");
-const ORIGIN = "http://localhost:5199";
+const ORIGIN = `http://localhost:${process.env.PG_PORT ?? 5199}`;
 const COL = 1062; // = bề rộng cột chữ của theme khai ở theme.json › editing.contentWidth (cột `.prose` trong single.tsx: container max-w-4xl − padding)
 const TITLE = "Mô hình lẩu băng chuyền và giải pháp thiết bị lạnh";
 const T = (text: string, marks?: unknown[]) => ({ type: "text", text, ...(marks ? { marks } : {}) });

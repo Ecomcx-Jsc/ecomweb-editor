@@ -157,6 +157,8 @@ export const v2 = {
   themeCssBroken: "The theme CSS made the editing canvas empty (every block is hidden or 0 size).",
   themeCssOff: "Turn off theme CSS for now",
   themeCssOffNote: "Theme CSS is turned off (this session only) — the canvas is still empty.",
+  themeCssImportBlocked: "Theme CSS: @import from other origins was ignored (only the theme's own origin is allowed).",
+  themeCssLoadFailed: "Could not load the theme CSS for the canvas.",
   themeCssOn: "Turn theme CSS back on",
   editMenu: "Edit this menu",
   queryEmptyCollapsed: "When there are no posts (hidden because the list has posts) — click to edit",

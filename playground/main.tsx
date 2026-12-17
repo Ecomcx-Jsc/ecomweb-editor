@@ -97,6 +97,8 @@ const host: EditorHost = {
   ...(params.get("wrapper") === "grid" ? { canvasWrapper: [{ tag: "div", attrs: { class: "mx-auto" } }, { tag: "div", attrs: { class: "grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,320px)]" } }, { tag: "article", attrs: { class: "prose" } }] } : {}),
   ...(params.get("wrapper") === "flex" ? { canvasWrapper: [{ tag: "div", attrs: { class: "mx-auto" } }, { tag: "div", attrs: { class: "flex gap-8" } }, { tag: "main", attrs: { class: "flex-1" } }, { tag: "article", attrs: { class: "prose" } }] } : {}),
   ...(params.get("contentWidth") ? { contentWidth: params.get("contentWidth")! } : {}),
+  // ?declared=1: contentWidth là cột chữ thật của website (theme khai) — không trừ gutter của trình soạn
+  ...(params.get("declared") ? { contentWidthDeclared: true } : {}),
   ...(params.get("titleClass") ? { titleClassName: params.get("titleClass")! } : {}),
   ...(params.get("contentClass") ? { canvasContentClass: params.get("contentClass")! } : {}),
   ...(params.get("templateClass") ? { canvasTemplateClass: params.get("templateClass")! } : {}),

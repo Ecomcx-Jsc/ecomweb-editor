@@ -29,6 +29,8 @@ export interface EditorHost {
   canvasWrapper?: Array<{ tag: string; attrs?: Record<string, string> }>;
   /** Khung soạn: bề rộng đọc của cột nội dung (vd "720px", "65ch"), căn giữa. Mặc định 820px. */
   contentWidth?: string;
+  /** true = `contentWidth` là cột chữ THẬT của website (theme / Kiểu giao diện khai): khung soạn không trừ gutter của nó vào cột (khung hẹp hơn cột thì co như website) và luôn giữ cột (không bỏ cột theo heuristic). Không đặt = cột mặc định của trình soạn (có gutter 1rem). */
+  contentWidthDeclared?: boolean;
   /** @deprecated Tên cũ của contentWidth. */
   contentMaxWidth?: string;
   /** Class thêm cho vùng nội dung của khung soạn (vd "prose max-w-none") — như phần tử nội dung trên website. */

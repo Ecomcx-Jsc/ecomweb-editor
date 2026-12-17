@@ -6,6 +6,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   root: path.resolve(__dirname),
   plugins: [react()],
-  server: { port: 5199, strictPort: true, fs: { allow: [path.resolve(__dirname, "..")] } },
-  preview: { port: 5199, strictPort: true },
+  server: { port: Number(process.env.PG_PORT ?? 5199), strictPort: true, fs: { allow: [path.resolve(__dirname, "..")] } },
+  preview: { port: Number(process.env.PG_PORT ?? 5199), strictPort: true },
 });

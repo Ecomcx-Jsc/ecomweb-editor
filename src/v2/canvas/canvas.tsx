@@ -1,3 +1,4 @@
+import { stripForeignImports } from "./strip-imports";
 import { collectStyles, controlsCss, normalizeStyle, presetCss, tableRowCss, type BlockStyle } from "@ecomcx/ecomweb-content";
 import { blockAssets, blockControls, blockReadyFns, onBlockPanelsChange } from "../../shared/panel-store";
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
@@ -150,9 +151,9 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   const col = host.contentWidth ?? host.contentMaxWidth;
   const colRef = useRef<HTMLDivElement>(null);
   const isFluid = !!fluid || framed || /(^|\s)ecx-template(\s|$)/.test(rootClass);
-  useOwnLayout(doc, colRef);
+  useOwnLayout(doc, colRef, !!host.contentWidthDeclared);
   return (
-    <div ref={colRef} className={["ecx-canvas-col", isFluid && "is-fluid", framed && "is-framed", header && !focus && "has-header"].filter(Boolean).join(" ")} style={col ? ({ "--ecx-content-width": col, "--ecx-canvas-col": col } as CSSProperties) : undefined}
+    <div ref={colRef} className={["ecx-canvas-col", isFluid && "is-fluid", !!host.contentWidthDeclared && !!col && "is-declared", framed && "is-framed", header && !focus && "has-header"].filter(Boolean).join(" ")} style={col ? ({ "--ecx-content-width": col, "--ecx-canvas-col": col } as CSSProperties) : undefined}
       onDoubleClick={() => { if (ui.zoomOut) zoomIn(store, ui); }}
       onMouseDown={(e) => {
         if (readOnly) return;
@@ -184,8 +185,12 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   );
 }
 
+/** Đã đo margin "ảnh trần" cho figure nào, theo khóa (đổi CSS đầu trang / class / hàng xóm thì đo lại). */
+const probed = new WeakMap<HTMLElement, string>();
+let HEAD_VERSION = 0;
+
 /** Theme tự dàn bố cục trên chính phần tử nội dung (grid / flex: lưới breakout…) → không bọc thêm cột đọc, theme quyết bề rộng như trên website. */
-function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null }) {
+function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null }, declared: boolean) {
   useLayoutEffect(() => {
     const col = colRef.current, root = col?.querySelector<HTMLElement>(".ecx-canvas-root");
     if (!col || !root) return;
@@ -193,24 +198,47 @@ function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null })
     const check = () => {
       const d = win.getComputedStyle(root).display, first = root.firstElementChild;
       // Theme tự quyết bề rộng: dàn lưới / flex trên phần tử nội dung, hoặc giới hạn max-width của khối con (is-layout-constrained: `> * { max-width: contentSize; margin-inline: auto }`)
-      const owns = /grid|flex/.test(d) || (!!first && win.getComputedStyle(first).maxWidth !== "none" && !first.classList.contains("ecx-nested"));
+      // Theme đã khai contentWidth → luôn giữ cột; chỉ nhường khi chính phần tử nội dung là lưới nhiều cột (breakout grid)
+      const multiCol = /grid/.test(d) && win.getComputedStyle(root).gridTemplateColumns.trim().split(/\s+/).filter((t) => t && t !== "none").length > 1;
+      const owns = declared ? multiCol : /grid|flex/.test(d) || (!!first && win.getComputedStyle(first).maxWidth !== "none" && !first.classList.contains("ecx-nested"));
       col.toggleAttribute("data-ecx-own-layout", owns);
       // Ảnh là con trực tiếp của lưới / flex: trên website <img> trần bị blockify (không có khoảng trống baseline dưới ảnh) → img trong figure cũng block
       col.toggleAttribute("data-ecx-root-grid", /grid|flex/.test(d));
     };
-    // Ảnh trần: figure theo display của <img> (theme quyết inline / block) → lề dọc gộp hay không giống hệt website
+    // Ảnh trần: figure theo display của <img> (theme quyết inline / block) → lề dọc gộp hay không giống hệt website.
+    // Website in <img> trần: luật theme (> * + *, img { margin }) rơi lên chính <img>; khung soạn bọc <figure> nên luật cho "figure" (vd margin: 1.5em 0) rơi sai chỗ.
+    // → đặt một <img> mẫu đúng vị trí của figure, đọc margin tính ra rồi gán cho figure (ảnh chưa chú thích / chưa căn).
     const tagImages = () => root.querySelectorAll<HTMLElement>('figure[data-type="image"]').forEach((f) => {
-      const img = f.querySelector(":scope > img");
-      if (img) f.setAttribute("data-ecx-img", win.getComputedStyle(img).display === "inline" ? "inline" : "block");
+      const img = f.querySelector<HTMLImageElement>(":scope > img");
+      if (!img) return;
+      f.setAttribute("data-ecx-img", win.getComputedStyle(img).display === "inline" ? "inline" : "block");
+      const bare = !/ecx-align/.test(f.className) && !f.querySelector(":scope > figcaption:not([data-empty])");
+      if (!bare) { if (probed.has(f)) { probed.delete(f); for (const m of ["top", "right", "bottom", "left"]) { f.style.removeProperty(`margin-${m}`); img.style.removeProperty(`margin-${m}`); } img.style.removeProperty("max-width"); } return; }
+      if (f.contains(doc.activeElement)) return;
+      const key = `${HEAD_VERSION}|${img.className}|${img.getAttribute("width") ?? ""}|${f.previousElementSibling?.tagName}|${f.nextElementSibling?.tagName}`;
+      if (probed.get(f) === key) return;
+      const probe = img.cloneNode(false) as HTMLImageElement;
+      probe.removeAttribute("src"); probe.removeAttribute("srcset"); probe.removeAttribute("id"); probe.removeAttribute("data-ecx-block");
+      for (const m of ["max-width", "margin-top", "margin-right", "margin-bottom", "margin-left"]) probe.style.removeProperty(m); probe.style.visibility = "hidden";
+      f.replaceWith(probe);
+      const cs = win.getComputedStyle(probe);
+      const margins = { top: cs.marginTop, right: cs.marginRight, bottom: cs.marginBottom, left: cs.marginLeft }, maxW = cs.maxWidth;
+      probe.replaceWith(f);
+      // Lề theo luật theme nằm trên chính <img> (như website); figure không lề (luật "figure { margin }" của theme không áp cho ảnh trần)
+      for (const k of Object.keys(margins)) { f.style.setProperty(`margin-${k}`, "0", "important"); img.style.setProperty(`margin-${k}`, margins[k as keyof typeof margins], "important"); }
+      // max-width của ảnh theo luật theme (vd is-layout-constrained > * { max-width: contentSize }), không ép 100%
+      img.style.setProperty("max-width", maxW, "important");
+      probed.set(f, key);
     });
-    const run = () => { check(); tagImages(); };
+    const run = () => { check(); tagImages(); mo2.takeRecords(); };
+    const mo2 = new MutationObserver(() => { tagImages(); mo2.takeRecords(); });
     run();
-    const mo = new MutationObserver(run);
+    const mo = new MutationObserver(() => { HEAD_VERSION++; run(); });
     mo.observe(doc.head, { childList: true, subtree: true, characterData: true });
-    const mo2 = new MutationObserver(tagImages);
     mo2.observe(root, { childList: true, subtree: true });
-    doc.addEventListener("load", run, true);
-    return () => { mo.disconnect(); mo2.disconnect(); doc.removeEventListener("load", run, true); };
+    const onLoad = () => { HEAD_VERSION++; run(); };
+    doc.addEventListener("load", onLoad, true);
+    return () => { mo.disconnect(); mo2.disconnect(); doc.removeEventListener("load", onLoad, true); };
   });
 }
 
@@ -280,7 +308,7 @@ function useCanvasBlank(doc: Document) {
 }
 
 function useCanvasStyles(doc: Document) {
-  const { host, store, ui } = useEditor();
+  const { host, store, ui, labels } = useEditor();
   const head = doc.head;
   useLayoutEffect(() => {
     const nodes: HTMLElement[] = [];
@@ -296,10 +324,13 @@ function useCanvasStyles(doc: Document) {
         const l = doc.createElement("link");
         l.rel = "stylesheet";
         l.href = s;
+        l.addEventListener("error", () => { if (alive) host.notify?.(labels.themeCssLoadFailed, "error"); });
         add(l);
       } else {
         const st = doc.createElement("style");
-        st.textContent = s.css;
+        const safe = stripForeignImports(s.css, window.location.origin);
+        if (safe.blocked) host.notify?.(labels.themeCssImportBlocked, "info");
+        st.textContent = safe.css;
         add(st);
       }
     }

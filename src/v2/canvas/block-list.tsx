@@ -287,7 +287,7 @@ export function TailOverlay({ doc }: { doc: Document }) {
 export function Appender({ docId, parentId, index }: { docId: string; parentId: string | null; index: number }) {
   const { ui, labels } = useEditor();
   return (
-    <button type="button" className="ecx-appender" title={labels.addBlock} contentEditable={false}
+    <button type="button" className="ecx-appender" title={labels.addBlock} contentEditable={false} data-ecx-ui=""
       onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
       onClick={(e) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();

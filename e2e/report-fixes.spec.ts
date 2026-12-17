@@ -273,7 +273,7 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     await expect(h).toHaveText("abc");
   });
 
-  test("C-10 ảnh trong khối toàn trang giãn 100% khung", async ({ page }) => {
+  test("C-10/E6 ảnh trong khối toàn trang: khối thoát cột, ảnh không phóng quá cỡ gốc", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }, { type: "image", attrs: { src: "/sample.svg", alt: "f", align: "full" } }] };
     await page.addInitScript((d) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = d; }, doc);
@@ -281,7 +281,8 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     const f = canvas(page).locator(".ecx-align-full");
     await expect(f).toBeVisible();
     const [fw, iw] = await f.evaluate((e) => [e.getBoundingClientRect().width, e.querySelector("img")!.getBoundingClientRect().width]);
-    expect(Math.round(iw)).toBe(Math.round(fw));
+    expect(iw).toBeLessThanOrEqual(fw + 1);
+    expect(Math.round(iw)).toBeLessThanOrEqual(400);
   });
 
   test("C-08 media query theo bề rộng khung thật (không vẽ 1440 rồi scale)", async ({ page }) => {

@@ -70,7 +70,8 @@ const declared: ThemeFixture = {
   name: "declared-width",
   contentClass: "entry-content",
   contentWidth: "900px",
-  css: `body{margin:0;font:17px/1.65 "Helvetica Neue",Arial,sans-serif;color:#1d2433}.col{max-width:900px;margin:0 auto;padding:0 1rem}.fullw{width:100%}h1{font-size:40px;line-height:1.15}.entry-content p{margin:0 0 1.1em}.entry-content>p:first-child{font-size:20px}`,
+  css: `:root{--ecx-content-width:900px}
+body{margin:0;font:17px/1.65 "Helvetica Neue",Arial,sans-serif;color:#1d2433}.col{max-width:900px;margin:0 auto;padding:0 1rem}.fullw{width:100%}h1{font-size:40px;line-height:1.15}.entry-content p{margin:0 0 1.1em}.entry-content>p:first-child{font-size:20px}`,
   page: (kind, body, title) => html(undefined, `<main class="${kind === "post" ? "col" : "fullw"}"><h1>${title}</h1><div class="entry-content ecx-content">${body}</div></main>`),
 };
 
@@ -104,7 +105,7 @@ const T = (text: string) => ({ type: "text", text });
 const P = (cls: string, text: string) => ({ type: "paragraph", attrs: { className: cls }, content: [T(text)] });
 const LI = (s: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [T(s)] }] });
 const card = (n: number) => ({ type: "group", attrs: { className: "card" }, content: [{ type: "paragraph", content: [T(`Thẻ số ${n}: nội dung thẻ.`)] }] });
-export const IMG = "http://localhost:5199/sample.svg";
+export const IMG = `http://localhost:${process.env.PG_PORT ?? 5199}/sample.svg`;
 
 /** Nội dung chung: mở đầu, H2, nhóm wide 3 thẻ (grid), nhóm row 2 ô (flex), ảnh, danh sách, trích dẫn, đoạn kết. */
 export const COMMON_DOC = { type: "doc", content: [

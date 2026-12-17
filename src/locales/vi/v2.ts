@@ -157,6 +157,8 @@ export const v2 = {
   themeCssBroken: "CSS giao diện làm khung soạn trống (mọi khối bị ẩn hoặc có kích thước 0).",
   themeCssOff: "Tạm tắt CSS giao diện",
   themeCssOffNote: "Đã tạm tắt CSS giao diện (chỉ trong phiên này) — khung soạn vẫn trống.",
+  themeCssImportBlocked: "CSS giao diện: bỏ qua @import từ nguồn ngoài (chỉ cho phép cùng nguồn với theme).",
+  themeCssLoadFailed: "Không tải được CSS giao diện cho khung soạn.",
   themeCssOn: "Bật lại CSS giao diện",
   editMenu: "Sửa menu này",
   queryEmptyCollapsed: "Khi không có bài viết (đang ẩn vì danh sách có bài) — bấm để sửa",
