@@ -232,11 +232,12 @@ test("Cột có nội dung: cao đúng như website (không độn chỗ thả),
   const b = (await col.boundingBox())!;
   // Khung soạn khớp website: cột có nội dung không bị độn min-height; chỗ thả nằm ở nút + cuối cột (hiện khi rê chuột)
   expect(b.height).toBeLessThan(90);
-  const tail = col.locator(".ecx-tail-appender");
-  await expect(tail).toHaveCount(1);
-  expect(await tail.evaluate((e) => getComputedStyle(e).opacity)).toBe("0");
+  // Nút + là lớp phủ ngoài cây khối (không là con của cột → :last-child của theme đúng như website)
+  const tail = c.locator(".ecx-tail-overlay");
+  await expect(col.locator(".ecx-tail-overlay, .ecx-tail-appender")).toHaveCount(0);
+  await expect(tail).toHaveCount(0);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height - 14);
-  await expect.poll(() => tail.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  await expect(tail).toBeVisible();
   await tail.click();
   await expect(page.locator(".ecx-inserter-popover, .ecx-inserter-panel").first()).toBeVisible();
   await page.locator(".ecx-block-tile[data-key='heading'], .ecx-inserter-popover [data-key='heading']").first().click();

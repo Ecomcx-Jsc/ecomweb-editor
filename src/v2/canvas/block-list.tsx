@@ -1,7 +1,8 @@
 import { controlsCss, normalizeStyle, styleClass, widthClass } from "@ecomcx/ecomweb-content";
 import { blockControls } from "../../shared/panel-store";
-import { Component, createContext, Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ErrorInfo, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
-import { DocScopeProvider, LoopPostContext, useDocScope, useEditor, useEditorState, type AiGhost } from "../context";
+import { createPortal } from "react-dom";
+import { Component, createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { DocScopeProvider, LoopPostContext, useDocScope, useEditor, useEditorState, useUiTick, type AiGhost } from "../context";
 import { AiGhostView } from "./ai-ghost";
 import { ServerBlock } from "./server-block";
 import { VariationChooser } from "./variation-picker";
@@ -193,14 +194,11 @@ export function InnerBlocks({ parent, appender = "auto" }: { parent: BNode; appe
   const kids = parent.content ?? [];
   const { store } = useEditor();
   const showAppender = appender === "auto" && scope.mode === "default" && !kids.length && store.canInsertInto(parent.id);
-  // Khối chứa đã có nội dung (Cột, Nhóm, Tab, Hộp lưu ý): nút "+" nhỏ ngay dưới khối cuối, hiện khi rê chuột / chọn — để thấy chỗ thêm tiếp và chỗ thả (như dòng "gõ / để chọn khối" của WordPress)
-  const showTail = appender === "auto" && scope.mode === "default" && kids.length > 0 && TAIL_PARENTS.has(parent.type) && !isFlowLayout(parent) && store.canInsertInto(parent.id);
   const elements = withGhost(useBlockElements(kids), kids, useAiGhost(scope.docId, parent.id));
   return (
     <>
       {elements}
       {showAppender && <Appender docId={scope.docId} parentId={parent.id} index={0} />}
-      {showTail && <TailAppender docId={scope.docId} parentId={parent.id} index={kids.length} />}
     </>
   );
 }
@@ -216,17 +214,73 @@ const TAIL_PARENTS = new Set(["column", "group", "tab"]);
 /** Nhóm dạng hàng ngang / lưới: thêm một ô vào hàng sẽ làm lệch bố cục → không có nút + cuối (dùng thanh công cụ / bảng chèn). */
 const isFlowLayout = (b: BNode) => { const t = (b.attrs.style as { layout?: { type?: string } } | undefined)?.layout?.type; return t === "flex" || t === "grid"; };
 
-/** Nút "+" nhỏ cuối khối chứa đã có nội dung: ẩn khi không rê chuột / chọn. */
-function TailAppender({ docId, parentId, index }: { docId: string; parentId: string; index: number }) {
-  const { ui, labels } = useEditor();
-  return (
-    <button type="button" className="ecx-tail-appender" title={labels.addBlock} aria-label={labels.addBlock} contentEditable={false} data-ecx-ui="" tabIndex={-1}
+/**
+ * Nút "+" nhỏ ngay dưới khối chứa đã có nội dung (Cột, Nhóm, Tab), hiện khi rê chuột / chọn. Là lớp phủ định vị tuyệt đối ngoài vùng nội dung
+ * (không phải con của khối) → :last-child / :first-child / :nth-child / `> p` của theme thấy đúng cây khối như trên website.
+ */
+export function TailOverlay({ doc }: { doc: Document }) {
+  const { store, ui, labels } = useEditor();
+  const tick = useUiTick();
+  const [hover, setHover] = useState<string | null>(null);
+  const [box, setBox] = useState<{ left: number; top: number; width: number } | null>(null);
+  const leave = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const selection = useEditorState((s) => s.selection.ids.join(",") + "|" + (s.selection.editing ?? ""));
+  const eligible = (id: string | null | undefined) => {
+    if (!id) return null;
+    const loc = store.locate(id);
+    if (!loc) return null;
+    const d = store.doc(loc.docId);
+    const node = loc.block;
+    if (!d || d.mode !== "default" || !node || !TAIL_PARENTS.has(node.type) || !(node.content?.length) || isFlowLayout(node) || !store.canInsertInto(id)) return null;
+    return { id, docId: loc.docId, count: node.content.length };
+  };
+  const st = store.getState().selection;
+  const picked = [hover, ...st.ids, st.editing ?? null].flatMap((id) => {
+    if (!id) return [];
+    const self = eligible(id), up = eligible(store.locate(id)?.parent?.id);
+    return id === hover ? [self] : [self, up];
+  }).find(Boolean) ?? null;
+  const pickedKey = picked ? picked.id : null;
+  useEffect(() => {
+    const over = (e: Event) => {
+      const t = e.target as Element | null;
+      if (t?.closest?.(".ecx-tail-overlay")) return clearTimeout(leave.current);
+      let el = t?.closest?.<HTMLElement>("[data-ecx-block]") ?? null;
+      while (el && !eligible(el.getAttribute("data-ecx-block"))) el = el.parentElement?.closest<HTMLElement>("[data-ecx-block]") ?? null;
+      clearTimeout(leave.current);
+      if (el) setHover(el.getAttribute("data-ecx-block"));
+      else leave.current = setTimeout(() => setHover(null), 160);
+    };
+    doc.addEventListener("mouseover", over);
+    return () => { doc.removeEventListener("mouseover", over); clearTimeout(leave.current); };
+  }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (!pickedKey || ui.zoomOut) return setBox(null);
+    const el = doc.querySelector<HTMLElement>(`[data-ecx-block="${CSS.escape(pickedKey)}"]`);
+    if (!el) return setBox(null);
+    const place = () => {
+      const r = el.getBoundingClientRect(), win = doc.defaultView!;
+      // Khối nằm ngoài khung nhìn (slide carousel kế bên): kẹp vào khung để lớp phủ không làm trang tràn ngang
+      const left = Math.max(0, r.left), right = Math.min(doc.documentElement.clientWidth, r.right);
+      setBox((b) => { const n = right - left > 8 ? { left: left + win.scrollX, top: r.bottom + win.scrollY + 6, width: right - left } : null; return b === n || (b && n && b.left === n.left && b.top === n.top && b.width === n.width) ? b : n; });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    const win = doc.defaultView!;
+    win.addEventListener("resize", place);
+    return () => { ro.disconnect(); win.removeEventListener("resize", place); };
+  }, [pickedKey, doc, ui.zoomOut, selection, tick]);
+  if (!picked || !box || doc.documentElement.hasAttribute("data-ecx-preview")) return null;
+  return createPortal(
+    <button type="button" className="ecx-tail-overlay" title={labels.addBlock} aria-label={labels.addBlock} contentEditable={false} data-ecx-ui="" tabIndex={-1} style={{ left: box.left, top: box.top, width: box.width }}
+      onMouseEnter={() => clearTimeout(leave.current)}
       onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
       onClick={(e) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        ui.openInserter({ mode: "appender", docId, parentId, index, rect: frameRect(ui.canvasFrame, r) });
-      }} data-ecx-placeholder="add"><span aria-hidden="true">+</span></button>
-  );
+        ui.openInserter({ mode: "appender", docId: picked.docId, parentId: picked.id, index: picked.count, rect: frameRect(ui.canvasFrame, r) });
+      }} data-ecx-placeholder="add"><span aria-hidden="true">+</span></button>,
+    doc.body);
 }
 
 /** Nút "+" chèn khối vào khối chứa trống. */
