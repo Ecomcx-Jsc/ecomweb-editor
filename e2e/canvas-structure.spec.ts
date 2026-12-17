@@ -40,3 +40,14 @@ test("nút + cuối nhóm không là con của nhóm: con cuối là khối cu�
   });
   expect(t).toEqual({ inside: false, first: "group", before: true });
 });
+
+test("theme không có CSS riêng (chỉ CSS nền của nội dung): cột đọc mặc định, chữ không sát mép, khung hẹp vẫn có lề", async ({ page }) => {
+  for (const vw of [1440, 390]) {
+    await page.setViewportSize({ width: vw, height: 900 });
+    const c = await open(page, "?doc=post&bare=1");
+    const m = await c.locator(".ecx-canvas-root > p").first().evaluate((p) => { const r = p.getBoundingClientRect(); return { left: r.left, width: r.width, vw: p.ownerDocument.documentElement.clientWidth }; });
+    expect(m.left).toBeGreaterThanOrEqual(16);
+    expect(m.width).toBeLessThanOrEqual(820);
+    if (vw === 390) expect(m.width).toBe(m.vw - 32);
+  }
+});
