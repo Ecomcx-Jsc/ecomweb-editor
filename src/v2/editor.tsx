@@ -322,8 +322,8 @@ export function DeviceSwitcher() {
     <div className="ecx-tool-group" role="group" aria-label={labels.devices}>
       {([["desktop", Monitor, labels.deviceDesktop], ["tablet", Tablet, labels.deviceTablet], ["mobile", Smartphone, labels.deviceMobile]] as const).map(([d, I, text]) =>
         <ToolButton key={d} label={text} active={ui.device === d} aria-pressed={ui.device === d} onClick={() => ui.setDevice(d)}><I className="ecx-icon" /></ToolButton>)}
-    {ui.device === "desktop" && (
-        <button type="button" className="ecx-exact-view" data-ecx-exact-view aria-pressed={p.exactView} title={labels.exactViewHint} onMouseDown={(e) => e.preventDefault()} onClick={() => prefs.set({ exactView: !p.exactView })}>{labels.exactView}</button>
+    {ui.device === "desktop" && p.exactView && ui.frameFit < 0.995 && (
+        <button type="button" className="ecx-exact-view" data-ecx-exact-view aria-pressed="true" title={`${labels.exactView} — ${labels.exactViewOff}`} onMouseDown={(e) => e.preventDefault()} onClick={() => prefs.set({ exactView: false })}>{labels.scaledTo.replace("{n}", String(Math.round(ui.frameFit * 100)))}</button>
       )}
     </div>
   );

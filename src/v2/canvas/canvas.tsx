@@ -123,15 +123,14 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
   const exactView = usePrefs(prefs).exactView;
   const { width, fit, zoom: zo } = frameFit(device, wrapW, ui.zoomOut, { ...DEFAULT_BREAKPOINTS, ...host.breakpoints }, winW, exactView);
   const zoom = fit * zo;
+  const reportFit = preview || device !== "desktop" ? 1 : fit;
+  useEffect(() => { if (!preview) ui.setFrameFit(reportFit); }, [ui, preview, reportFit]);
   const style = zoom === 1 ? { width: width ? `${width}px` : "100%" }
     : { width: width ? `${width}px` : `${100 / zoom}%`, height: wrapH > 0 && device === "desktop" ? `${wrapH / zoom}px` : `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: device === "desktop" ? "top left" : "top center", flex: "none" };
   return (
     <div ref={wrapRef} className={["ecx-canvas-wrap", `is-${device}`, zo !== 1 && "is-zoomed-out", fit !== 1 && "is-fitted", className].filter(Boolean).join(" ")}>
       <iframe ref={frameRef} className="ecx-canvas-frame" title={labels.canvas} srcDoc={SRC_DOC} onLoad={onLoad}
         style={style} {...(preview ? { "data-ecx-preview": "" } : { "data-ecx-canvas": "" })} />
-      {device === "desktop" && fit < 0.995 && !preview && (
-        <div className="ecx-canvas-fit" role="status" title={labels.exactViewHint}>{labels.scaledTo.replace("{n}", String(Math.round(fit * 100)))}</div>
-      )}
       {ui.canvasBroken && (
         <div className="ecx-canvas-notice" role="alert">
           <span>{ui.themeCssOff ? labels.themeCssOffNote : labels.themeCssBroken}</span>

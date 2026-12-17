@@ -51,7 +51,6 @@
 .ecx-canvas-wrap.is-zoomed-out { overflow: hidden; background: var(--ecx-ed-bg); }
 .ecx-canvas-wrap.is-fitted { overflow: hidden; }
 .ecx-canvas-wrap.is-fitted.is-desktop { justify-content: flex-start; }
-.ecx-canvas-fit { position: absolute; z-index: 20; right: 12px; bottom: 12px; padding: 6px 12px; pointer-events: none; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: #fff; color: #111; font: 600 12px var(--ecx-ed-font, system-ui); box-shadow: 0 4px 16px rgb(0 0 0 / .12); cursor: pointer; }
 .ecx-exact-view { height: 32px; padding: 0 10px; border: 1px solid var(--ecx-ed-line); border-radius: 6px; background: transparent; color: inherit; font: 600 12px var(--ecx-ed-font, system-ui); cursor: pointer; white-space: nowrap; }
 .ecx-exact-view[aria-pressed="true"] { background: #111; color: #fff; }
 .ecx-canvas-wrap.is-zoomed-out.is-desktop { justify-content: flex-start; }

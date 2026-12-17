@@ -40,6 +40,9 @@ export class EditorUi {
   /** Thu nhỏ: cả trang trong tầm nhìn, chỉ chọn / sắp xếp các phần (khối cấp cao nhất). */
   zoomOut = false;
   /** Khung soạn rỗng do CSS theme (gốc / mọi khối 0×0): hiện thông báo + nút tạm tắt. */
+  /** Tỉ lệ thu của khung Máy tính (1 = không thu) — canvas báo, thanh thiết bị hiện nhãn. */
+  frameFit = 1;
+  setFrameFit(v: number) { if (this.frameFit !== v) { this.frameFit = v; this.bump(); } }
   canvasBroken = false;
   setCanvasBroken(v: boolean) { if (this.canvasBroken !== v) { this.canvasBroken = v; this.bump(); } }
   /** Tạm tắt CSS giao diện (host.canvasStyles) của khung soạn — chỉ trong phiên. */

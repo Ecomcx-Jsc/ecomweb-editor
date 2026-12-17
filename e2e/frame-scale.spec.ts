@@ -101,15 +101,39 @@ test.describe("công tắc Đúng như website", () => {
     const px = () => p.evaluate((e) => { const r = document.createRange(); r.setStart(e, 0); r.setEnd(e, 0); const f = frameEl(e); return f; function frameEl(n: Element) { const fr = n.ownerDocument.defaultView!.frameElement as HTMLElement; return parseFloat(getComputedStyle(n).fontSize) * (fr.getBoundingClientRect().width / fr.offsetWidth); } });
     expect(await scale()).toBeGreaterThan(0.999);
     expect(await px()).toBeCloseTo(17, 1);
-    await expect(page.locator(".ecx-canvas-fit")).toHaveCount(0);
     const sw = page.locator("[data-ecx-exact-view]");
-    await sw.click();
+    await expect(sw).toHaveCount(0);
+    await page.getByRole("button", { name: "Tuỳ chọn", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: /Xem theo màn hình thật/ }).click();
     await expect.poll(inner).toBe(1280);
-    await expect(page.locator(".ecx-canvas-fit")).toContainText("%");
-    expect(await px()).toBeLessThan(16.5);
+    await expect(sw).toContainText("%");
+    await expect.poll(px).toBeLessThan(16.5);
     await sw.click();
     await expect.poll(scale).toBeGreaterThan(0.999);
     expect(await inner()).toBeLessThan(1280);
-    await expect(page.locator(".ecx-canvas-fit")).toHaveCount(0);
+    await expect(sw).toHaveCount(0);
+  });
+});
+
+test.describe("công tắc Xem theo màn hình thật ở menu ⋮", () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 1280, height: 800 }); });
+  const scaleOf = (page: import("@playwright/test").Page) => page.locator("iframe[data-ecx-canvas]").evaluate((f) => f.getBoundingClientRect().width / (f as HTMLElement).offsetWidth);
+
+  test("mặc định tắt, không có nút riêng; bật trong menu → có nhãn Thu nhỏ N%, bấm nhãn là tắt", async ({ page }) => {
+    await open(page, "?doc=post");
+    expect(await page.locator("[data-ecx-exact-view]").count()).toBe(0);
+    expect(await scaleOf(page)).toBeGreaterThan(0.99);
+    await page.getByRole("button", { name: "Tuỳ chọn", exact: true }).click();
+    const item = page.getByRole("menuitemcheckbox", { name: /Xem theo màn hình thật/ });
+    await expect(item).toHaveAttribute("aria-checked", "false");
+    await item.click();
+    const label = page.locator("[data-ecx-exact-view]");
+    await expect(label).toHaveText(/Thu nhỏ \d+%/);
+    await expect.poll(() => scaleOf(page)).toBeLessThan(0.99);
+    await label.click();
+    await expect(label).toHaveCount(0);
+    await expect.poll(() => scaleOf(page)).toBeGreaterThan(0.99);
+    await page.getByRole("button", { name: "Tuỳ chọn", exact: true }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: /Xem theo màn hình thật/ })).toHaveAttribute("aria-checked", "false");
   });
 });

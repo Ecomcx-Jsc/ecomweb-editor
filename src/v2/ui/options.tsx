@@ -51,6 +51,7 @@ export function MoreMenu({ extra }: { extra?: (close: () => void) => ReactNode }
             <PrefItem name="distractionFree" label={labels.distractionFree} hint={labels.distractionFreeHint} close={close} />
             <PrefItem name="spotlight" label={labels.spotlight} hint={labels.spotlightHint} close={close} />
             <PrefItem name="fullscreen" label={labels.fullscreen} hint={labels.fullscreenHint} close={close} />
+            <PrefItem name="exactView" label={labels.exactView} hint={labels.exactViewHint} close={close} />
             <div className="ecx-menu-sep" />
             <div className="ecx-menu-group-label">{labels.editorMode}</div>
             {(["visual", "code"] as const).map((m) => (
