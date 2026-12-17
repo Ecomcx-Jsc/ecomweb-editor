@@ -201,7 +201,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-doc-title-wrap { margin-bottom: var(--ecx-title-gap, 0); }
 /* Khối đầu sau ô tiêu đề = khối đầu của nội dung trên website (h1 nằm ngoài vùng nội dung): không lề trên */
 /* (tiêu đề nay là anh em đứng trước vùng nội dung → khối đầu giữ lề theo luật :first-child của theme như website) */
-/* Trên website h1 nằm NGOÀI .ecx-content nên không nhận kiểu tiêu đề của nội dung (:where(.ecx-content) :where(h1…)); ô tiêu đề nằm trong vùng đó → trả các biến về giá trị mặc định của trình duyệt */
 .ecx-doc-title { text-wrap: wrap; }
 /* h1 không đặt lề / cỡ chữ riêng: do theme quyết như trang thật (khoảng cách tới nội dung nằm ở .ecx-doc-title-wrap) */
 .ecx-doc-title { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.2em; }

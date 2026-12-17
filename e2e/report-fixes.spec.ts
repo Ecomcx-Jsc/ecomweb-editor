@@ -57,7 +57,7 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect((await state(page)).docs.root.blocks.length).toBe(n0 - 1);
     // sau khi xoá, focus có thể rơi ra body; chọn lại một hàng trong cây rồi hoàn tác
     await page.locator(".ecx-listview .ecx-list-row").first().focus();
-    await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+    await page.keyboard.press(process.platform === "darwin" ? "ControlOrMeta+z" : "Control+z");
     expect((await state(page)).docs.root.blocks.length).toBe(n0);
   });
 
@@ -259,6 +259,18 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     expect(r.pb).toBe("0px");
     expect(r.bb).toBe("0px");
     expect(r.lh).toBeCloseTo(48, 0);
+  });
+
+  test("C-09 ⌘Z trong ô tiêu đề hoàn tác chữ tiêu đề", async ({ page }) => {
+    const c = await open(page, "?doc=post&title=empty");
+    const h = c.locator("h1.ecx-doc-title");
+    await h.click();
+    await page.keyboard.type("abc");
+    await expect(h).toHaveText("abc");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(h).not.toHaveText("abc");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(h).toHaveText("abc");
   });
 
   test("ô tiêu đề h1: gõ, Enter, dán nhiều dòng, placeholder, IME", async ({ page }) => {
