@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createElement, useEffect, useState, type ReactNode } from "react";
 import { useEditor } from "../context";
 import { docFromBlocks, type BNode } from "../core/model";
 import type { BlockEditProps } from "../core/registry";
@@ -45,10 +45,24 @@ export function ServerBlock({ node, blockProps, fallback, live = true }: { node:
   const clean = sanitizeServerHtml(html, document);
   // Website vẽ ra rỗng (thiếu dữ liệu, theme chưa hỗ trợ khối…) → ô giữ chỗ của trình soạn (nhập được ngay) + nói rõ website chưa vẽ gì
   if (!hasVisibleContent(clean)) return <>{fallback}<p className="ecx-ph-missing is-note" contentEditable={false}>{tp.serverEmpty}</p></>;
-  return (
-    <div {...blockProps} className={[blockProps.className, "ecx-server-block"].filter(Boolean).join(" ")} contentEditable={false}>
-      {/* pointer-events: none → bấm vào là chọn khối, không mở liên kết / gửi form của trang thật */}
-      <div className="ecx-server-html" style={{ pointerEvents: "none" }} dangerouslySetInnerHTML={{ __html: clean }} />
-    </div>
-  );
+  return <ServerHtml html={clean} blockProps={blockProps} />;
+}
+
+const camel = (n: string) => (n.startsWith("--") ? n : n.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()));
+/** Gốc HTML của website thành phần tử khối (không bọc thêm lớp nào) → `.x > .y` của theme khớp như trang thật. Nhiều gốc / có chữ trần → một lớp bọc duy nhất. */
+function ServerHtml({ html, blockProps }: { html: string; blockProps: BlockEditProps["blockProps"] }) {
+  const box = document.createElement("template");
+  box.innerHTML = html;
+  const kids = Array.from(box.content.childNodes).filter((n) => n.nodeType === 1 || (n.nodeType === 3 && n.textContent!.trim()));
+  const root = kids.length === 1 && kids[0].nodeType === 1 ? (kids[0] as Element) : null;
+  const props = { ...blockProps, contentEditable: false as const };
+  if (!root) return <div {...props} className={[blockProps.className, "ecx-server-block"].filter(Boolean).join(" ")} dangerouslySetInnerHTML={{ __html: html }} />;
+  const style: Record<string, string> = {};
+  const t = document.createElement("div");
+  t.style.cssText = root.getAttribute("style") ?? "";
+  for (let i = 0; i < t.style.length; i++) style[camel(t.style[i])] = t.style.getPropertyValue(t.style[i]);
+  const extra: Record<string, string> = {};
+  for (const a of Array.from(root.attributes)) if (!["class", "style", "contenteditable"].includes(a.name) && !(a.name in props) && !a.name.startsWith("on")) extra[a.name] = a.value;
+  // SVG / tên thẻ tuỳ biến vẫn qua createElement; thuộc tính lạ gắn thẳng (React 19 chấp nhận tên thường)
+  return createElement(root.tagName.toLowerCase(), { ...extra, ...props, className: [root.getAttribute("class"), blockProps.className, "ecx-server-block"].filter(Boolean).join(" "), style, dangerouslySetInnerHTML: { __html: root.innerHTML } });
 }
