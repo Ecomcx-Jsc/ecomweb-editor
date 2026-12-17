@@ -89,7 +89,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
           {tab === "settings" || (tab === "style" && !styled) ? (
             <div className="ecx-panel">
               {single && first.type === "group" && <GroupWidthSection attrs={first.attrs} setAttrs={setAttrs} />}
-              {single && type?.layouts?.length && !disabled && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={first.attrs} onPick={(v) => setAttrs(v.attrs)} /></div>}
+              {single && type?.layouts?.length && !disabled && (type.layoutsWhen?.(first.attrs) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={first.attrs} onPick={(v) => setAttrs(v.attrs)} /></div>}
               {same && type && <AttrForm type={type} attrs={first.attrs} onChange={setAttrs} />}
               {single && styled && <BlockStyleSections tab="settings" type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}
               {styled && single && BG_IN_SETTINGS.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}

@@ -10,8 +10,10 @@ test("thanh tiến độ: chọn Tròn / Bán nguyệt vẽ vòng đúng phần 
   await page.waitForTimeout(600);
   const id = await page.evaluate(() => { const s = (window as any).__ecx.store; const f = (l: any[]): any => { for (const b of l) { if (b.type === "progressBar") return b; const r = b.content && f(b.content); if (r) return r; } }; const b = f(s.getState().docs.root.blocks); s.select([b.id]); return b.id; });
   const insp = page.locator(".ecx-inspector");
+  await expect(insp.locator(".ecx-layout-section")).toHaveCount(1); // dạng thanh: có ô Bố cục
   await expect(c.locator(".ecx-progress-track")).toHaveCount(1);
   await insp.getByRole("radio", { name: "Tròn", exact: true }).click();
+  await expect(insp.locator(".ecx-layout-section")).toHaveCount(0); // tròn: không có ô Bố cục
   await expect(c.locator(".ecx-progress-track")).toHaveCount(0);
   const bar = c.locator(".ecx-progress-ring-bar");
   await expect(bar).toHaveAttribute("stroke-dasharray", "80 100"); // mẫu 80%
@@ -21,6 +23,7 @@ test("thanh tiến độ: chọn Tròn / Bán nguyệt vẽ vòng đúng phần 
   const box = await c.locator(".ecx-progress-ring").boundingBox();
   expect(Math.abs(box!.width - box!.height)).toBeLessThan(6); // vòng tròn đầy: rộng = cao
   await insp.getByRole("radio", { name: "Bán nguyệt", exact: true }).click();
+  await expect(insp.locator(".ecx-layout-section")).toHaveCount(0);
   await expect(c.locator(".ecx-progress-ring svg")).toHaveAttribute("viewBox", "0 0 100 55");
   const b2 = await c.locator(".ecx-progress-ring").boundingBox();
   expect(b2!.height).toBeLessThan(b2!.width * 0.65); // nửa vòng thấp hơn nửa bề ngang

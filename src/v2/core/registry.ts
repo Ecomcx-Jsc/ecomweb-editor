@@ -120,6 +120,8 @@ export interface BlockType {
   layouts?: BlockLayout[];
   /** false = chỉ hiện lưới bố cục ở bảng phải, không bật ô chọn ngay sau khi chèn (khối nhỏ, bố cục đổi nhẹ). Mặc định: bật. */
   layoutsOnInsert?: boolean;
+  /** Điều kiện hiện lưới bố cục ở bảng phải theo thuộc tính (vd thanh tiến độ chỉ hiện với shape bar). Mặc định: luôn hiện. */
+  layoutsWhen?: (attrs: Record<string, any>) => boolean;
   /** Thuộc tính chỉ chỉnh bằng thẻ bố cục (mọi giá trị đều có thẻ): ẩn ô chọn trùng ở dưới để một việc chỉ có một chỗ chỉnh. */
   layoutOwns?: string[];
 }
