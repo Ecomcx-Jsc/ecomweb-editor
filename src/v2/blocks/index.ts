@@ -10,6 +10,7 @@ import { textBlocks } from "./text";
 import { themeBlocks } from "./theme";
 import { formBlocks } from "./form";
 import { widgetBlocks } from "./widgets";
+import { blockExampleMakers } from "../core/block-examples";
 import { blockDescription } from "../ui/block-descriptions";
 
 /** Tên khối theo ngôn ngữ giao diện (khối có nhãn trong bộ chữ). */
@@ -42,6 +43,7 @@ function withStyleAttrs(t: BlockType): BlockType["attributes"] {
 
 export function coreBlockTypes(labels: V2Labels): BlockType[] {
   const names = messages("blockTitles", labels.lang);
+  const examples = blockExampleMakers(labels.lang);
   return [...textBlocks(), ...layoutBlocks(labels.lang), ...mediaBlocks(), ...formBlocks(labels.lang), ...widgetBlocks(labels.lang), ...themeBlocks()].map((t) => {
     const key = TITLE_KEYS[t.name];
     const str = (v: unknown) => (typeof v === "string" ? v : undefined);
@@ -53,7 +55,7 @@ export function coreBlockTypes(labels: V2Labels): BlockType[] {
     // Nhóm rộng hết trang có khung nội dung = Section (ô "Section" ở bảng chèn): bảng phải ghi đúng tên người dùng vừa chèn
     const titleOf = t.name === "group" ? (a: Record<string, unknown>) => (a.align === "full" && a.constrained === true ? str(names["group/section"]) : undefined) : t.titleOf;
     const aliases = [...new Set([t.title, key ? String(labels[key]) : "", ...(t.aliases ?? [])].filter((x) => x && x !== title))];
-    return { ...t, title, aliases, titleOf, icon, variations, description: t.description ?? blockDescription(t.name, labels.lang), attributes: withStyleAttrs(t) };
+    return { ...t, example: t.example ?? examples[t.name], title, aliases, titleOf, icon, variations, description: t.description ?? blockDescription(t.name, labels.lang), attributes: withStyleAttrs(t) };
   });
 }
 

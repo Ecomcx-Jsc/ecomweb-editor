@@ -10,6 +10,7 @@ import { registerCoreBindingSources } from "./core/bindings";
 import { Canvas, type Device } from "./canvas/canvas";
 import { EditorContext, EditorUi, useEditor, useEditorState, useUiTick, type EditorContextValue } from "./context";
 import type { EditorHost } from "./core/host";
+import { setPreviewRenderer } from "./ui/block-live-preview";
 import { InserterPanel, InserterPopover } from "./ui/inserter";
 import { CommandPalette } from "./ui/command-palette";
 import { SectionAdder } from "./ui/section-adder";
@@ -154,6 +155,11 @@ export async function saveAll(ctx: EditorContextValue, saveRoot?: (content: Retu
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+function renderPreviewCanvas(ctx: EditorContextValue, value: { version: number; blocks: unknown[] }) {
+  return <EditorProvider value={value} kind="pattern-preview" registry={ctx.registry} labels={ctx.labels} host={{ ...ctx.host, documents: undefined, ai: undefined }}><Canvas preview /></EditorProvider>;
+}
+setPreviewRenderer(renderPreviewCanvas);
+
 export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> {
   className?: string;
   /** Lưu tài liệu gốc (nút Lưu, ⌘S). Tài liệu lồng lưu qua host.documents.save. Không có → ẩn nút Lưu. */
@@ -200,7 +206,7 @@ export function BlockEditor({ className, onSave, header, actions, menuExtra, can
 
 function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange }: Pick<BlockEditorProps, "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasHeader" | "canvasFluid" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
   const ctx = useEditor();
-  const previewRender = (value: { version: number; blocks: unknown[] }) => <EditorProvider value={value} kind="pattern-preview" registry={ctx.registry} labels={ctx.labels} host={{ ...ctx.host, documents: undefined, ai: undefined }}><Canvas preview /></EditorProvider>;
+  const previewRender = (value: { version: number; blocks: unknown[] }) => renderPreviewCanvas(ctx, value);
   ctx.ui.renderPreview = previewRender;
   const { store, labels } = ctx;
   const p = usePrefs(ctx.prefs);

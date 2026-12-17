@@ -35,6 +35,8 @@ export interface BlockVariation {
   attrs?: Record<string, unknown>;
   /** Tạo khối của biến thể (mặc định create của khối với attrs). */
   create?(): BNode;
+  /** Khối mẫu cho thẻ xem trước (mặc định create). */
+  example?(): BNode;
   /** Hiện trong thư viện khối bằng tên riêng (vd "Hàng ngang") thay vì "tên khối + tên biến thể". */
   standalone?: boolean;
   /** Ô cũ đã gộp vào khối cha (ô chọn bố cục / kiểu): ẩn khỏi bảng chèn, chỉ hiện khi host.showAllBlocks. */
@@ -77,6 +79,8 @@ export interface BlockType {
   templateOnly?: boolean;
   /** Tạo khối mới khi chèn (mặc định: thuộc tính mặc định + nội dung tối thiểu). */
   create?(attrs?: Record<string, unknown>): BNode;
+  /** Khối MẪU có dữ liệu đẹp cho thẻ xem trước ở bảng chèn (như `example` của block.json WordPress). Không có → dùng create(). */
+  example?(): BNode;
   /** Vẽ trên khung soạn. Không có → khung chung (tên khối + tóm tắt thuộc tính). */
   edit?: ComponentType<BlockEditProps>;
   /**
@@ -148,10 +152,19 @@ export class BlockTypeRegistry {
     return makeBlock(name, { ...defaults, ...attrs }, kind === "container" ? [makeBlock("paragraph")] : undefined);
   }
 
+  /** Khối mẫu để xem trước (example của khối, không có thì create). */
+  example(name: string): BNode {
+    const t = this.types.get(name);
+    if (t?.example) { try { return t.example(); } catch { /* ví dụ hỏng → create */ } }
+    return this.create(name);
+  }
+
   /** Khối của plugin khai báo bằng defineBlock (ecomweb-content) → khối v2 với khung chung + form tự sinh. */
   registerDefinition(def: BlockDefinition, extra: Partial<BlockType> = {}) {
     const kind: BlockKind = def.content === "inline" ? "text" : def.content === "blocks" ? "container" : "atom";
+    const ex = (def as { example?: { attributes?: Record<string, unknown>; text?: string } }).example;
     this.register({
+      ...(ex ? { example: () => makeBlock(def.name, { ...blockDefaults(def), ...ex.attributes }, kind === "text" ? ex.text ?? "" : kind === "container" ? [makeBlock("paragraph", {}, ex.text ?? "")] : undefined) } : {}),
       name: def.name, title: def.title, description: def.description, category: def.category ?? "widgets", keywords: def.keywords,
       kind, attributes: def.attributes,
       create: (attrs) => makeBlock(def.name, { ...blockDefaults(def), ...attrs }, kind === "container" ? [makeBlock("paragraph")] : undefined),
