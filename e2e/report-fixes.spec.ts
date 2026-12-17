@@ -105,6 +105,7 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
   });
 
   test("khổ Máy tính: cửa sổ 2000 → vẽ 2000 rồi thu cho vừa chỗ trống", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ecx-editor-prefs", JSON.stringify({ exactView: true }))); // "Xem theo màn hình thật" (mặc định: vẽ đúng bề rộng chỗ trống, không thu)
     await page.setViewportSize({ width: 2000, height: 800 });
     await open(page, "?doc=post");
     await page.waitForTimeout(500);
@@ -286,6 +287,7 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
   test("C-08 khung Máy tính vẽ ở bề rộng cửa sổ (vw + media query như website) rồi thu cho vừa", async ({ page }) => {
     const css = encodeURIComponent("p{color:rgb(0,0,255);font-size:4vw} @media (max-width:1100px){p{color:rgb(255,0,0)}}");
     const probe = async () => page.locator("iframe[data-ecx-canvas]").evaluate((f) => ({ cw: (f as HTMLIFrameElement).contentWindow!.innerWidth, iw: f.getBoundingClientRect().width, sw: document.documentElement.scrollWidth, ww: window.innerWidth }));
+    await page.addInitScript(() => localStorage.setItem("ecx-editor-prefs", JSON.stringify({ exactView: true }))); // "Xem theo màn hình thật" (mặc định: vẽ đúng bề rộng chỗ trống, không thu)
     await page.setViewportSize({ width: 1280, height: 800 });
     const c = await open(page, `?doc=post&title=1&bare=1&css=${css}`);
     const p = c.locator(".ecx-canvas-root p").first();

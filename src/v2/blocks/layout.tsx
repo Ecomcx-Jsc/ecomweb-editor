@@ -264,8 +264,18 @@ function DetailsEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) 
   const tp = useMsgs("placeholders");
   // Như website: đóng theo thuộc tính open; mở khi đang chọn / soạn bên trong để sửa được nội dung
   const active = useActiveWithin(block.id);
+  const { store } = useEditor();
+  // Mở sẵn theo accordion cha, cùng luật với website (rich.tsx): "all" + multiple → mọi mục; "first"/"all" → mục đầu; có mục tự đặt open thì không đụng
+  const byStart = useEditorState(useCallback(() => {
+    const parent = store.locate(block.id)?.parent;
+    if (parent?.type !== "accordion") return false;
+    const items = (parent.content ?? []).filter((c) => c.type === "details");
+    const so = parent.attrs.startOpen;
+    const start = so === "all" && parent.attrs.multiple === true ? "all" : so === "first" || so === "all" ? "first" : "none";
+    return start !== "none" && !items.some((c) => c.attrs.open === true) && (start === "all" || items[0]?.id === block.id);
+  }, [store, block.id]));
   return (
-    <details {...(merge(blockProps, "ecx-details") as object)} open={!!block.attrs.open || active}>
+    <details {...(merge(blockProps, "ecx-details") as object)} open={!!block.attrs.open || byStart || active}>
       <summary onClick={(e) => e.preventDefault()}>
         <RichText blockId={block.id} field="summary" tagName="span" value={String(block.attrs.summary ?? "")} onChange={(v) => setAttrs({ summary: v })} placeholder={tp.detailsSummary} placeholderAlways editable={editable} />
       </summary>

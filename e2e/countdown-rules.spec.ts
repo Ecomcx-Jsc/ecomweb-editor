@@ -23,9 +23,9 @@ async function prep(page: import("@playwright/test").Page) {
 
 test("đếm ngược: chọn 'Mỗi người xem một lần' đổi ô ngày giờ thành giờ + phút; đồng hồ chạy ngay từ đủ thời lượng", async ({ page }) => {
   const { c, id, insp } = await prep(page);
-  await expect(insp.getByText("Múi giờ")).toBeVisible();
+  await expect(insp.getByText("Múi giờ", { exact: true })).toBeVisible();
   await insp.getByRole("radio", { name: "Mỗi người xem một lần" }).click();
-  await expect(insp.getByText("Múi giờ")).toHaveCount(0);
+  await expect(insp.getByText("Múi giờ", { exact: true })).toHaveCount(0);
   await expect(insp.getByText("Giờ", { exact: true })).toBeVisible();
   expect((await blockOf(page, "countdown")).attrs).toMatchObject({ mode: "evergreen", evergreenHours: 24 });
   await page.evaluate((i) => (window as any).__ecx.store.setAttrs([i], { evergreenHours: 2, evergreenMinutes: 30 }), id);

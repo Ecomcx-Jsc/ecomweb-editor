@@ -736,7 +736,7 @@ test("accordion: chọn mở sẵn (ô hiện ở Cài đặt, lưu vào khối)
   await page.evaluate(() => (window as any).__ecx.store.setAttrs(["A"], { parts: { icon: { style: { color: { text: "#f26251" } }, active: { color: { text: "#1a597b" } } } } }));
   await i.getByRole("tab", { name: "Kiểu dáng" }).click();
   await expect(i.getByRole("button", { name: /^Icon/ })).toBeVisible();
-  // Khung soạn luôn mở hết mục → icon ở trạng thái "đang mở"
+  // Khung soạn mở mục như website (Mở sẵn = Tất cả, multiple chưa bật → chỉ mục đầu) → icon mục đầu ở trạng thái "đang mở"
   const color = () => c.locator(".ecx-accordion > details > summary").first().evaluate((e) => getComputedStyle(e, "::after").borderTopColor);
   await expect.poll(color).toBe("rgb(26, 89, 123)");
   await page.evaluate(() => (window as any).__ecx.store.setAttrs(["A"], { parts: { icon: { style: { color: { text: "#f26251" } } } } }));
@@ -808,7 +808,7 @@ test("tìm kiếm: nút icon kính lúp có nhãn đọc màn hình; phần Ô n
   await i.getByRole("tab", { name: "Kiểu dáng" }).click();
   await expect(i.getByRole("button", { name: /^Ô nhập/ })).toBeVisible();
   await expect(i.getByRole("button", { name: /^Nút/ })).toBeVisible();
-  await expect(i.getByText("Màu chữ gợi ý")).toBeVisible();
+  await expect(i.locator(".ecx-field-label", { hasText: "Màu chữ gợi ý" })).toBeVisible();
   await expect(i.getByText("Rộng tối đa của ô tìm")).toBeVisible();
 });
 

@@ -61,6 +61,8 @@ const rich = {
 // Khung template quanh trang (?frame=1): header + nội dung trang + footer
 const frameTemplate = { type: "doc", content: [{ type: "templatePart", attrs: { slug: "header", tagName: "header" } }, { type: "postTitle" }, { type: "postContent" }, { type: "templatePart", attrs: { slug: "footer", tagName: "footer" } }] };
 
+// ?serverBlock=1: khối của plugin không có `edit` (acme/fact) — website vẽ giúp qua host.renderBlock (xem e2e/w13-states)
+if (params.get("serverBlock")) registerBlock(defineBlock({ name: "acme/fact", title: "Số liệu Acme", keywords: "so lieu acme fact", attributes: { n: { type: "string", default: "1" } } }));
 // Khối của plugin viết cho bản 1.x (?plugin=1): defineBlock + registerBlock + panel
 if (params.get("plugin")) {
   registerBlock(defineBlock({ name: "acme/notice", title: "Thông báo Acme", keywords: "thong bao acme notice", content: "blocks", attributes: { level: { type: "string", enum: ["info", "warn"], default: "info", label: "Mức" } } }), {
@@ -96,6 +98,7 @@ const host: EditorHost = {
   // ?wrapper=grid: khung bao giả lập Tailwind của theme (lưới 2 cột, cột phải 320px trống trong trình soạn)
   ...(params.get("wrapper") === "grid" ? { canvasWrapper: [{ tag: "div", attrs: { class: "mx-auto" } }, { tag: "div", attrs: { class: "grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,320px)]" } }, { tag: "article", attrs: { class: "prose" } }] } : {}),
   ...(params.get("wrapper") === "flex" ? { canvasWrapper: [{ tag: "div", attrs: { class: "mx-auto" } }, { tag: "div", attrs: { class: "flex gap-8" } }, { tag: "main", attrs: { class: "flex-1" } }, { tag: "article", attrs: { class: "prose" } }] } : {}),
+  ...(params.get("serverBlock") ? { renderBlock: async (node: { type: string; attrs?: Record<string, unknown> }) => (node.type === "acme/fact" ? `<div class="site-fact">Số liệu ${String(node.attrs?.n ?? "")}</div>` : null) } : {}),
   ...(params.get("contentWidth") ? { contentWidth: params.get("contentWidth")! } : {}),
   // ?declared=1: contentWidth là cột chữ thật của website (theme khai) — không trừ gutter của trình soạn
   ...(params.get("declared") ? { contentWidthDeclared: true } : {}),
@@ -226,6 +229,7 @@ function check(): string[] {
       if (!b.inline || !frame) continue;
       const el = frame.querySelector<HTMLElement>(`[data-ecx-block="${b.id}"][data-ecx-rich], [data-ecx-block="${b.id}"] > [data-ecx-rich]:not([data-ecx-field])`);
       if (!el) continue;
+      if (!el.getClientRects().length || el.closest("details:not([open])")) continue; // nằm trong mục đóng (details / popup / tab ẩn): không có gì hiện trên màn hình để so
       const dom = (el.innerText ?? "").replace(/\u00a0/g, " ").replace(/\n$/, "");
       const data = inlineText(b.inline);
       if (dom !== data) errors.push(`${b.type} ${b.id}: màn hình "${dom}" ≠ dữ liệu "${data}"`);

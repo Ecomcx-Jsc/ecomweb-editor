@@ -18,10 +18,13 @@ test.describe("khung bị thu (chế độ Đúng như website, cửa sổ 1280)
   test("đặt con trỏ + chọn chữ kéo chuột + gõ", async ({ page }) => {
     const c = await open(page, "?doc=post");
     const el = c.locator("[data-ecx-rich]", { hasText: "Nội dung bài viết." }).first();
-    const b = (await el.boundingBox())!;
+    // Playwright không nhân tỉ lệ thu của khung khi tính boundingBox phần tử trong iframe → tự quy đổi sang toạ độ trang
+    const rectOf = () => el.evaluate((e) => { const f = e.ownerDocument.defaultView!.frameElement as HTMLElement, fr = f.getBoundingClientRect(), sc = fr.width / f.offsetWidth, r = e.getBoundingClientRect(); return { x: fr.left + r.left * sc, y: fr.top + r.top * sc, width: r.width * sc, height: r.height * sc }; });
+    let b = await rectOf();
     await page.mouse.click(b.x + 12, b.y + b.height / 2);
     await expect(el).toBeFocused();
     await page.waitForTimeout(500); // tránh bị tính là nhấp đúp
+    b = await rectOf(); // chọn khối mở bảng phải → khung đổi bề rộng, tỉ lệ thu đổi: đo lại trước khi kéo
     await page.mouse.move(b.x + 6, b.y + b.height / 2);
     await page.mouse.down();
     await page.mouse.move(b.x + Math.min(b.width - 6, 120), b.y + b.height / 2, { steps: 6 });

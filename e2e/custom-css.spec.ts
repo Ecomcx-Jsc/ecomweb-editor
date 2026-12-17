@@ -52,14 +52,16 @@ test("lịch hiển thị: đặt hiện từ / đến ở tab Nâng cao lưu IS
   await page.waitForTimeout(400);
   const insp = page.locator(".ecx-inspector");
   await insp.getByRole("tab", { name: "Nâng cao" }).click();
-  if (!(await insp.getByLabel("Hiện từ").isVisible())) await insp.getByRole("button", { name: "Lịch hiển thị" }).click();
-  await insp.getByLabel("Hiện từ").fill("2099-01-01T08:00");
-  await insp.getByLabel("Hiện đến").fill("2099-02-01T08:00");
+  if (!(await insp.getByRole("group", { name: "Hiện từ" }).isVisible())) await insp.getByRole("button", { name: "Lịch hiển thị" }).click();
+  // ô ngày + giờ riêng (giờ chỉ bật khi đã có ngày)
+  const setDt = async (label: string, date: string, time: string) => { const g = insp.getByRole("group", { name: label }); await g.locator('input[type="date"]').fill(date); await g.locator('input[type="time"]').fill(time); };
+  await setDt("Hiện từ", "2099-01-01", "08:00");
+  await setDt("Hiện đến", "2099-02-01", "08:00");
   const st = await page.evaluate(() => (window as any).__ecx.store.block("sc").attrs.style);
   expect(st.schedule.from).toBe(new Date("2099-01-01T08:00").toISOString());
   expect(st.schedule.until).toBe(new Date("2099-02-01T08:00").toISOString());
   await expect(c.locator('[data-ecx-block="sc"]')).toBeVisible(); // chưa tới lịch nhưng trình soạn vẫn hiện để sửa
-  await insp.getByLabel("Hiện từ").fill(""); await insp.getByLabel("Hiện đến").fill("");
+  await insp.getByRole("group", { name: "Hiện từ" }).getByRole("button", { name: "Xoá" }).click(); await insp.getByRole("group", { name: "Hiện đến" }).getByRole("button", { name: "Xoá" }).click();
   expect(await page.evaluate(() => JSON.stringify((window as any).__ecx.store.block("sc").attrs.style ?? {}))).not.toContain("schedule");
 });
 
@@ -69,13 +71,13 @@ test("nhóm người xem: chọn Chỉ khách / Chỉ thành viên ở tab Nâng
   await page.waitForTimeout(400);
   const insp = page.locator(".ecx-inspector");
   await insp.getByRole("tab", { name: "Nâng cao" }).click();
-  if (!(await insp.getByRole("radio", { name: "Chỉ thành viên đã đăng nhập" }).isVisible())) await insp.getByRole("button", { name: "Ai xem được" }).click();
-  await insp.getByRole("radio", { name: "Chỉ thành viên đã đăng nhập" }).check();
+  if (!(await insp.getByRole("radio", { name: "Thành viên", exact: true }).isVisible())) await insp.getByRole("button", { name: "Ai xem được" }).click();
+  await insp.getByRole("radio", { name: "Thành viên", exact: true }).check();
   expect(await page.evaluate(() => (window as any).__ecx.store.block("au").attrs.style.audience)).toBe("user");
-  await insp.getByRole("radio", { name: "Chỉ khách (chưa đăng nhập)" }).check();
+  await insp.getByRole("radio", { name: "Khách chưa đăng nhập" }).check();
   expect(await page.evaluate(() => (window as any).__ecx.store.block("au").attrs.style.audience)).toBe("guest");
   await expect(c.locator('[data-ecx-block="au"]')).toBeVisible();
-  await insp.getByRole("radio", { name: "Mọi người" }).check();
+  await insp.getByRole("radio", { name: "Mọi người", exact: true }).check();
   expect(await page.evaluate(() => JSON.stringify((window as any).__ecx.store.block("au").attrs.style ?? {}))).not.toContain("audience");
 });
 

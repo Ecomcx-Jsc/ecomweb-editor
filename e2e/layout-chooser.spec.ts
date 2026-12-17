@@ -168,8 +168,9 @@ test("Đếm ngược: bảng phải chọn ngày giờ bằng lịch + múi gi�
   await page.waitForTimeout(300);
   await page.evaluate(() => (window as any).__ecx.store.select(["cd1"]));
   const f = page.locator('.ecx-inspector .ecx-countdown-fields');
-  await expect(f.locator('input[type="datetime-local"]')).toBeVisible();
-  await f.locator('input[type="datetime-local"]').fill("2027-01-05T08:30");
+  await expect(f.locator('input[type="date"]')).toBeVisible();
+  await f.locator('input[type="date"]').fill("2027-01-05");
+  await f.locator('input[type="time"]').fill("08:30");
   await f.locator("select").selectOption("Asia/Ho_Chi_Minh");
   const a = await page.evaluate(() => JSON.parse(JSON.stringify((window as any).__ecx.store.block("cd1").attrs)));
   expect(a.timezone).toBe("Asia/Ho_Chi_Minh");

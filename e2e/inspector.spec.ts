@@ -106,7 +106,7 @@ test.describe("bảng cài đặt khối", () => {
     await typo.getByRole("slider", { name: "Lệch ngang" }).fill("6");
     await typo.getByRole("radio", { name: "Dọc", exact: true }).click();
     const st = (await blockOf(page, "paragraph")).attrs.style;
-    expect(st.textShadow).toMatchObject({ x: 6, y: 2, blur: 4 });
+    expect(st.textShadow.base ?? st.textShadow).toMatchObject({ x: 6, y: 2, blur: 4 }); // theo khổ: { base: {…} }
     expect(st.writingMode).toBe("vertical");
     const cs = await c.locator("p", { hasText: "Nội dung bài viết." }).first().evaluate((n) => ({ s: getComputedStyle(n).textShadow, w: getComputedStyle(n).writingMode }));
     expect(cs.s).toContain("6px 2px 4px");

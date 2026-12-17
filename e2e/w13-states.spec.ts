@@ -49,7 +49,7 @@ const STATES_DOC = { type: "doc", content: [
   P("s-open", "Đoạn mở đầu của bài viết, đủ dài để xuống dòng ở cột 760px và để thấy bố cục có xê dịch hay không khi chọn."),
   { type: "heading", attrs: { level: 2, className: "s-h2" }, content: [T("Tiêu đề cấp hai")] },
   { type: "group", attrs: { align: "wide", className: "s-wide", style: { layout: { type: "grid", columns: { base: 3, tablet: 3, mobile: 1 } }, gap: { base: "md" } } }, content: [1, 2, 3].map((n) => ({ type: "group", attrs: { className: "card" }, content: [P("", `Thẻ số ${n}: nội dung thẻ.`)] })) },
-  { type: "image", attrs: { className: "s-img", src: "http://localhost:5199/sample.svg", alt: "Ảnh mẫu", align: "wide" } },
+  { type: "image", attrs: { className: "s-img", src: "/sample.svg", alt: "Ảnh mẫu", align: "wide" } },
   { type: "bulletList", content: [{ type: "listItem", content: [P("", "Mục thứ nhất")] }, { type: "listItem", content: [P("", "Mục thứ hai")] }] },
   P("s-empty", ""),
   P("s-last", "Đoạn kết của bài viết."),
@@ -276,7 +276,7 @@ test.describe("w13 trạng thái + khung soạn", () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, STATES_DOC);
     const reqs: string[] = [];
-    page.on("request", (r) => { const u = new URL(r.url()); if (u.origin !== "http://localhost:5199" && u.protocol !== "data:" && u.protocol !== "blob:") reqs.push(r.url()); });
+    page.on("request", (r) => { const u = new URL(r.url()); if (u.origin !== `http://localhost:${process.env.PG_PORT ?? 5199}` && u.protocol !== "data:" && u.protocol !== "blob:") reqs.push(r.url()); });
     const consoleErrors: string[] = [];
     page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
     // cssUrl trỏ vào file không tồn tại (link 404) + không có CSS theme nào → nền mặc định của trình soạn
