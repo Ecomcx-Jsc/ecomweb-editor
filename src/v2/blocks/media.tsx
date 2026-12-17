@@ -9,7 +9,8 @@ import { AiAltButton } from "../ui/ai";
 import type { BlockEditProps, BlockType } from "../core/registry";
 import { RichText } from "../text/rich-text";
 import { BoundText, useBindingPreview } from "../ui/bindings";
-import { ImageHandle } from "./resize";
+import { ImageHandle, useActiveWithin } from "./resize";
+import { sanitizeServerHtml } from "../canvas/server-html";
 import { mediaAttrs } from "../ui/media-actions";
 import { LinkPlaceholder, MediaPlaceholder } from "../ui/placeholders";
 import type { MediaItem, MediaKind } from "../../shared/types";
@@ -164,7 +165,10 @@ function EmbedEdit({ block, blockProps, setAttrs }: BlockEditProps) {
   const shell = blockShell("embed", block.attrs); // vỏ dùng chung với website
   return (
     <figure {...blockProps} className={cx(blockProps.className, shell?.className ?? "ecx-embed")} style={{ ...(blockProps.style ?? {}), ...(shell?.style as CSSProperties | undefined) }}>
-      <div className="ecx-embed-preview"><Globe className="ecx-icon" /> {info?.custom ? "" : info?.provider ?? ""} <span className="ecx-embed-url">{url}</span></div>
+      {/* Khung đúng tỉ lệ / chiều cao như website (iframe thật: 16:9, hoặc chiều cao khai); chưa tải thì hiện nền + địa chỉ */}
+      <div className="ecx-embed-box" style={info?.aspect ? { position: "relative", aspectRatio: String(info.aspect) } : { position: "relative", height: info?.height ?? 315 }}>
+        <div className="ecx-embed-preview"><Globe className="ecx-icon" /> {info?.custom ? "" : info?.provider ?? ""} <span className="ecx-embed-url">{url}</span></div>
+      </div>
       {typeof block.attrs.caption === "string" && block.attrs.caption && <figcaption>{block.attrs.caption}</figcaption>}
     </figure>
   );
@@ -177,6 +181,9 @@ function HtmlEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
   const tp = useMsgs("placeholders");
   const [, bump] = useState(0);
   const preview = !!html && (htmlPreview.has(block.id) || !editable);
+  const active = useActiveWithin(block.id);
+  // Chưa chọn: vẽ đúng HTML như website (đã bỏ script / on*), cùng chiều cao; chọn khối mới hiện ô mã / xem thử
+  if (html && editable && !active) return <div {...blockProps} className={cx(blockProps.className, blockShell("customHtml", block.attrs)!.className)} dangerouslySetInnerHTML={{ __html: sanitizeServerHtml(html, document) }} />;
   const show = (p: boolean) => { if (p) htmlPreview.add(block.id); else htmlPreview.delete(block.id); bump((n) => n + 1); };
   return (
     <div {...blockProps} className={cx(blockProps.className, blockShell("customHtml", block.attrs)!.className)}>

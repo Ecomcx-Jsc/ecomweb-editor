@@ -122,7 +122,8 @@ span[data-ecx-rich][data-empty][data-placeholder] { display: inline-block; verti
 [data-ecx-rich][data-empty][data-placeholder][contenteditable="true"] { opacity: 1 !important; } /* phần tử vốn mờ (chức danh, chú thích): gợi ý không mờ chồng mờ */
 .ecx-button [data-ecx-rich][data-empty][data-placeholder]::before { opacity: .8; font-style: normal; left: 0; right: 0; text-align: center; } /* chữ gợi ý trên nền màu nút: sáng vừa đủ tương phản, không nghiêng */
 .ecx-button span[data-ecx-rich][data-empty][data-placeholder] { min-width: calc(var(--ecx-ph, 0) * .75em); } /* chữ đậm của nút rộng hơn chữ thường: chừa chỗ để gợi ý không bị cắt */
-[data-ecx-rich][data-empty][data-placeholder] { flex: 1 1 8em; } /* trong hàng ngang (flex): ô trống không co về 0px (gợi ý là ::before absolute) */
+[data-ecx-rich][data-empty][data-placeholder] { flex: 1 1 8em; }
+.ecx-tab-label[data-ecx-rich], .ecx-tab-label > [data-ecx-rich][data-empty][data-placeholder] { flex: 0 0 auto; } /* nhãn tab xếp cột: flex-basis 8em của ô trống thành CHIỀU CAO 128px (tab trống cao 149px thay vì 48) */ /* trong hàng ngang (flex): ô trống không co về 0px (gợi ý là ::before absolute) */
 [data-ecx-rich][data-empty][data-placeholder]::before { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; left: 0; right: 0; } /* bám hai mép của ô (căn giữa / cỡ chữ lớn: không tràn ra ngoài khối) */
 .ProseMirror-hideselection *::selection { background: transparent; }
 .ProseMirror-selectednode { outline: 2px solid var(--ecx-ui); }
@@ -162,6 +163,8 @@ span[data-ecx-rich][data-empty][data-placeholder] { display: inline-block; verti
 .ecx-media-pick { display: inline-flex; align-items: center; gap: .4rem; padding: 2rem; width: 100%; justify-content: center; border: 1px dashed #c9d0d7; border-radius: 8px; background: #f5f6f8; color: #475561; font: 500 13px var(--ecx-ui-font); cursor: pointer; }
 .ecx-code-input { width: 100%; box-sizing: border-box; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: .75rem; border: 1px solid #e2e6ea; border-radius: 6px; }
 .ecx-html-preview { width: 100%; min-height: 80px; border: 0; pointer-events: none; }
+.ecx-embed-box { box-sizing: border-box; overflow: hidden; border-radius: 8px; }
+.ecx-embed-box > .ecx-embed-preview { position: absolute; inset: 0; box-sizing: border-box; background: color-mix(in srgb, currentColor 6%, transparent); justify-content: center; }
 .ecx-embed-preview { display: flex; align-items: center; gap: .5rem; padding: 1rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 6px; font: 14px var(--ecx-ui-font); }
 .ecx-embed-url { opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ecx-block-error { padding: .75rem; border: 1px solid #dc2626; color: #dc2626; border-radius: 6px; font: 13px var(--ecx-ui-font); }
@@ -381,7 +384,9 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-appender .ecx-icon { width: 18px; height: 18px; }
 .ecx-add-item { display: inline-flex; align-items: center; gap: 4px; margin: 6px 0 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, currentColor 40%, transparent); border-radius: 6px; background: transparent; color: inherit; font: 600 13px/1.2 var(--ecx-ui-font); cursor: pointer; opacity: .85; }
 .ecx-add-item:hover, .ecx-add-item:focus-visible { opacity: 1; border-color: var(--ecx-ui); color: var(--ecx-ui); }
-.ecx-tabs-list .ecx-add-item { margin: 0 0 0 8px; align-self: center; }
+.ecx-canvas-root .ecx-tabs-list { position: relative; }
+/* Nút thêm tab nằm ngoài luồng (overlay phải hàng tab): chrome của trình soạn không làm đổi kích thước danh sách tab */
+.ecx-tabs-list > .ecx-add-item { position: absolute; top: 50%; right: 0; margin: 0; transform: translateY(-50%); background: var(--ecx-color-background, #fff); z-index: 1; }
 /* Thanh chuyển slide của carousel (chỉ trên khung soạn) */
 .ecx-carousel-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 0; font: 600 12px/1 var(--ecx-ui-font); user-select: none; }
 .ecx-carousel-nav:empty { display: none; }
@@ -405,21 +410,35 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-carousel-nav .ecx-carousel-count { margin-left: auto; opacity: .6; font-weight: 500; }
 .ecx-carousel-nav { min-width: 0; padding-top: 4px; }
 /* Thanh điều khiển chiếm đúng chỗ của hàng chấm website (margin-top .75rem, cao 20px): nút 28px lồi ra bằng lề âm, chiều cao khối Slider = website */
-.ecx-carousel > .ecx-carousel-nav { margin: .75rem 0 0; padding: 0; min-height: 20px; }
+.ecx-carousel > .ecx-carousel-nav { margin: 4px 0 0; padding: 0; min-height: 20px; position: absolute; top: 100%; left: 0; right: 0; z-index: 2; } /* điều khiển nằm ngoài luồng: không cộng thêm chiều cao vào khối */
 .ecx-carousel > .ecx-carousel-nav > button { margin-block: -4px; }
 /* Mỗi slide hiện thành một khung riêng trên khung soạn (website không vẽ khung này). Slide nào cũng nằm thật trong track cuộn ngang */
+/* Nút thêm khối cuối nhóm / cột là chrome: khối liền trước nó vẫn là "khối cuối" như website (luật lề cuối của content) */
+.ecx-content :where(.ecx-column, .ecx-group) > :has(+ .ecx-appender:last-child) { margin-bottom: 0; }
+/* Website bọc mỗi slide trong .ecx-carousel-slide (lề 0) nên nhóm bên trong giữ lề trên của dòng chảy; khung soạn không có lớp bọc → trả lại lề đó */
+.ecx-carousel:not([data-height="min"], [data-height="ratio"]) > .ecx-carousel-track > .ecx-group { margin-block: var(--ecx-flow, 1.5rem); }
+/* Ô lưới là BFC nên lề đầu/cuối của con đầu/cuối cộng vào nhóm; website (nhóm trong .ecx-carousel-slide) để chúng gộp với lề nhóm → bỏ ở đây */
+.ecx-carousel:not([data-height="min"], [data-height="ratio"]) > .ecx-carousel-track > .ecx-group > :first-child { margin-top: 0; }
+.ecx-carousel:not([data-height="min"], [data-height="ratio"]) > .ecx-carousel-track > .ecx-group > :is(:last-child, :has(+ .ecx-appender:last-child)) { margin-bottom: 0; }
+.ecx-carousel-track > * > .ecx-testimonial { margin-top: 0; margin-bottom: 0; height: 100%; box-sizing: border-box; } /* slide của khung soạn không mang class ecx-carousel-slide: lặp luật của content (lời chứng thực trong slide không có lề) */
 .ecx-carousel-track { scroll-snap-type: none; } /* khung soạn: không bám mép — bám mép giằng co với con trỏ khi gõ và với lệnh cuộn tới slide */
-.ecx-carousel-track > [data-ecx-block][data-type="group"] { outline: 1px dashed color-mix(in srgb, currentColor 28%, transparent); outline-offset: -1px; border-radius: 8px; }
+.ecx-carousel-track > [data-ecx-block][data-type="group"] { outline: 1px dashed color-mix(in srgb, currentColor 28%, transparent); outline-offset: -1px; }
 .ecx-carousel-track > [data-ecx-block][data-type="group"]:not(:has(> :not(.ecx-appender))) { min-height: 140px; }
 /* Popup khi soạn: nút mở ở trên, nội dung popup luôn mở trong khung nét đứt có nhãn */
 .ecx-popup-frame { position: relative; margin-top: 10px; padding: 26px 16px 12px; border: 1px dashed color-mix(in srgb, currentColor 32%, transparent); border-radius: 10px; }
+.ecx-popup:not(.is-editing, .is-previewing) > .ecx-popup-frame { display: none; }
 .ecx-popup-frame-label { position: absolute; top: 6px; left: 12px; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .02em; text-transform: uppercase; opacity: .55; user-select: none; }
 .ecx-countdown-setup [role="radio"] { font: 500 13px/1 system-ui, sans-serif; padding: 8px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; color: inherit; cursor: pointer; }
 .ecx-countdown-setup [role="radio"][aria-checked="true"] { background: var(--ecx-color-primary, #1a597b); border-color: transparent; color: white; }
 .ecx-countdown-setup .ecx-ph-inline-field { display: inline-flex; align-items: center; gap: 8px; margin-right: 12px; }
 /* Tiêu đề có chữ gõ: khung soạn hiện từ đầu tiên (website gõ lần lượt các từ) — vẽ bằng ::after, không chen vào ô sửa chữ */
 [data-ecx-typed]::after { content: " " attr(data-ecx-typed); color: var(--ecx-typed-color, inherit); border-right: .08em solid currentColor; padding-right: .04em; }
-.ecx-popup-trigger-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ecx-popup-trigger-row { position: relative; }
+/* Website vẽ nút mở bằng <button> (viền mặc định của trình duyệt 2px); khung soạn dùng <span> → thêm viền y hệt để cao bằng nhau */
+.ecx-popup-trigger-row > .ecx-popup-trigger.ecx-button { border: 2px outset ButtonBorder; }
+/* Nút xem thử nằm ngoài luồng (chrome của trình soạn không làm đổi chiều cao khối) và chỉ hiện khi đang chọn */
+.ecx-popup-trigger-row > .ecx-popup-preview-btn { position: absolute; top: 50%; right: 0; transform: translateY(-50%); display: none; }
+.ecx-popup.is-editing > .ecx-popup-trigger-row > .ecx-popup-preview-btn { display: block; }
 .ecx-popup-preview-btn { font: 500 12px/1 system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: transparent; color: inherit; cursor: pointer; opacity: .75; }
 .ecx-popup-preview-btn:hover { opacity: 1; }
 .ecx-popup-preview-close { position: sticky; float: right; top: 0; margin: -1.25rem -1.25rem 0 0; width: 28px; height: 28px; border: 0; border-radius: 999px; background: #111827; color: white; font: 400 18px/1 system-ui; cursor: pointer; }

@@ -214,22 +214,20 @@ ${COL_CSS}`,
   page: (kind, body, title) => doc(undefined, `${HEADER}${col(kind, `<main class="site-main"><article class="entry">${titleOn(kind, `<h1 class="entry-title">${title}</h1>`)}<div class="entry-content ecx-content">${body}</div></article></main>`)}${FOOTER}`),
 };
 
-/* ───────────────────────── (9) theme mặc định của CMS (core/ecomweb/frontend/themes/default) ───────────────────────── */
+/* ───────────────────────── (9) theme lõi của CMS (core/ecomweb/frontend/themes/ecomweb-builder) ───────────────────────── */
 
-const defaultDir = path.join(REPO, "core/ecomweb/frontend/themes/default");
+const defaultDir = path.join(REPO, "core/ecomweb/frontend/themes/ecomweb-builder");
 const defaultCss = readFileSync(path.join(defaultDir, "styles.css"), "utf8");
 const defaultEditorCss = readFileSync(path.join(defaultDir, "editor.css"), "utf8");
 const defaultTheme: W13Theme = {
   name: "cms-default", group: "A", noWide: true, declaredCol: true,
-  source: "core/ecomweb/frontend/themes/default (theme.json: editorStyles editor.css, editing.contentWidth 760px)",
-  css: ":root{--primary:#2563eb}\n" + defaultCss, editorCss: defaultEditorCss,
+  source: "core/ecomweb/frontend/themes/ecomweb-builder (theme.json: editorStyles editor.css, editor.contentWidth 760px; nhóm .ecx-is-reading)",
+  css: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss, editorCss: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss + "\n" + defaultEditorCss,
   ...(() => { const e = (JSON.parse(readFileSync(path.join(defaultDir, "theme.json"), "utf8")) as { editor?: { contentWidth?: string; contentClass?: string; titleClass?: string } }).editor ?? {}; return { contentWidth: e.contentWidth, contentClass: e.contentClass, titleClass: e.titleClass }; })(),
   page: (kind, body, title) => doc(undefined,
-    `<div class="site"><header class="site-header"><div class="container header-inner"><p class="site-title">Site</p></div></header>` +
-    `<main class="site-main"><div class="container content-area layout-full-width"><div class="primary"><article class="entry type-${kind === "cpt" ? "post" : kind}">` +
-    `<header class="entry-header">${titleOn(kind, `<h1 class="entry-title">${title}</h1>`)}</header>` +
-    `<div class="entry-content ecx-content">${body}</div></article></div></div></main>` +
-    `<footer class="site-footer"><div class="container"><p>© 2026</p></div></footer></div>`),
+    `<main class="ecx-template"><div class="ecx-group ecx-is-reading"><article class="entry type-${kind === "cpt" ? "post" : kind}">` +
+    `${titleOn(kind, `<h1 class="entry-title editor-title">${title}</h1>`)}` +
+    `<div class="entry-content ecx-content">${body}</div></article></div></main>`),
 };
 
 /* ───────────────────────── (10) theme thật trong /Volumes/SSD-1/Code/ecomweb/themes ───────────────────────── */

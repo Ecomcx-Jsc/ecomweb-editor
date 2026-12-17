@@ -229,8 +229,10 @@ function PopupEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
   const c = popupConfig(block.attrs);
   const shell = c.triggerStyle === "link" || c.triggerStyle === "play" ? null : blockShell("button", { variant: c.triggerStyle });
   const [preview, setPreview] = useState(false);
+  // Như website: chỉ thấy nút mở; vùng nội dung hộp thoại hiện khi đang chọn / xem thử (không chiếm chỗ lúc đọc)
+  const active = useActiveWithin(block.id);
   return (
-    <div {...(merge(blockProps, cx(popupClass(c), preview && "is-previewing"), popupVars(c) as CSSProperties) as object)}>
+    <div {...(merge(blockProps, cx(popupClass(c), preview && "is-previewing", active && "is-editing"), popupVars(c) as CSSProperties) as object)}>
       <div className="ecx-popup-trigger-row">
         <span className={`ecx-popup-trigger ${shell ? shell.className : c.triggerStyle === "play" ? "is-play" : "is-link"}`} style={(shell?.style ?? (c.triggerStyle === "play" ? popupPlayStyle(block.attrs) : undefined)) as CSSProperties}>
           <RichText blockId={block.id} field="triggerText" tagName="span" value={String(block.attrs.triggerText ?? "")} onChange={(v) => setAttrs({ triggerText: v })} placeholder={tp.popupTrigger} placeholderAlways editable={editable} />
@@ -260,8 +262,10 @@ function TestimonialsEdit({ block, blockProps, editable }: BlockEditProps) {
 
 function DetailsEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
   const tp = useMsgs("placeholders");
+  // Như website: đóng theo thuộc tính open; mở khi đang chọn / soạn bên trong để sửa được nội dung
+  const active = useActiveWithin(block.id);
   return (
-    <details {...(merge(blockProps, "ecx-details") as object)} open>
+    <details {...(merge(blockProps, "ecx-details") as object)} open={!!block.attrs.open || active}>
       <summary onClick={(e) => e.preventDefault()}>
         <RichText blockId={block.id} field="summary" tagName="span" value={String(block.attrs.summary ?? "")} onChange={(v) => setAttrs({ summary: v })} placeholder={tp.detailsSummary} placeholderAlways editable={editable} />
       </summary>
