@@ -35,6 +35,12 @@ body.ecx-canvas-body { padding: 0; }
 @media (pointer: coarse) and (max-width: 900px) { figcaption[contenteditable="true"], figcaption .ProseMirror { font-size: 16px; } }
 /* Nền trắng chỉ là mặc định (độ ưu tiên 0): theme nền tối / có màu nền riêng trên body thì canvas phải theo theme */
 :where(body.ecx-canvas-body) { background: #fff; }
+/* Nền mặc định khi theme không khai CSS: gán token vào body / link (layer thấp nhất, đặt ở html để html/body của theme thắng), không rơi về Times 16px */
+@layer ecx-defaults, properties, theme, base, ecx-content;
+@layer ecx-defaults {
+  :where(html) { font-family: var(--ecx-font-family-body, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); line-height: var(--ecx-line-height-body, 1.65); color: var(--ecx-color-text, #0f1e29); }
+  :where(.ecx-content) :where(a) { color: var(--ecx-color-link, #1a597b); }
+}
 /* Vùng soạn luôn ở trạng thái cuối của hiệu ứng: theme ẩn nó tới khi JS chạy mà khung soạn không có JS đó */
 .ecx-edit-link { display: inline-block; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--ecx-ui, #1a597b); border-radius: 4px; background: #fff; color: var(--ecx-ui, #1a597b); font: 12px/1.6 system-ui, sans-serif; cursor: pointer; }
 .ecx-edit-link:hover { background: var(--ecx-ui, #1a597b); color: #fff; }

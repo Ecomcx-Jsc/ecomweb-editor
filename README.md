@@ -152,4 +152,4 @@ registerEditorExtension({
 ```
 
 ## Khung soạn kiểu WordPress
-Khung soạn là khung phẳng riêng (cột `host.contentWidth`, mặc định 820px, căn giữa). Theme chỉ đưa kiểu chữ/màu qua `host.canvasStyles`; `host.canvasWrapper` đã bỏ (bị bỏ qua), layout của html/body theme bị vô hiệu.
+Khung soạn là khung phẳng riêng (cột `host.contentWidth`, mặc định 820px, căn giữa). Theme đưa CSS riêng cho khung soạn qua `host.canvasStyles` (nạp nguyên văn, như `add_editor_style` của WordPress; không khai thì dùng nền mặc định: font hệ thống, giãn dòng 1.65); `host.canvasWrapper` đã bỏ (bị bỏ qua), layout của html/body theme bị vô hiệu.

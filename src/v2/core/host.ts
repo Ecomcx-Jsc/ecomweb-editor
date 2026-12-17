@@ -23,10 +23,8 @@ export interface EditorHost {
   documents?: DocumentHost;
   /** Dữ liệu thật cho khối động (tên website, menu, bài mẫu…) — không có thì khối động hiện tên khối. */
   dynamic?: DynamicData;
-  /** Khung soạn: CSS của website (đường dẫn hoặc nội dung CSS) để soạn trông giống hệt trang thật. */
+  /** Khung soạn: CSS do theme khai cho trình soạn (theme.json › editorStyles; nội dung CSS hoặc URL), nạp nguyên văn sau CSS nền + preset. */
   canvasStyles?: Array<string | { css: string }>;
-  /** Khung soạn: thuộc tính của <html> / <body> trên website (data-theme, class, lang…) — CSS của theme scope theo chúng. */
-  canvasDocument?: { html?: Record<string, string>; body?: Record<string, string> };
   /** @deprecated Không còn dùng (khung soạn kiểu WordPress: khung phẳng riêng, theme chỉ cho chữ/màu). Giữ prop để SDK cũ không vỡ; bị bỏ qua. */
   canvasWrapper?: Array<{ tag: string; attrs?: Record<string, string> }>;
   /** Khung soạn: bề rộng đọc của cột nội dung (vd "720px", "65ch"), căn giữa. Mặc định 820px. */

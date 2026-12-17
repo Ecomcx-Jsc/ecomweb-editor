@@ -51,3 +51,18 @@ test("theme không có CSS riêng (chỉ CSS nền của nội dung): cột đ�
     if (vw === 390) expect(m.width).toBe(m.vw - 32);
   }
 });
+
+test("theme không khai CSS: nền mặc định — font hệ thống, giãn dòng 1.65, màu chữ theo token (không Times 16px)", async ({ page }) => {
+  const c = await open(page, "?doc=post&bare=1");
+  const s = await c.locator(".ecx-canvas-root > p").first().evaluate((p) => { const cs = getComputedStyle(p); return { font: cs.fontFamily, lh: parseFloat(cs.lineHeight) / parseFloat(cs.fontSize), color: cs.color }; });
+  expect(s.font).not.toMatch(/times/i);
+  expect(s.font).toMatch(/system-ui|sans-serif/);
+  expect(s.lh).toBeCloseTo(1.65, 2);
+  expect(s.color).toBe("rgb(15, 30, 41)");
+});
+
+test("editor.css độc (ẩn mọi thứ, đổi body, nhắm toàn trang) không phá giao diện quản trị ngoài iframe", async ({ page }) => {
+  await page.goto(`/?bare=1&css=${encodeURIComponent("html,body,*{display:none!important}body{position:fixed;inset:0;background:red}")}`);
+  await expect(page.locator("iframe[data-ecx-canvas]")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).display)).not.toBe("none");
+});

@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pageShell } from "../../core/ecomweb/frontend/core/page-shell.mjs";
 import { editorColumn } from "../../core/ecomweb/admin/src/lib/content-width.ts";
 import { canvas } from "./helpers";
 import { loadSiteRenderer } from "./site-render";
@@ -12,7 +11,7 @@ import { COMMON_DOC, THEMES } from "./fixtures/themes";
 
 /**
  * Ma trận parity: mỗi theme × mẫu trang (bài / toàn bề rộng) × khổ màn hình. Trang website dựng từ chính renderer của theme-sdk + chuỗi tổ tiên của
- * theme; khung soạn mở với class lấy bằng pageShell() từ HTML đó. So vị trí / bề rộng (±1px) và computed style từng khối.
+ * theme; khung soạn mở với editor.css + class do theme khai (theme.json › editor). So vị trí / bề rộng (±1px) và computed style từng khối.
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, "../test-results");
@@ -48,14 +47,14 @@ for (const theme of THEMES) {
 
     for (const kind of ["post", "wide"] as const) {
       const html = theme.page(kind, body, TITLE);
-      const shell = pageShell(html);
       const css = (theme.tailwind ? await buildTailwindFor(html) : "") + "\n" + theme.css + "\n" + blockCss + "\nbody{text-rendering:geometricPrecision}"; // khung soạn thu nhỏ bằng transform: bỏ hinting để chữ ngắt dòng như trang thật
       const file = `_fx-${theme.name}-${kind}.css`;
-      writeFileSync(path.resolve(here, "../playground/public", file), css);
+      // editor.css = CSS website (case a) trừ khi theme tự viết riêng (editorCss)
+      writeFileSync(path.resolve(here, "../playground/public", file), theme.editorCss ? (theme.tailwind ? await buildTailwindFor(html) : "") + "\n" + theme.editorCss + "\n" + blockCss : css);
       const column = editorColumn(kind, { editingWidth: theme.contentWidth });
       for (const vw of VIEWPORTS) {
         await page.setViewportSize({ width: vw, height: 1100 });
-        const q = new URLSearchParams({ title: "x", titleText: TITLE, cssUrl: `/${file},/_theme-content.css`, contentClass: [shell.postClass, shell.inheritClass].filter(Boolean).join(" "), titleClass: shell.titleClass, bare: "1", ...(theme.bodyClass ? { bodyClass: theme.bodyClass } : {}), ...(column ? { contentWidth: column } : { fluid: "1" }) });
+        const q = new URLSearchParams({ title: "x", titleText: TITLE, cssUrl: `/${file},/_theme-content.css`, bare: "1", ...(theme.contentClass ? { contentClass: theme.contentClass } : {}), ...(theme.titleClass ? { titleClass: theme.titleClass } : {}), ...(column ? { contentWidth: column } : { fluid: "1" }) });
         await page.goto(`/?${q}`);
         await expect(canvas(page).locator(".ecx-canvas-root .t-last")).toBeVisible();
         await page.waitForTimeout(700);

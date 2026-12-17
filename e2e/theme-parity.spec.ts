@@ -3,14 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pageShell } from "../../core/ecomweb/frontend/core/page-shell.mjs";
 import { canvas } from "./helpers";
 import { loadSiteRenderer } from "./site-render";
 import { buildTailwindFor, writeThemeCss } from "./theme-css";
 
 /**
  * Khung soạn ↔ trang bài thật của theme Tailwind (ecomcx-theme): cùng một bài mẫu, so getComputedStyle từng phần tử + bề rộng cột chữ.
- * Class của khung nội dung và h1 lấy bằng chính pageShell() mà website dùng (/api/editor-styles) từ HTML trang bài — không khai tay.
+ * Class khung nội dung / h1 là giá trị theme khai ở theme.json › editor (SHELL bên dưới); CSS = editor.css trỏ CSS website.
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const contentCss = path.resolve(here, "../../content/style.css");
@@ -44,7 +43,8 @@ const MEASURE = `([root, targets, props, title]) => {
   return out;
 }`;
 
-async function frontendHtml(): Promise<{ html: string; shell: ReturnType<typeof pageShell> }> {
+const SHELL = { postClass: "prose max-w-none text-gray-800 leading-relaxed text-base sm:text-lg", titleClass: "text-2xl sm:text-4xl font-extrabold text-[#18587B] leading-tight mb-4" };
+async function frontendHtml(): Promise<{ html: string; shell: typeof SHELL }> {
   const renderContent = await loadSiteRenderer();
   const body = renderToStaticMarkup(await renderContent({ version: 1, blocks: [{ id: "main", type: "richtext", data: DOC }] }, { site: { name: "T", url: "https://example.com", locale: "vi" }, resolve: { shortcode: async () => null, block: async () => null } } as never) as never);
   // Cấu trúc đúng như themes/ecomcx-theme/templates/single.tsx (PostContent bọc `ecx-content` + className của theme)
@@ -52,7 +52,7 @@ async function frontendHtml(): Promise<{ html: string; shell: ReturnType<typeof 
 <div class="ecomcx-theme-wrapper"><div class="ecomcx-main-content flex-1 flex flex-col"><article class="single-post-page py-10 bg-slate-50/50"><div class="container mx-auto px-4 max-w-4xl mt-6"><div class="bg-white rounded-3xl p-6 sm:p-12 shadow-sm border border-slate-100">
 <header class="mb-8 border-b pb-6 border-slate-100"><h1 class="text-2xl sm:text-4xl font-extrabold text-[#18587B] leading-tight mb-4">${TITLE}</h1></header>
 <div class="prose max-w-none text-gray-800 leading-relaxed text-base sm:text-lg ecx-content">${body}</div></div></div></article></div></div></body></html>`;
-  return { html, shell: pageShell(html) };
+  return { html, shell: SHELL };
 }
 
 test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
@@ -68,7 +68,7 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
     await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, DOC);
     // A: khung soạn — class lấy từ trang thật (shell); bề rộng cột = theme khai editing.contentWidth (lần đầu chưa khai để đo khổ iframe)
     const openEditor = async (contentWidth?: number) => {
-      const q = new URLSearchParams({ title: "x", titleText: TITLE, cssUrl: `${url},/_theme-content.css`, contentClass: shell.postClass, titleClass: shell.titleClass, bare: "1", bodyClass: "ecomcx-theme-body", ...(contentWidth ? { contentWidth: `${contentWidth}px` } : {}) });
+      const q = new URLSearchParams({ title: "x", titleText: TITLE, cssUrl: `${url},/_theme-content.css`, contentClass: shell.postClass, titleClass: shell.titleClass, bare: "1", ...(contentWidth ? { contentWidth: `${contentWidth}px` } : {}) });
       await page.goto(`/?${q}`);
       await expect(canvas(page).locator(".ecx-canvas-root")).toBeVisible();
       await page.waitForTimeout(1200);
@@ -143,10 +143,8 @@ test.describe("khung soạn ↔ trang bài thật của theme Tailwind", () => {
     const tw = await buildTailwindFor(html);
     writeFileSync(path.resolve(here, "../playground/public/_vinuni.css"), tw);
     writeFileSync(path.resolve(here, "../playground/public/_theme-content.css"), readFileSync(contentCss));
-    const shell = pageShell(html);
-    const cls = [shell.postClass, shell.inheritClass].filter(Boolean).join(" ");
-    expect(shell.inheritClass.split(" ").sort()).toEqual(["leading-[1.68]", "sm:text-lg", "text-[17px]", "text-slate-700"]);
-    for (const bad of ["grid", "max-w-7xl", "px-5", "max-w-[820px]"]) expect(cls.split(" ")).not.toContain(bad);
+    const shell = { titleClass: "text-4xl font-bold leading-tight text-slate-900" };
+    const cls = "entry-content text-[17px] leading-[1.68] text-slate-700 sm:text-lg";
 
     await page.addInitScript((doc) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = doc; }, DOC);
     const open = async (vw: number, contentWidth?: string) => {

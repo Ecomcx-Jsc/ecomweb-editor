@@ -10,8 +10,6 @@ import { DocScopeProvider, useEditor, useEditorState, useUiTick } from "../conte
 import { usePrefs } from "../prefs";
 import { CANVAS_CSS, CONTAINER_LABEL_CSS } from "./canvas-css";
 import { copyKitTokens, ensureKitStyles } from "../../kit";
-import { applyDocumentAttrs } from "./document-attrs";
-import { absolutizeUrls, scopeThemeCss } from "./scope-css";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
@@ -132,7 +130,6 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   const viewId = !focus && frameId ? frameId : activeId;
   const mode = useEditorState(useCallback((s) => s.docs[activeId]?.mode ?? "default", [activeId]));
   const title = useEditorState(useCallback((s) => s.docs[activeId]?.title, [activeId]));
-  useCanvasDocument(doc);
   useCanvasStyles(doc);
   useHoverPreview(doc);
   useCanvasKeys(doc, readOnly);
@@ -210,13 +207,6 @@ function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null })
   });
 }
 
-/** Thuộc tính <html> / <body> của website (host.canvasDocument) để CSS đã scope của theme khớp. */
-function useCanvasDocument(doc: Document) {
-  const { host } = useEditor();
-  const spec = host.canvasDocument;
-  useLayoutEffect(() => applyDocumentAttrs(doc, spec), [doc, spec]);
-}
-
 /** CSS trong iframe: nền của trình soạn, CSS website (host), preset theme, kiểu dáng các khối. */
 /**
  * Xem trước trạng thái rê chuột của một khối: lấy mọi quy tắc :hover có nhắc class riêng của khối (ecx-s-… / ecx-c-…), sao thành quy tắc thường
@@ -273,23 +263,16 @@ function useCanvasStyles(doc: Document) {
     base.textContent = CANVAS_CSS + CONTAINER_LABEL_CSS;
     add(base);
     let alive = true;
+    // CSS do theme khai (theme.json › editorStyles) — viết riêng cho khung soạn, nạp nguyên văn như add_editor_style của WordPress; iframe giữ giao diện quản trị không bị ảnh hưởng.
     for (const s of host.canvasStyles ?? []) {
       if (typeof s === "string") {
         const l = doc.createElement("link");
         l.rel = "stylesheet";
         l.href = s;
         add(l);
-        // Như WordPress: CSS theme nhắm html/body/main/article/.site viết lại về phạm vi khung soạn. Đọc được (CORS) thì thay <link> bằng <style> đã viết lại; không thì giữ <link>.
-        fetch(s, { credentials: "omit", headers: { Accept: "text/css,*/*;q=0.1" } }).then((r) => (r.ok && /text\/css/i.test(r.headers.get("content-type") ?? "") ? r.text() : Promise.reject(new Error(String(r.status))))).then((text) => {
-          if (!alive) return;
-          const st = doc.createElement("style");
-          st.textContent = scopeThemeCss(absolutizeUrls(text, new URL(s, doc.baseURI).toString()));
-          l.replaceWith(st);
-          nodes[nodes.indexOf(l)] = st;
-        }).catch(() => { /* giữ <link> */ });
       } else {
         const st = doc.createElement("style");
-        st.textContent = scopeThemeCss(s.css);
+        st.textContent = s.css;
         add(st);
       }
     }

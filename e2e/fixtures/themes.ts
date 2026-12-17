@@ -9,7 +9,11 @@ export interface ThemeFixture {
   tailwind?: boolean;
   /** Bề rộng cột theme khai (theme.json editing.contentWidth) — undefined = không khai. */
   contentWidth?: string;
-  bodyClass?: string;
+  /** Giá trị theme khai ở theme.json › editor (contentClass / titleClass) — tác giả điền, khung soạn không dò trang thật. */
+  contentClass?: string;
+  titleClass?: string;
+  /** editor.css của theme; không có = dùng đúng CSS website (case a). */
+  editorCss?: string;
   /** HTML trang: `kind` post = mẫu bài (cột đọc); wide = mẫu toàn bề rộng / landing (không cột). */
   page(kind: "post" | "wide", body: string, title: string): string;
   /** Ô chưa đạt 100% và lý do (không làm đỏ test, vẫn ghi vào ma trận). */
@@ -22,6 +26,8 @@ const HEADER = `<header class="site-header"><a class="logo" href="/">Logo</a><na
 /** (a) lưới breakout trên .entry-content + :first-child / :last-child + header flex */
 const breakout: ThemeFixture = {
   name: "breakout-grid",
+  contentClass: "entry-content",
+  titleClass: "entry-title",
   css: `body{margin:0;font:16px/1.6 Georgia,serif;color:#222}
 .site-header{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:#eee}
 .site-header nav a{margin-left:12px}
@@ -42,6 +48,8 @@ h1{font:700 34px/1.2 Georgia,serif;margin:24px 0}
 const tailwind: ThemeFixture = {
   name: "tailwind-ancestors",
   tailwind: true,
+  contentClass: "entry-content text-[17px] leading-[1.68] text-slate-700 sm:text-lg",
+  titleClass: "text-4xl font-bold leading-tight text-slate-900",
   contentWidth: "820px",
   css: `.entry-content .ecx-align-wide{max-width:1100px}`,
   page: (kind, body, title) => html(undefined, kind === "post"
@@ -52,6 +60,7 @@ const tailwind: ThemeFixture = {
 /** (c) theme không khai CSS editor, chỉ có style tối thiểu; cột 760px do chính website (mặc định của khung soạn) */
 const plain: ThemeFixture = {
   name: "no-editor-css",
+  contentClass: "entry-content",
   css: `body{margin:0;font:18px/1.7 system-ui,sans-serif;color:#111}.container{max-width:760px;margin:0 auto;padding:0 1rem}.full{width:100%}h1{font-size:2.2rem}`,
   page: (kind, body, title) => html(undefined, `<div class="${kind === "post" ? "container" : "full"}"><h1>${title}</h1><div class="entry-content ecx-content">${body}</div></div>`),
 };
@@ -59,6 +68,7 @@ const plain: ThemeFixture = {
 /** (d) theme khai editing.contentWidth (cột 900px) */
 const declared: ThemeFixture = {
   name: "declared-width",
+  contentClass: "entry-content",
   contentWidth: "900px",
   css: `body{margin:0;font:17px/1.65 "Helvetica Neue",Arial,sans-serif;color:#1d2433}.col{max-width:900px;margin:0 auto;padding:0 1rem}.fullw{width:100%}h1{font-size:40px;line-height:1.15}.entry-content p{margin:0 0 1.1em}.entry-content>p:first-child{font-size:20px}`,
   page: (kind, body, title) => html(undefined, `<main class="${kind === "post" ? "col" : "fullw"}"><h1>${title}</h1><div class="entry-content ecx-content">${body}</div></main>`),
@@ -67,7 +77,9 @@ const declared: ThemeFixture = {
 /** (e) body{display:grid} phá khung: khung soạn bỏ luật bố cục của body, nên website phải khớp dù body là lưới */
 const bodyGrid: ThemeFixture = {
   name: "body-grid",
-  bodyClass: "layout-grid",
+  contentClass: "entry-content",
+  // editor.css bỏ luật lưới của body (khung soạn có body riêng): cột do contentWidth
+  editorCss: `body{margin:0;font:16px/1.6 Verdana,sans-serif;color:#333}h1{font-size:30px}`,
   css: `body{margin:0;font:16px/1.6 Verdana,sans-serif;color:#333}body.layout-grid{display:grid;place-items:start center}.wrap{width:min(calc(100% - 2rem),760px);padding:0 1rem}.wrap-wide{width:100%}h1{font-size:30px}`,
   page: (kind, body, title) => html("layout-grid", `<div class="${kind === "post" ? "wrap" : "wrap-wide"}"><h1>${title}</h1><div class="entry-content ecx-content">${body}</div></div>`),
 };
@@ -75,6 +87,7 @@ const bodyGrid: ThemeFixture = {
 /** (f) theme kiểu khối: is-layout-constrained, contentSize 640 / wideSize 960 */
 const blockTheme: ThemeFixture = {
   name: "block-theme",
+  contentClass: "entry-content is-layout-constrained",
   knownGaps: [{ viewport: 390, reason: "<img> trần rộng 400px tràn khung 390 vì luật `> * { max-width: 640px }` của theme thắng max-width:100% của nội dung; ở khung soạn luật đó rơi vào <figure>, <img> bên trong vẫn bị max-width:100% chặn" }],
   css: `body{margin:0;font:18px/1.7 Georgia,serif;color:#222}h1{font-size:36px;margin:0 auto 24px;max-width:640px}
 .is-layout-constrained>*{max-width:640px;margin-inline:auto}
