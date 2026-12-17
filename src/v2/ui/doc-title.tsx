@@ -27,9 +27,9 @@ export function DocTitle({ value, onChange, placeholder, autoFocus }: { value: s
   useLayoutEffect(() => {
     const el = ref.current!, doc = el.ownerDocument, win = doc.defaultView!;
     const check = () => {
-      // Trên website h1 nằm ngoài nút nội dung nên kế thừa chữ từ <body>, không từ class của nút nội dung (vd text-lg) → ô tiêu đề kế thừa y như vậy
+      // Tiêu đề nằm NGOÀI vùng nội dung (header của khung soạn) → tự kế thừa từ <body> như website. Chỉ khi bị đặt trong vùng nội dung (before) mới chép chữ của <body> để khỏi nhận class nội dung (vd text-lg).
       const body = win.getComputedStyle(doc.body);
-      for (const p of ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "text-transform", "text-align"]) wrap.current!.style.setProperty(p, body.getPropertyValue(p));
+      if (wrap.current!.closest(".ecx-canvas-root")) for (const p of ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "text-transform", "text-align"]) wrap.current!.style.setProperty(p, body.getPropertyValue(p));
       el.removeAttribute("data-ecx-fb");
       const base = parseFloat(body.fontSize);
       if (!(parseFloat(win.getComputedStyle(el).fontSize) >= base * 1.35)) el.setAttribute("data-ecx-fb", "");

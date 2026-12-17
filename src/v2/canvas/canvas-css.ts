@@ -15,7 +15,9 @@ export const CANVAS_CSS = BUTTON_ICON_FX_CSS + String.raw`
 .ecx-change-tools { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: end; gap: 5px; padding: 5px; }
 @media (prefers-reduced-motion: no-preference) { [data-ecx-building] > .ecx-change-tools .ek-badge { animation: ecx-building 1.6s ease-in-out infinite alternate; } }
 @keyframes ecx-building { to { opacity: .65; } }
-[data-ecx-review] :is(.ecx-block, .ecx-server-html) { pointer-events: none; }
+[data-ecx-review] .ecx-block { pointer-events: none; }
+/* HTML của website: bấm vào là chọn khối, không mở liên kết / gửi form của trang thật */
+.ecx-server-block * { pointer-events: none; }
 /* Hộp AI: chỉ vị trí; giao diện (nền, viền, nút, ô nhập) từ bộ component dùng chung (kit), màu theo trang ngoài */
 .ecx-ai-inline { position: absolute; z-index: 20; max-height: min(540px, 72vh); overflow: auto; }
 /* Bản AI đang viết ngay trong bài: chữ thật của theme, nền + viền nhạt để biết là chưa chèn; con trỏ nhấp nháy khi còn đang viết */
@@ -37,11 +39,19 @@ body.ecx-canvas-body { padding: 0; }
 .ecx-edit-link { display: inline-block; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--ecx-ui, #1a597b); border-radius: 4px; background: #fff; color: var(--ecx-ui, #1a597b); font: 12px/1.6 system-ui, sans-serif; cursor: pointer; }
 .ecx-edit-link:hover { background: var(--ecx-ui, #1a597b); color: #fff; }
 /* HTML do website vẽ (khối theme/plugin): các lớp hiệu ứng "ẩn tới khi JS chạy" thường gặp luôn ở trạng thái cuối. Theme nên đặt trạng thái ẩn dưới html.ecx-js (chỉ có khi JS chạy) để khỏi phụ thuộc đoán tên lớp. */
-.ecx-server-html [class*="stagger"], .ecx-server-html [class*="reveal"], .ecx-server-html [class*="animate"], .ecx-server-html [class*="fade-"], .ecx-server-html [class*="aos"], .ecx-server-html [data-aos] { opacity: 1 !important; visibility: visible !important; transform: none !important; animation: none !important; transition: none !important; }
-.ecx-canvas-root { min-height: 100vh; padding: 52px clamp(1rem, 4vw, 3rem) 40vh; box-sizing: border-box; outline: none; }
-/* --ecx-canvas-col: bề rộng cột của khung soạn; KHÔNG đổi --ecx-content-width (nhóm "giữ chữ theo cột" của nội dung dùng biến đó) */
-/* Căn giữa ở cấp CỘT: vùng soạn thu lề hai bên bằng padding (cột = --ecx-canvas-col) nên khối con giữ nguyên lề do theme quyết (ul { margin-left: 20px }, .prose p { margin: 1rem 0 0 }). */
-.ecx-canvas-root { padding-inline: max(clamp(1rem, 4vw, 3rem), calc((100% - var(--ecx-canvas-col, var(--ecx-content-width, 820px))) / 2)); }
+.ecx-server-block [class*="stagger"], .ecx-server-block [class*="reveal"], .ecx-server-block [class*="animate"], .ecx-server-block [class*="fade-"], .ecx-server-block [class*="aos"], .ecx-server-block [data-aos] { opacity: 1 !important; visibility: visible !important; transform: none !important; animation: none !important; transition: none !important; }
+/* Cột đọc = phần tử BỌC NGOÀI vùng nội dung (như tổ tiên max-w / contentSize của website): nội dung và tiêu đề cùng cột, vùng nội dung không bị padding đè lên lưới / bề rộng của theme. */
+.ecx-canvas-col { --ecx-gutter: 1rem; box-sizing: border-box; width: 100%; margin-inline: auto; padding-inline: var(--ecx-gutter); max-width: calc(var(--ecx-canvas-col, var(--ecx-content-width, 820px)) + 2 * var(--ecx-gutter)); }
+/* Không cột: mẫu toàn bề rộng / email / template (website không ràng) hoặc theme tự dàn lưới trên chính phần tử nội dung → 100% khung */
+.ecx-canvas-col:is(.is-fluid, [data-ecx-own-layout]) { max-width: none; padding-inline: 0; }
+.ecx-canvas-col { min-height: 100vh; }
+/* Không min-height / padding dưới trên vùng nội dung: theme dàn lưới trên nó sẽ giãn hàng theo chiều cao khung (website không có) — chỗ trống phía dưới là .ecx-canvas-fill */
+.ecx-canvas-root { padding: 52px 0 0; box-sizing: border-box; outline: none; }
+.ecx-canvas-fill { height: 40vh; }
+.ecx-canvas-col.has-header > .ecx-canvas-root { padding-top: 0; }
+/* Nút "+" cuối khối chứa: lớp phủ ngoài cây khối */
+.ecx-tail-overlay { position: absolute; z-index: 5; display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 26px; margin: 0; padding: 0; border: 1px dashed color-mix(in srgb, var(--ecx-ui) 55%, transparent); border-radius: 6px; background: transparent; color: var(--ecx-ui); font: 600 16px/1 var(--ecx-ui-font); cursor: pointer; }
+.ecx-tail-overlay:hover { background: color-mix(in srgb, var(--ecx-ui) 8%, transparent); border-style: solid; }
 /* Mặc định của trình soạn: độ ưu tiên chỉ bằng "1 class" (:where) — đứng sau dòng trên nên thắng nó, nhưng CSS theme nạp sau (vd .ecx-template > * { max-width: 960px }) thắng lại, như trên website */
 :where(.ecx-canvas-root) > :is(.ecx-nested, .ecx-cover, [data-type="columns"], .ecx-align-wide) { max-width: var(--ecx-wide-width, 1200px); }
 /* Khối rộng hơn cột: lề âm đối xứng (cột đã căn giữa) để rộng bằng wideWidth, không vượt khung */
@@ -50,7 +60,6 @@ body.ecx-canvas-body { padding: 0; }
 /* Header/footer trong template: mặc định rộng hết (cùng mức ưu tiên — theme giới hạn bề rộng phần con của template thì canvas theo) */
 :where(.ecx-canvas-root) > .ecx-template-part { max-width: none; }
 /* Template rộng (full-width / canvas có sẵn): như website — chữ vẫn ở cột chữ, khối Rộng / Toàn trang mới tràn ra */
-.ecx-canvas-root.is-wide { --ecx-canvas-col: var(--ecx-content-width, 820px); }
 /* Template (theme dựng bằng khối): website không giới hạn bề rộng khối con và không có lề soạn — canvas làm y hệt, theme tự quyết bằng CSS của nó
    (chỉ đổi giá trị mặc định của biến, nên CSS theme vẫn thắng nếu có đặt max-width cho .ecx-template > *). */
 .ecx-canvas-root.ecx-template { --ecx-canvas-col: none; padding-inline: 0; }
@@ -69,8 +78,14 @@ body.ecx-canvas-body { padding: 0; }
 /* Soạn bài / trang trong khung của website (class entry-content do PostContent đặt): bề rộng cột do theme quyết định, không phải 760px của trình soạn */
 
 /* Ảnh chưa có chú thích: website in <img> trần (lề "flow" nằm trên ảnh). Khung soạn bọc <figure> nhưng figure không thêm lề / khoảng cách — lề chuyển xuống ảnh để khớp. */
-figure[data-type="image"]:not(:has(figcaption:not([data-empty]))) { margin-block: 0; }
-.ecx-canvas-root > figure[data-type="image"]:not(:first-child):not(:has(figcaption:not([data-empty]))) > img { margin-block-start: var(--ecx-flow); }
+/* Độ ưu tiên 0: luật .entry-content > * / img của theme (trên figure / img) thắng như website, còn không có thì lề "flow" như img trần */
+:where(figure[data-type="image"]:not(:has(figcaption:not([data-empty])))) { margin-block: 0; }
+/* Ảnh trần không căn riêng: website in <img> trần — nếu theme để img inline (data-ecx-img="inline", JS đọc computed của <img>) lề dọc không gộp với khối kề → figure inline-block; img block (Tailwind preflight) thì figure block như cũ */
+figure[data-type="image"][data-ecx-img="inline"]:not([class*="ecx-align"]):not(:has(figcaption:not([data-empty]))) { display: inline-block; max-width: 100%; vertical-align: baseline; }
+:where(.ecx-canvas-root) > :where(figure[data-type="image"]:not(:first-child):not(:has(figcaption:not([data-empty])))) { margin-block-start: var(--ecx-flow); }
+.ecx-canvas-col[data-ecx-root-grid] .ecx-canvas-root > figure[data-type="image"]:not(:has(figcaption:not([data-empty]))) > img { display: block; }
+/* Chú thích trống của ảnh: ngoài luồng khi chưa chọn / chưa gõ (website không in <figcaption> rỗng) — chọn ảnh thì hiện để thêm chú thích */
+figure[data-type="image"]:not(.is-selected):not(.is-editing):not(:focus-within) > figcaption[data-empty] { position: absolute; left: 0; right: 0; bottom: 0; height: 0; min-height: 0; overflow: hidden; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
 .ecx-block { position: relative; scroll-margin: 80px; }
 .ecx-block:focus { outline: none; }
 .ecx-block:not([data-ecx-rich]):hover:not(:has(.ecx-block:hover)) { outline: 1px solid color-mix(in srgb, var(--ecx-ui) 40%, transparent); outline-offset: 3px; }
@@ -179,7 +194,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* Ô tiêu đề bài trong khung soạn: kiểu chữ của h1 theme */
 .ecx-doc-title-wrap { margin-bottom: var(--ecx-title-gap, 28px); }
 /* Khối đầu sau ô tiêu đề = khối đầu của nội dung trên website (h1 nằm ngoài vùng nội dung): không lề trên */
-:where(.ecx-doc-title-wrap) + :where(*) { margin-block-start: 0; }
+/* (tiêu đề nay là anh em đứng trước vùng nội dung → khối đầu giữ lề theo luật :first-child của theme như website) */
 /* Trên website h1 nằm NGOÀI .ecx-content nên không nhận kiểu tiêu đề của nội dung (:where(.ecx-content) :where(h1…)); ô tiêu đề nằm trong vùng đó → trả các biến về giá trị mặc định của trình duyệt */
 .ecx-doc-title-wrap { --ecx-letter-spacing-heading: initial; --ecx-line-height-heading: initial; --ecx-font-weight-heading: bold; }
 .ecx-doc-title { text-wrap: wrap; }
@@ -279,10 +294,6 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 /* Chỉ cột TRỐNG mới cần chỗ để thả / thêm khối; cột có nội dung cao đúng như ngoài website */
 .ecx-block.ecx-column:not(.is-selected):not(.is-editing):not(:has(> [data-ecx-block])) { min-height: 96px; }
 /* Nút + cuối khối chứa (Cột, Nhóm, Tab, Hộp lưu ý): hiện khi rê chuột vào khối trong cùng / khi đang chọn hoặc gõ trong khối */
-.ecx-tail-appender { display: none; align-items: center; justify-content: center; width: 100%; height: 26px; margin: 6px 0 0; padding: 0; border: 1px dashed color-mix(in srgb, var(--ecx-ui) 55%, transparent); border-radius: 6px; background: transparent; color: var(--ecx-ui); font: 600 16px/1 var(--ecx-ui-font); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
-.ecx-tail-appender:hover { background: color-mix(in srgb, var(--ecx-ui) 8%, transparent); border-style: solid; }
-.ecx-block:hover:not(:has(.ecx-block:hover > .ecx-tail-appender)) > .ecx-tail-appender, .ecx-block.is-selected > .ecx-tail-appender, .ecx-block:has(> * > .is-editing, > .is-editing, > .is-selected) > .ecx-tail-appender { display: flex; opacity: 1; pointer-events: auto; }
-.is-zoomed-out .ecx-tail-appender, [data-ecx-preview] .ecx-tail-appender { display: none !important; }
 .ecx-block.ecx-column:not(.is-selected):hover { outline-color: color-mix(in srgb, var(--ecx-ui) 55%, transparent); }
 .ecx-media-placeholder.is-drop-target { outline: 2px dashed var(--ecx-ui); background: color-mix(in srgb, var(--ecx-ui) 6%, transparent); }
 .ecx-placeholder-hint { margin: 4px 0 10px; font: 13px/1.5 var(--ecx-ui-font); opacity: .75; }

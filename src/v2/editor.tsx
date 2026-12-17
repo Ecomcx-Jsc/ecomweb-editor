@@ -165,6 +165,10 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
   menuExtra?: (close: () => void) => ReactNode;
   /** Vẽ thêm trên nội dung trong khung soạn (ô tiêu đề bài). */
   canvasBefore?: ReactNode;
+  /** Tiêu đề bài phía trên vùng nội dung, NGOÀI phần tử nội dung (như website). */
+  canvasHeader?: ReactNode;
+  /** Không có cột đọc (mẫu toàn bề rộng). */
+  canvasFluid?: boolean;
   /** Thay khung soạn bằng lớp xem trước của ứng dụng. */
   canvasOverride?: ReactNode;
   canvasStylePreview?: string | null;
@@ -185,15 +189,15 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
 }
 
 /** Trình soạn đầy đủ: thanh trên cùng, thư viện khối / cây khối, khung soạn, bảng cài đặt. */
-export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, ...provider }: BlockEditorProps) {
+export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, ...provider }: BlockEditorProps) {
   return (
     <EditorProvider {...provider}>
-      <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} settingsOpen={settingsOpen} onSettingsOpenChange={onSettingsOpenChange} />
+      <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasHeader={canvasHeader} canvasFluid={canvasFluid} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} settingsOpen={settingsOpen} onSettingsOpenChange={onSettingsOpenChange} />
     </EditorProvider>
   );
 }
 
-function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange }: Pick<BlockEditorProps, "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
+function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange }: Pick<BlockEditorProps, "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasHeader" | "canvasFluid" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
   const ctx = useEditor();
   const previewRender = (value: { version: number; blocks: unknown[] }) => <EditorProvider value={value} kind="pattern-preview" registry={ctx.registry} labels={ctx.labels} host={{ ...ctx.host, documents: undefined, ai: undefined }}><Canvas preview /></EditorProvider>;
   ctx.ui.renderPreview = previewRender;
@@ -293,7 +297,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       {p.fixedToolbar && p.mode === "visual" && <div className="ecx-fixed-toolbar"><BlockToolbar placement="fixed" /></div>}
       <div className="ecx-body">
         {left && !p.distractionFree && <aside className="ecx-left">{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (window.innerWidth <= 640) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
-        <main className="ecx-main">{canvasOverride ?? (p.mode === "code" ? <CodeEditor /> : <Canvas before={canvasBefore} stylePreviewCss={canvasStylePreview} />)}</main>
+        <main className="ecx-main">{canvasOverride ?? (p.mode === "code" ? <CodeEditor /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
         {right && !p.distractionFree && <aside className="ecx-right"><Inspector blockStyles={blockStyles} /></aside>}
       </div>
       {p.showBreadcrumbs && !p.distractionFree && p.mode === "visual" && <Breadcrumbs />}

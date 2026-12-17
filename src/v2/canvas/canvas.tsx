@@ -4,7 +4,7 @@ import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { createPortal } from "react-dom";
 import { FRAME_WIDTH, frameFit } from "./fit";
-import { DocBlocks } from "./block-list";
+import { DocBlocks, TailOverlay } from "./block-list";
 import { BLOCKS_MIME, blocksFromClipboard, serializeBlocks } from "../core/clipboard";
 import { DocScopeProvider, useEditor, useEditorState, useUiTick } from "../context";
 import { usePrefs } from "../prefs";
@@ -28,8 +28,12 @@ export interface CanvasProps {
   className?: string;
   /** Class của vùng nội dung trong iframe (theme thường tạo kiểu .ecx-content / .entry-content). */
   contentClassName?: string;
-  /** Vẽ thêm quanh nội dung (vd tiêu đề bài phía trên). */
+  /** Vẽ thêm quanh nội dung (vd tiêu đề bài phía trên). Nằm TRONG phần tử nội dung (email). */
   before?: ReactNode;
+  /** Phía trên vùng nội dung, NGOÀI phần tử nội dung (tiêu đề bài: như website, h1 là anh em đứng trước .entry-content, không là con đầu của nó). */
+  header?: ReactNode;
+  /** Không có cột đọc (trang toàn bề rộng, email): nội dung 100% khung. */
+  fluid?: boolean;
   after?: ReactNode;
   /** Khung chỉ xem (xem trước khối / thư viện mẫu): không mang dấu nhận diện khung soạn chính (`data-ecx-canvas`). */
   preview?: boolean;
@@ -40,7 +44,7 @@ export interface CanvasProps {
 const SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="ecx-canvas-body"></body></html>`;
 
 /** Khung soạn: iframe mang CSS của website → soạn thấy đúng phông, màu, khoảng cách; media query theo bề rộng thiết bị. */
-export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, after, preview, readOnly, stylePreviewCss }: CanvasProps) {
+export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, header, fluid, after, preview, readOnly, stylePreviewCss }: CanvasProps) {
   const { ui, labels } = useEditor();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
@@ -111,12 +115,12 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
     <div ref={wrapRef} className={["ecx-canvas-wrap", `is-${device}`, zoom !== 1 && "is-zoomed-out", className].filter(Boolean).join(" ")}>
       <iframe ref={frameRef} className="ecx-canvas-frame" title={labels.canvas} srcDoc={SRC_DOC} onLoad={onLoad}
         style={style} {...(preview ? { "data-ecx-preview": "" } : { "data-ecx-canvas": "" })} />
-      {doc && createPortal(<CanvasRoot doc={doc} contentClassName={contentClassName} before={before} after={after} readOnly={readOnly} />, doc.body)}
+      {doc && createPortal(<CanvasRoot doc={doc} contentClassName={contentClassName} before={before} header={header} fluid={fluid} after={after} readOnly={readOnly} />, doc.body)}
     </div>
   );
 }
 
-function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOnly?: boolean; doc: Document; contentClassName: string; before?: ReactNode; after?: ReactNode }) {
+function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readOnly }: { readOnly?: boolean; doc: Document; contentClassName: string; before?: ReactNode; header?: ReactNode; fluid?: boolean; after?: ReactNode }) {
   const { store, labels, prefs, ui, host } = useEditor();
   const spotlight = usePrefs(prefs).spotlight;
   useUiTick();
@@ -136,14 +140,22 @@ function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOn
   useMoveAnimation(doc);
   useTableRangeSelect(doc);
   const hasRange = useRangeHighlight(doc);
+  // Đang sửa trang trong template: gốc = template (class template như website), class nội dung chỉ ở khối "Nội dung bài" bên trong
+  const framed = !focus && viewId !== activeId;
+  const rootClass = framed ? (host.canvasTemplateClass ?? "ecx-template") : [contentClassName, host.canvasContentClass].filter(Boolean).join(" ");
+  const col = host.contentWidth ?? host.contentMaxWidth;
+  const colRef = useRef<HTMLDivElement>(null);
+  const isFluid = !!fluid || framed || /(^|\s)ecx-template(\s|$)/.test(rootClass);
+  useOwnLayout(doc, colRef);
   return (
-    <div className={["ecx-canvas-root", contentClassName, host.canvasContentClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} style={(host.contentWidth ?? host.contentMaxWidth) ? ({ "--ecx-content-width": host.contentWidth ?? host.contentMaxWidth, "--ecx-canvas-col": host.contentWidth ?? host.contentMaxWidth } as CSSProperties) : undefined} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}
+    <div ref={colRef} className={["ecx-canvas-col", isFluid && "is-fluid", framed && "is-framed", header && !focus && "has-header"].filter(Boolean).join(" ")} style={col ? ({ "--ecx-content-width": col, "--ecx-canvas-col": col } as CSSProperties) : undefined}
       onDoubleClick={() => { if (ui.zoomOut) zoomIn(store, ui); }}
       onMouseDown={(e) => {
         if (readOnly) return;
         if (ui.zoomOut) return store.clearSelection();
         // Bấm vào chỗ trống: bỏ chọn; bấm dưới khối cuối: thêm / đưa con trỏ vào đoạn trống cuối
-        if (e.target !== e.currentTarget) return;
+        const t = e.target as HTMLElement;
+        if (t !== e.currentTarget && !t.classList.contains("ecx-canvas-root") && !t.classList.contains("ecx-canvas-fill")) return;
         const d = store.doc(activeId);
         if (!d || d.mode !== "default") return store.clearSelection();
         const last = d.blocks[d.blocks.length - 1];
@@ -153,6 +165,8 @@ function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOn
         if (last?.type === "paragraph" && !(last.inline ?? []).length) store.focusText(last.id, 0);
         else store.insert(activeId, null, d.blocks.length, [makeBlock("paragraph")]);
       }}>
+    {!focus && header}
+    <div className={["ecx-canvas-root", rootClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}>
       {focus && <div className="ecx-focus-bar" contentEditable={false}><button type="button" className="ecx-focus-back" onClick={() => store.exitFocus()}>← {labels.back}</button><span>{title}</span></div>}
       {!focus && before}
       {viewId !== activeId
@@ -160,7 +174,40 @@ function CanvasRoot({ doc, contentClassName, before, after, readOnly }: { readOn
         : <DocScopeProvider value={{ docId: activeId, mode, depth: 0 }}><DocBlocks docId={activeId} /></DocScopeProvider>}
       {!focus && after}
     </div>
+    <div className="ecx-canvas-fill" aria-hidden="true" />
+    <TailOverlay doc={doc} />
+    </div>
   );
+}
+
+/** Theme tự dàn bố cục trên chính phần tử nội dung (grid / flex: lưới breakout…) → không bọc thêm cột đọc, theme quyết bề rộng như trên website. */
+function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null }) {
+  useLayoutEffect(() => {
+    const col = colRef.current, root = col?.querySelector<HTMLElement>(".ecx-canvas-root");
+    if (!col || !root) return;
+    const win = doc.defaultView!;
+    const check = () => {
+      const d = win.getComputedStyle(root).display, first = root.firstElementChild;
+      // Theme tự quyết bề rộng: dàn lưới / flex trên phần tử nội dung, hoặc giới hạn max-width của khối con (is-layout-constrained: `> * { max-width: contentSize; margin-inline: auto }`)
+      const owns = /grid|flex/.test(d) || (!!first && win.getComputedStyle(first).maxWidth !== "none" && !first.classList.contains("ecx-nested"));
+      col.toggleAttribute("data-ecx-own-layout", owns);
+      // Ảnh là con trực tiếp của lưới / flex: trên website <img> trần bị blockify (không có khoảng trống baseline dưới ảnh) → img trong figure cũng block
+      col.toggleAttribute("data-ecx-root-grid", /grid|flex/.test(d));
+    };
+    // Ảnh trần: figure theo display của <img> (theme quyết inline / block) → lề dọc gộp hay không giống hệt website
+    const tagImages = () => root.querySelectorAll<HTMLElement>('figure[data-type="image"]').forEach((f) => {
+      const img = f.querySelector(":scope > img");
+      if (img) f.setAttribute("data-ecx-img", win.getComputedStyle(img).display === "inline" ? "inline" : "block");
+    });
+    const run = () => { check(); tagImages(); };
+    run();
+    const mo = new MutationObserver(run);
+    mo.observe(doc.head, { childList: true, subtree: true, characterData: true });
+    const mo2 = new MutationObserver(tagImages);
+    mo2.observe(root, { childList: true, subtree: true });
+    doc.addEventListener("load", run, true);
+    return () => { mo.disconnect(); mo2.disconnect(); doc.removeEventListener("load", run, true); };
+  });
 }
 
 /** Thuộc tính <html> / <body> của website (host.canvasDocument) để CSS đã scope của theme khớp. */

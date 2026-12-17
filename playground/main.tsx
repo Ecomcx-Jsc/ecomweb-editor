@@ -100,6 +100,7 @@ const host: EditorHost = {
   ...(params.get("bodyClass") ? { canvasDocument: { body: { class: params.get("bodyClass")! } } } : {}),
   ...(params.get("titleClass") ? { titleClassName: params.get("titleClass")! } : {}),
   ...(params.get("contentClass") ? { canvasContentClass: params.get("contentClass")! } : {}),
+  ...(params.get("templateClass") ? { canvasTemplateClass: params.get("templateClass")! } : {}),
   // ?hide=overlay,customCss,…: nơi dùng ẩn bớt mục / ô của bảng tinh chỉnh (host.controls.hide)
   ...(params.get("hide") ? { controls: { hide: params.get("hide")!.split(",") } } : {}),
   presets: params.get("bare") ? undefined : { colors: { primary: "#1a597b", accent: "#f26251", muted: "#757575" }, gradients: { brand: "linear-gradient(135deg, #1a597b, #f26251)" }, shadows: { soft: "0 2px 8px rgb(0 0 0 / .12)" } },
@@ -247,7 +248,7 @@ function PreviewExample() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <BlockEditor canvasBefore={params.has("title") ? <PlaygroundTitle /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
+  <BlockEditor canvasFluid={params.has("fluid")} canvasHeader={params.has("title") ? <PlaygroundTitle /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
     onChange={() => { changes++; }}
     onSave={async (content) => { await new Promise((r) => setTimeout(r, 30)); saves.push({ kind: "root", ref: null, content }); }}
     header={<strong style={{ padding: "0 8px" }}>Trang chủ</strong>} />,

@@ -300,6 +300,7 @@ function sampleContentNodes(content: unknown): BNode[] | null {
   return nodes.length ? nodes : null;
 }
 function PostContentEdit({ blockProps }: BlockEditProps) {
+  const { host } = useEditor();
   const tp = useMsgs("placeholders");
   const sample = sampleContentNodes(useDynamicData().post?.content);
   const t = useMsgs("blocks");
@@ -309,7 +310,7 @@ function PostContentEdit({ blockProps }: BlockEditProps) {
   // Trong template đang bao quanh trang: đây là chỗ sửa nội dung trang (tài liệu gốc, sửa được)
   if (frameId && scope.docId === frameId) {
     return (
-      <div {...merge(blockProps, "ecx-post-content ecx-frame-content")} data-ecx-editable-doc="">
+      <div {...merge(blockProps, cx("ecx-post-content ecx-frame-content ecx-content", host.canvasContentClass))} data-ecx-editable-doc="">
         <DocScopeProvider value={{ docId: rootId, mode: "default", depth: scope.depth + 1, chain: [...(scope.chain ?? []), rootId] }}><DocBlocks docId={rootId} /></DocScopeProvider>
       </div>
     );
