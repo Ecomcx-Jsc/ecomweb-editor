@@ -70,7 +70,7 @@ test("điền mã độc vào mọi ô của từng khối: trình soạn không
       await page.getByRole("button", { name: "Thêm khối" }).first().click();
       const tile = page.locator(`.ecx-block-tile[data-key='${key}']`);
       await tile.scrollIntoViewIfNeeded();
-      await tile.click();
+      await tile.click({ timeout: 10_000 }); // thẻ xem trước không chặn chuột (pointer-events:none); nới hạn cho máy tải nặng
       await page.waitForTimeout(120);
       const insp = page.locator(".ecx-inspector");
       let n = 0;

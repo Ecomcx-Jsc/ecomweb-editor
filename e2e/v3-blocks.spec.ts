@@ -486,9 +486,9 @@ test("mục lục: khoảng cấp H3–H4, thu gọn, danh sách 2 cột không 
   await insp(page).getByRole("checkbox", { name: /Thu gọn được/ }).check();
   await insp(page).getByRole("radiogroup", { name: "Kiểu danh sách" }).getByRole("radio", { name: "Không" }).click();
   await insp(page).getByRole("radiogroup", { name: "Số cột" }).getByRole("radio", { name: "2" }).click();
-  const toc = c.locator(".ecx-toc");
-  await expect(toc.locator("details.ecx-toc-details > summary")).toBeVisible();
-  await expect(toc.locator("ul.ecx-toc-list.is-plain.has-cols-2 > li")).toHaveText(["Ba", "Bốn"]);
+  const toc = c.locator(".ecx-contents");
+  await expect(toc.locator("details.ecx-contents-details > summary")).toBeVisible();
+  await expect(toc.locator("ul.ecx-contents-list.is-plain.has-cols-2 > li")).toHaveText(["Ba", "Bốn"]);
 });
 
 test("form: Cc, tiêu đề email, chuyển trang; ô 1/3 hàng + tự điền", async ({ page }) => {
@@ -776,11 +776,11 @@ test("mục lục: công tắc Hiện tiêu đề; bật thu gọn được thì
   await page.evaluate(() => { const s = (window as any).__ecx.store; s.insert("root", null, 0, [
     { id: "TOC", type: "tableOfContents", attrs: { title: "Trong bài này" } },
     { id: "h2", type: "heading", attrs: { level: 2 }, inline: [{ type: "text", text: "Giới thiệu" }] }], { focus: false }); s.select(["TOC"], { editing: null }); });
-  const title = c.locator(".ecx-toc .ecx-toc-title");
+  const title = c.locator(".ecx-contents .ecx-contents-title");
   await expect(title).toHaveText("Trong bài này");
   await insp(page).getByRole("checkbox", { name: "Hiện tiêu đề" }).uncheck();
   await expect(title).toHaveCount(0);
-  await expect(c.locator(".ecx-toc .ecx-toc-list")).toContainText("Giới thiệu"); // danh sách vẫn còn
+  await expect(c.locator(".ecx-contents .ecx-contents-list")).toContainText("Giới thiệu"); // danh sách vẫn còn
   await insp(page).getByRole("checkbox", { name: /Thu gọn được/ }).check();
   await expect(insp(page).getByRole("checkbox", { name: "Hiện tiêu đề" })).toHaveCount(0);
   await expect(title).toHaveText("Trong bài này");

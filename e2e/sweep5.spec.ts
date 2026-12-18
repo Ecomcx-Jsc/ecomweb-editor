@@ -34,7 +34,7 @@ for (const lang of ["vi", "en"] as const) {
         await page.getByRole("button", { name: /Thêm khối|Add block/ }).first().click();
         const tile = page.locator(`.ecx-block-tile[data-key='${key}']`);
         await tile.scrollIntoViewIfNeeded();
-        await tile.click();
+        await tile.click({ timeout: 10_000 }); // thẻ xem trước không chặn chuột (pointer-events:none); nới hạn cho máy tải nặng
         await page.waitForTimeout(120);
         const insp = page.locator(".ecx-inspector");
         for (const tab of lang === "en" ? TABS_EN : TABS) {

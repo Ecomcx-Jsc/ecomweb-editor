@@ -314,10 +314,10 @@ function TocEdit({ block, blockProps }: BlockEditProps) {
   const list = <TocItems minLevel={min} maxLevel={max} listStyle={String(a.listStyle ?? "numbers")} columns={Number(a.columns) || 1} empty={<p className="ecx-placeholder-hint ecx-ph-note" contentEditable={false}>{tp.tocHint.replace("{n}", String(max))}</p>} />;
   // Khung soạn luôn mở danh sách (kể cả "bắt đầu thu gọn") để thấy được nội dung
   return (
-    <nav {...(blockProps as object)} className={cx(blockProps.className, "ecx-toc", a.smoothScroll === true && "is-smooth")}>
+    <nav {...(blockProps as object)} className={cx(blockProps.className, "ecx-contents", a.smoothScroll === true && "is-smooth")}>
       {a.collapsible === true
-        ? <details className="ecx-toc-details" open><summary className="ecx-toc-title" onClick={(e) => e.preventDefault()}>{title}</summary>{list}</details>
-        : <>{a.showTitle !== false && <p className="ecx-toc-title">{title}</p>}{list}</>}
+        ? <details className="ecx-contents-details" open><summary className="ecx-contents-title" onClick={(e) => e.preventDefault()}>{title}</summary>{list}</details>
+        : <>{a.showTitle !== false && <p className="ecx-contents-title">{title}</p>}{list}</>}
     </nav>
   );
 }
@@ -335,7 +335,7 @@ function TocItems({ minLevel, maxLevel, listStyle, columns, empty }: { minLevel:
   if (!items.length && empty) return <>{empty}</>;
   const List = listStyle === "bullets" || listStyle === "none" ? "ul" : "ol";
   const cols = Math.min(3, Math.max(1, columns));
-  return <List className={cx("ecx-toc-list", listStyle === "none" && "is-plain", cols > 1 && `has-cols-${cols}`)}>{items.map((h, i) => <li key={i} style={h.level > minLevel ? { marginLeft: `${h.level - minLevel}em` } : undefined}>{h.text || "…"}</li>)}</List>;
+  return <List className={cx("ecx-contents-list", listStyle === "none" && "is-plain", cols > 1 && `has-cols-${cols}`)}>{items.map((h, i) => <li key={i} style={h.level > minLevel ? { marginLeft: `${h.level - minLevel}em` } : undefined}>{h.text || "…"}</li>)}</List>;
 }
 
 export function mediaBlocks(): BlockType[] {

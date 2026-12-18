@@ -56,6 +56,7 @@ test.describe("fix40 — kéo khối bằng tay nắm + Cmd/Ctrl+K", () => {
     await clickEnd(c, "Đoạn thứ hai.");
     for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowLeft"); // chọn "ai."
     await expect.poll(() => c.locator("body").evaluate((b) => b.ownerDocument.getSelection()?.toString())).toBe("ai.");
+    await page.waitForTimeout(350); // ProseMirror đọc DOM selection vào state sau một nhịp
     await page.keyboard.press(`${mod}+k`);
     const pop = page.locator(POP);
     await expect(pop).toHaveCount(1);

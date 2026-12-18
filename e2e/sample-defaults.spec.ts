@@ -70,6 +70,7 @@ test("chữ mẫu trong khối chữ (Tabs): bấm vào tiêu đề tab gõ là 
   await insertViaInserter(page, "tabs");
   await c.locator(".ecx-variation-skip").click();
   const tab = c.locator('[role="tablist"] [role="tab"] [data-ecx-rich]').first();
+  await expect(tab).not.toHaveText(""); // chờ chữ mẫu áp xong rồi mới focus
   await tab.evaluate((e) => (e as HTMLElement).focus()); // (toạ độ chuột trong khung iframe lệch ở môi trường test: dùng focus thật)
   await page.keyboard.type("Giá");
   const txt = (await tab.textContent()) ?? "";
