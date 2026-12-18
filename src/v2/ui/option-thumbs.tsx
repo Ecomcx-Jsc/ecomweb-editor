@@ -1,4 +1,4 @@
-import { tab0 } from "./roving";
+import { tab0, rovingKeys } from "./roving";
 import type { ReactNode } from "react";
 import { cx } from "./style-controls";
 
@@ -11,7 +11,7 @@ export interface PickOption { id: string; label: string; thumb: ReactNode }
 export function PickTiles({ value, options, onChange, label, none }: { value: string | undefined; options: PickOption[]; onChange(v: string | undefined): void; label: string; none?: { label: string } }) {
   const all: PickOption[] = none ? [{ id: "", label: none.label, thumb: <Frame><rect x="20" y="12" width="24" height="20" rx="3" className="is-solid" /></Frame> }, ...options] : options;
   return (
-    <div className="ecx-pick-grid" role="radiogroup" aria-label={label}>
+    <div className="ecx-pick-grid" role="radiogroup" aria-label={label} onKeyDown={rovingKeys}>
       {all.map((o, i) => {
         const on = (value ?? "") === o.id;
         return (

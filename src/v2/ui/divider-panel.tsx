@@ -1,5 +1,6 @@
 import { DIVIDER_PATHS, DIVIDER_SHAPES, normalizeStyle, type BlockDivider, type BlockStyle } from "@ecomcx/ecomweb-content";
 import { useMsgs } from "../i18n";
+import { rovingKeys } from "./roving";
 import { ColorInput } from "./color-field";
 import { Row, Section, cx } from "./style-controls";
 import { Checkbox } from "../../kit";
@@ -28,7 +29,7 @@ export function DividerSection({ attrs, setAttrs }: { attrs: Record<string, unkn
     return (
       <div className="ecx-divider-side" data-ecx-divider={s} key={s}>
         <Row label={s === "top" ? t.dividerTop : t.dividerBottom}>
-          <div role="radiogroup" aria-label={s === "top" ? t.dividerTop : t.dividerBottom} className="ecx-divider-shapes">
+          <div role="radiogroup" aria-label={s === "top" ? t.dividerTop : t.dividerBottom} className="ecx-divider-shapes" onKeyDown={rovingKeys}>
             <button type="button" role="radio" aria-checked={!d} tabIndex={!d ? 0 : -1} className={cx("ecx-divider-shape", !d && "is-active")} onClick={() => patch(s, null)}>{t.dividerNone}</button>
             {DIVIDER_SHAPES.map((shape) => (
               <button key={shape} type="button" role="radio" aria-checked={d?.shape === shape} tabIndex={d?.shape === shape ? 0 : -1} aria-label={t[`divider_${shape}`]} title={t[`divider_${shape}`]} className={cx("ecx-divider-shape", d?.shape === shape && "is-active")} onClick={() => patch(s, { shape })}>

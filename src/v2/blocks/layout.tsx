@@ -28,6 +28,7 @@ import type { MediaItem } from "../../shared/types";
 import { Copy, LayoutGrid, Rows3, Columns3 as RowIcon, MoveHorizontal, Palette, Trash2 } from "lucide-react";
 import { useMsgs } from "../i18n";
 import { Section } from "../ui/style-controls";
+import { rovingKeys } from "../ui/roving";
 import { Button, Chip, Field, Select, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
@@ -550,9 +551,9 @@ function CountdownTimeFields({ attrs: a, setAttrs }: { attrs: Record<string, any
   const tz = typeof a.timezone === "string" && a.timezone ? a.timezone : "";
   const evergreen = a.mode === "evergreen";
   const mode = (
-    <div className="ecx-ph-row" role="radiogroup" aria-label={tp.countdownMode}>
+    <div className="ecx-ph-row" role="radiogroup" aria-label={tp.countdownMode} onKeyDown={rovingKeys}>
       {([["date", tp.countdownModeDate], ["evergreen", tp.countdownModeEvergreen]] as const).map(([v, label]) => (
-        <button key={v} type="button" role="radio" aria-checked={(a.mode ?? "date") === v} className={cx("ek-btn", (a.mode ?? "date") === v && "is-active")} onClick={() => setAttrs({ mode: v === "date" ? undefined : v, ...(v === "evergreen" && !a.evergreenHours && !a.evergreenMinutes ? { evergreenHours: 24 } : {}) })}>{label}</button>
+        <button key={v} type="button" role="radio" aria-checked={(a.mode ?? "date") === v} tabIndex={(a.mode ?? "date") === v ? 0 : -1} className={cx("ek-btn", (a.mode ?? "date") === v && "is-active")} onClick={() => setAttrs({ mode: v === "date" ? undefined : v, ...(v === "evergreen" && !a.evergreenHours && !a.evergreenMinutes ? { evergreenHours: 24 } : {}) })}>{label}</button>
       ))}
     </div>
   );

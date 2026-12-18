@@ -21,6 +21,7 @@ import { insertSibling, richViews } from "../text/rich-text";
 import { canContain } from "../core/structure";
 import { blockActionsFor } from "../../shared/panel-store";
 import { copyStyle, hasCopiedStyle, isHidden, menuPosition, pastedStyle, toggleHidden } from "./block-menu";
+import { toolbarKeys, toolbarRef } from "./roving";
 import { Button, Checkbox, Select, TextInput } from "../../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
@@ -209,16 +210,11 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
 
   return (
     <>
-      <div ref={fixed ? undefined : (el) => { if (el && rect && frame) { /* Đo bề ngang thật: thanh dài (tiêu đề, danh sách…) không được tràn khỏi khung soạn đè lên bảng phải */ const l = Math.round(Math.max(frame.left + 4, Math.min(rect.left, frame.right - 4 - el.offsetWidth))); if (el.style.left !== `${l}px`) el.style.left = `${l}px`; } }} className={fixed ? "ecx-toolbar is-fixed" : "ecx-toolbar"} role="toolbar" aria-label={type?.title ?? first.type} style={fixed ? undefined : { top, left, maxWidth: maxW }} data-block={first.id}
+      <div ref={(el) => { toolbarRef(el); if (fixed) return; if (el && rect && frame) { /* Đo bề ngang thật: thanh dài (tiêu đề, danh sách…) không được tràn khỏi khung soạn đè lên bảng phải */ const l = Math.round(Math.max(frame.left + 4, Math.min(rect.left, frame.right - 4 - el.offsetWidth))); if (el.style.left !== `${l}px`) el.style.left = `${l}px`; } }} className={fixed ? "ecx-toolbar is-fixed" : "ecx-toolbar"} role="toolbar" aria-label={type?.title ?? first.type} style={fixed ? undefined : { top, left, maxWidth: maxW }} data-block={first.id}
         onKeyDown={(e) => {
-          // Bàn phím trên thanh công cụ: ←/→ đi giữa các nút, Esc quay về khối
-          const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(":scope > .ecx-tool-group button:not(:disabled), :scope > .ecx-tool-group .ecx-dropdown > button"));
-          const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-            if (i < 0) return;
-            e.preventDefault();
-            buttons[(i + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
-          } else if (e.key === "Escape" && !(e.target as HTMLElement).closest(".ecx-menu")) {
+          // Bàn phím trên thanh công cụ: ←/→/Home/End đi giữa các nút, Esc quay về khối
+          if (toolbarKeys(e)) return;
+          if (e.key === "Escape" && !(e.target as HTMLElement).closest(".ecx-menu")) {
             e.preventDefault();
             if (editingText && sel.editing) store.focusText(sel.editing, -1);
             else ui.blockEl(first.id)?.focus();

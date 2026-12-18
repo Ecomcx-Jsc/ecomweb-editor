@@ -182,6 +182,8 @@ export function InserterPopover() {
   const [active, setActive] = useState(0);
   // Giữa hai section cấp trên cùng (nút "+ Thêm section"): có thêm tab Mẫu để chèn cả section tại chỗ
   const [patternTab, setPatternTab] = useState(false);
+  const pid = useId();
+  const tabbed = req?.mode === "between" && !req.parentId;
   useEffect(() => { setPatternTab(false); }, [req]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -243,10 +245,11 @@ export function InserterPopover() {
       )}
       {req.mode === "between" && !req.parentId && (
         <div ref={slideTabs} className="ecx-tabs" role="tablist" onKeyDown={rovingKeys}>
-          <button type="button" role="tab" aria-selected={!patternTab} tabIndex={tab0(!patternTab, 0)} className={!patternTab ? "is-active" : undefined} onClick={() => setPatternTab(false)}>{labels.blocks}</button>
-          <button type="button" role="tab" aria-selected={patternTab} tabIndex={tab0(patternTab, 1)} className={patternTab ? "is-active" : undefined} onClick={() => setPatternTab(true)}>{labels.patterns}</button>
+          <button type="button" role="tab" id={`${pid}-t-blocks`} aria-controls={`${pid}-p`} aria-selected={!patternTab} tabIndex={tab0(!patternTab, 0)} className={!patternTab ? "is-active" : undefined} onClick={() => setPatternTab(false)}>{labels.blocks}</button>
+          <button type="button" role="tab" id={`${pid}-t-patterns`} aria-controls={`${pid}-p`} aria-selected={patternTab} tabIndex={tab0(patternTab, 1)} className={patternTab ? "is-active" : undefined} onClick={() => setPatternTab(true)}>{labels.patterns}</button>
         </div>
       )}
+      <div {...(tabbed ? { role: "tabpanel", id: `${pid}-p`, "aria-labelledby": `${pid}-t-${patternTab ? "patterns" : "blocks"}` } : {})} style={{ display: "contents" }}>
       {patternTab ? (
         <div className="ecx-inserter-list ecx-inserter-patterns"><PatternList query={query} at={req} onInserted={() => ui.openInserter(null)} /></div>
       ) : quick ? (
@@ -271,6 +274,7 @@ export function InserterPopover() {
         )) : <p className="ecx-muted">{labels.noResults}</p>}
       </div>
       )}
+      </div>
     </div>
   );
 }

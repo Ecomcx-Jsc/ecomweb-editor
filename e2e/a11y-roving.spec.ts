@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { open } from "./helpers";
+import { canvas, clickEnd, open } from "./helpers";
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 async function axeIn(page: Page, sel: string) {
@@ -83,5 +83,77 @@ test.describe("roving tabindex ngoài Inspector", () => {
     await tabs.first().focus();
     await page.keyboard.press("ArrowDown");
     await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("thanh công cụ khối: 1 điểm dừng Tab, ←/→/Home/End, axe", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Alt+F10");
+    const bar = page.locator(".ecx-toolbar");
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveAttribute("role", "toolbar");
+    const tabbable = () => bar.evaluate((b) => [...b.querySelectorAll<HTMLElement>("button")].filter((x) => !x.closest(".ecx-menu") && !(x as HTMLButtonElement).disabled && x.tabIndex === 0).length);
+    expect(await tabbable()).toBe(1);
+    const btns = bar.locator(".ecx-tool-group button:not(:disabled)");
+    await btns.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(btns.nth(1)).toBeFocused();
+    expect(await tabbable()).toBe(1);
+    await expect(btns.nth(1)).toHaveAttribute("tabindex", "0");
+    await page.keyboard.press("End");
+    await expect(btns.last()).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(btns.first()).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(btns.first()).toBeFocused();
+    expect(await tabbable()).toBe(1);
+    await axeIn(page, ".ecx-toolbar");
+  });
+
+  test("chèn giữa khối: tab Khối/Mẫu có tabpanel + aria-controls, axe", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    const a = await c.locator("h1, h2, h3, h4, p").nth(0).boundingBox(), b = await c.locator("h1, h2, h3, h4, p").nth(1).boundingBox();
+    const fr = (await page.locator("iframe[data-ecx-canvas]").boundingBox())!;
+    const y = a && b && b.y > a.y ? (a.y + a.height + b.y) / 2 : a!.y + a!.height + 4;
+    await page.mouse.move(fr.x + fr.width / 2, y - 6);
+    await page.mouse.move(fr.x + fr.width / 2, y);
+    await page.locator(".ecx-section-adder").click();
+    const pop = page.locator(".ecx-inserter-popover");
+    await expect(pop).toBeVisible();
+    expect(await stops(pop)).toEqual([]);
+    const tabs = pop.getByRole("tab");
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+    const panel = pop.getByRole("tabpanel");
+    await expect(panel).toHaveCount(1);
+    expect(await tabs.nth(1).getAttribute("aria-controls")).toBe(await panel.getAttribute("id"));
+    await axeIn(page, ".ecx-inserter-popover");
+  });
+
+  test("radiogroup trong block (đồng hồ đếm ngược): 1 điểm dừng, mũi tên đổi chế độ", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/dem nguoc");
+    await page.keyboard.press("Enter");
+    const rgf = page.getByRole("radiogroup", { name: "Kiểu đếm" }).first();
+    await expect(rgf).toBeVisible();
+    const radios = rgf.getByRole("radio");
+    expect(await radios.evaluateAll((r) => r.filter((x) => x.tabIndex === 0).length)).toBe(1);
+    await radios.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(radios.nth(1)).toHaveAttribute("aria-checked", "true");
+    await expect(radios.nth(1)).toHaveAttribute("tabindex", "0");
+    await expect(radios.first()).toHaveAttribute("tabindex", "-1");
+  });
+
+  test("hộp tuỳ chọn: axe", async ({ page }) => {
+    await open(page, "?doc=post");
+    await page.getByRole("button", { name: "Tuỳ chọn", exact: true }).click();
+    await page.getByRole("menuitem", { name: /Tuỳ chọn trình soạn/ }).click();
+    await expect(page.locator(".ecx-prefs")).toBeVisible();
+    await axeIn(page, ".ecx-prefs");
   });
 });
