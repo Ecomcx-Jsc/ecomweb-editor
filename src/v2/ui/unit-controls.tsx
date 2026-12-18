@@ -1,3 +1,4 @@
+import { rovingKeys, tab0 } from "./roving";
 import { normalizeStyle } from "@ecomcx/ecomweb-content";
 import { Link2, Link2Off } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -144,9 +145,9 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
         // key: đổi cạnh thì ô số mới, không giữ số đã gõ của cạnh trước
         <div key={open} className="ecx-box4-pop" role="dialog" aria-label={`${label} ${linked ? "" : labels[open]}`}>
           <div className="ecx-pop-title">{label}{linked ? "" : ` · ${labels[open]}`}</div>
-          <div className="ecx-box4-steps" role="radiogroup" aria-label={label}>
-            {steps.map((st) => (
-              <button key={st} type="button" role="radio" aria-checked={cur === st} className={cx("ek-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{st === "0" ? "0" : st.toUpperCase()}</button>
+          <div className="ecx-box4-steps" role="radiogroup" aria-label={label} onKeyDown={rovingKeys}>
+            {steps.map((st, i) => (
+              <button key={st} type="button" role="radio" aria-checked={cur === st} tabIndex={tab0(cur === st, i, steps.includes(cur as never))} className={cx("ek-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{st === "0" ? "0" : st.toUpperCase()}</button>
             ))}
           </div>
           <UnitInput label={`${label}: ${t.customValue}`} value={cur && !steps.includes(cur) ? cur : undefined} max={160} min={kind === "margin" ? -10000 : 0} onChange={(v) => set(target(open), v)} />

@@ -1,7 +1,8 @@
 import { CONTENT_VERSION } from "@ecomcx/ecomweb-content";
 import { slideTabs } from "./sliding-tabs";
 import { LayoutTemplate, Search, Sparkles, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { rovingKeys, tab0 } from "./roving";
 import { norm } from "../../shared/util";
 import { labelsLegacy } from "../../shared/labels";
 import { useEditor } from "../context";
@@ -113,6 +114,7 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
   const all = useSyncExternalStore(onPatternsChange, registeredPatterns, registeredPatterns);
   const [mode, setMode] = useState<"design" | "ai">("design");
   const [tab, setTab] = useState<"patterns" | "pages">("patterns");
+  const uid = useId();
   const [cat, setCat] = useState("all");
   const [query, setQuery] = useState("");
   const [scheme, setScheme] = useState<Scheme>("light");
@@ -178,13 +180,13 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
     <div className="ecx-modal-backdrop ecx-lib-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
       <div ref={dialog} className="ecx-lib" role="dialog" aria-modal="true" aria-label={t.title}>
         <aside className="ecx-lib-side">
-          <div className="ecx-lib-mode" role="radiogroup" aria-label={t.title}>
-            <button type="button" role="radio" aria-checked={mode === "design"} className={cx(mode === "design" && "is-active")} onClick={() => setMode("design")}>{t.byDesign}</button>
-            {host.ai && <button type="button" role="radio" aria-checked={mode === "ai"} className={cx(mode === "ai" && "is-active")} onClick={() => setMode("ai")}><Sparkles className="ecx-icon" />{t.withAi}</button>}
+          <div className="ecx-lib-mode" role="radiogroup" aria-label={t.title} onKeyDown={rovingKeys}>
+            <button type="button" role="radio" aria-checked={mode === "design"} tabIndex={tab0(mode === "design", 0)} className={cx(mode === "design" && "is-active")} onClick={() => setMode("design")}>{t.byDesign}</button>
+            {host.ai && <button type="button" role="radio" aria-checked={mode === "ai"} tabIndex={tab0(mode === "ai", 1)} className={cx(mode === "ai" && "is-active")} onClick={() => setMode("ai")}><Sparkles className="ecx-icon" />{t.withAi}</button>}
           </div>
-          <div ref={slideTabs} className="ecx-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === "patterns"} className={cx(tab === "patterns" && "is-active")} onClick={() => { setTab("patterns"); setCat("all"); }}>{t.patterns}</button>
-            <button type="button" role="tab" aria-selected={tab === "pages"} className={cx(tab === "pages" && "is-active")} onClick={() => { setTab("pages"); setCat("all"); }}>{t.pages}</button>
+          <div ref={slideTabs} className="ecx-tabs" role="tablist" onKeyDown={rovingKeys}>
+            <button type="button" role="tab" id={`${uid}-t-patterns`} aria-controls={`${uid}-p`} tabIndex={tab0(tab === "patterns", 0)} aria-selected={tab === "patterns"} className={cx(tab === "patterns" && "is-active")} onClick={() => { setTab("patterns"); setCat("all"); }}>{t.patterns}</button>
+            <button type="button" role="tab" id={`${uid}-t-pages`} aria-controls={`${uid}-p`} tabIndex={tab0(tab === "pages", 1)} aria-selected={tab === "pages"} className={cx(tab === "pages" && "is-active")} onClick={() => { setTab("pages"); setCat("all"); }}>{t.pages}</button>
           </div>
           <nav className="ecx-lib-cats" aria-label={t.categories}>
             <button type="button" aria-current={cat === "all" || undefined} onClick={() => setCat("all")}>{t.all}</button>
@@ -194,8 +196,8 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
           </nav>
           <div className="ecx-lib-scheme">
             <span>{t.scheme}</span>
-            <div role="radiogroup" aria-label={t.scheme}>
-              {(["light", "dark", "brand"] as const).map((s) => <button key={s} type="button" role="radio" aria-checked={scheme === s} aria-label={t[`scheme_${s}`]} title={t[`scheme_${s}`]} className={cx(`is-${s}`, scheme === s && "is-active")} onClick={() => setScheme(s)} />)}
+            <div role="radiogroup" aria-label={t.scheme} onKeyDown={rovingKeys}>
+              {(["light", "dark", "brand"] as const).map((s) => <button key={s} type="button" role="radio" aria-checked={scheme === s} tabIndex={scheme === s ? 0 : -1} aria-label={t[`scheme_${s}`]} title={t[`scheme_${s}`]} className={cx(`is-${s}`, scheme === s && "is-active")} onClick={() => setScheme(s)} />)}
             </div>
           </div>
         </aside>
@@ -215,7 +217,7 @@ export function PatternLibrary({ onClose, renderPreview }: { onClose(): void; re
               {error && <p className="ecx-lib-error" role="alert">{error}</p>}
             </form>
           )}
-          <div className={cx("ecx-lib-grid", tab === "pages" && "is-pages")}>
+          <div role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${tab}`} className={cx("ecx-lib-grid", tab === "pages" && "is-pages")}>
             {tab === "patterns" ? patterns.map((p) => (
               <div key={p.name} role="button" tabIndex={0} className="ecx-lib-card" data-pattern={p.name} aria-label={p.title} onClick={() => insert(nodesOf(p))} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); insert(nodesOf(p)); } }}>
                 <Preview nodes={withScheme(nodesOf(p), scheme)} height={200} render={renderPreview} />

@@ -1,6 +1,7 @@
 import { normalizeContent } from "@ecomcx/ecomweb-content";
 import { Check, ChevronRight, Code2, Copy, Keyboard, MoreVertical, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { rovingKeys, tab0 } from "./roving";
 import { serializeBlocks } from "../core/clipboard";
 import { useEditor, useEditorState } from "../context";
 import { useMsgs } from "../i18n";
@@ -125,6 +126,7 @@ export function PreferencesModal({ onClose }: { onClose(): void }) {
   const { labels, registry, prefs } = useEditor();
   const p = usePrefs(prefs);
   const [tab, setTab] = useState<"general" | "appearance" | "accessibility" | "blocks">("general");
+  const uid = useId();
   const tabs = [["general", labels.general], ["appearance", labels.appearance], ["accessibility", labels.accessibility], ["blocks", labels.blocks]] as const;
   const types = registry.all().filter((t) => !t.hidden);
   const cats = [...new Set(types.map((t) => t.category ?? "other"))];
@@ -138,10 +140,10 @@ export function PreferencesModal({ onClose }: { onClose(): void }) {
   return (
     <Modal title={labels.preferences} onClose={onClose} wide>
       <div className="ecx-prefs">
-        <nav className="ecx-prefs-tabs" role="tablist" aria-orientation="vertical">
-          {tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={cx(tab === k && "is-active")} onClick={() => setTab(k)}>{l}<ChevronRight className="ecx-icon-sm" /></button>)}
+        <nav className="ecx-prefs-tabs" role="tablist" aria-orientation="vertical" onKeyDown={rovingKeys}>
+          {tabs.map(([k, l]) => <button key={k} type="button" role="tab" id={`${uid}-t-${k}`} aria-controls={`${uid}-p`} tabIndex={tab === k ? 0 : -1} aria-selected={tab === k} className={cx(tab === k && "is-active")} onClick={() => setTab(k)}>{l}<ChevronRight className="ecx-icon-sm" /></button>)}
         </nav>
-        <section className="ecx-prefs-body" role="tabpanel">
+        <section className="ecx-prefs-body" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${tab}`}>
           {tab === "general" && <>
             <Toggle name="showListView" label={labels.showListView} hint={labels.showListViewHint} />
             <Toggle name="showBreadcrumbs" label={labels.showBreadcrumbs} hint={labels.showBreadcrumbsHint} />

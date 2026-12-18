@@ -1,6 +1,7 @@
 import { ICON_CORE_COUNT, ICON_NAMES, SVG_ICON_MAX, isSvgIconValue, resolveIcon, toSvgIconValue } from "@ecomcx/ecomweb-content";
 import { ChevronDown, Upload, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { rovingKeys } from "./roving";
 import { useMsgs } from "../i18n";
 import { IconSvg } from "./icon-svg"; // đồng thời nạp thư viện icon
 import { cx } from "./style-controls";
@@ -47,13 +48,16 @@ export function IconPicker({ value, onChange, label, allowNone, defaultLabel, no
 export function IconGrid({ value, onPick, label, allowNone, defaultLabel, noneValue, className }: { value?: string; onPick(v: string | undefined): void; label: string; allowNone?: boolean; defaultLabel?: string; noneValue?: string; className?: string }) {
   const t = useMsgs("controls");
   const [tab, setTab] = useState<"library" | "svg">(isSvgIconValue(value) ? "svg" : "library");
+  const uid = useId();
   return (
     <div className={className}>
-      <div className="ecx-icon-tabs" role="tablist" aria-label={label}>
-        <button type="button" role="tab" aria-selected={tab === "library"} className={cx("ecx-icon-tab", tab === "library" && "is-active")} onClick={() => setTab("library")}>{t.iconLibrary}</button>
-        <button type="button" role="tab" aria-selected={tab === "svg"} className={cx("ecx-icon-tab", tab === "svg" && "is-active")} onClick={() => setTab("svg")}>{t.iconCustom}</button>
+      <div className="ecx-icon-tabs" role="tablist" aria-label={label} onKeyDown={rovingKeys}>
+        <button type="button" role="tab" id={`${uid}-t-library`} aria-controls={`${uid}-p`} tabIndex={tab === "library" ? 0 : -1} aria-selected={tab === "library"} className={cx("ecx-icon-tab", tab === "library" && "is-active")} onClick={() => setTab("library")}>{t.iconLibrary}</button>
+        <button type="button" role="tab" id={`${uid}-t-svg`} aria-controls={`${uid}-p`} tabIndex={tab === "svg" ? 0 : -1} aria-selected={tab === "svg"} className={cx("ecx-icon-tab", tab === "svg" && "is-active")} onClick={() => setTab("svg")}>{t.iconCustom}</button>
       </div>
+      <div role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${tab}`} style={{ display: "contents" }}>
       {tab === "library" ? <LibraryTab value={value} onPick={onPick} label={label} allowNone={allowNone} defaultLabel={defaultLabel} noneValue={noneValue} /> : <SvgTab value={value} onPick={onPick} />}
+      </div>
     </div>
   );
 }

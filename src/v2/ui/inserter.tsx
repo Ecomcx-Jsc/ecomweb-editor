@@ -7,7 +7,8 @@ import { Blocks, Sparkles, X } from "lucide-react";
 import { mediaAttrs } from "./media-actions";
 import { cx } from "./attr-form";
 import type { MediaItem } from "../../shared/types";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { rovingKeys, tab0 } from "./roving";
 import { norm } from "../../shared/util";
 import { useEditor, useEditorState, useUiTick, type InserterRequest } from "../context";
 import { cloneBlock, inlineLength, makeBlock, type BNode } from "../core/model";
@@ -241,9 +242,9 @@ export function InserterPopover() {
           }} />
       )}
       {req.mode === "between" && !req.parentId && (
-        <div ref={slideTabs} className="ecx-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={!patternTab} className={!patternTab ? "is-active" : undefined} onClick={() => setPatternTab(false)}>{labels.blocks}</button>
-          <button type="button" role="tab" aria-selected={patternTab} className={patternTab ? "is-active" : undefined} onClick={() => setPatternTab(true)}>{labels.patterns}</button>
+        <div ref={slideTabs} className="ecx-tabs" role="tablist" onKeyDown={rovingKeys}>
+          <button type="button" role="tab" aria-selected={!patternTab} tabIndex={tab0(!patternTab, 0)} className={!patternTab ? "is-active" : undefined} onClick={() => setPatternTab(false)}>{labels.blocks}</button>
+          <button type="button" role="tab" aria-selected={patternTab} tabIndex={tab0(patternTab, 1)} className={patternTab ? "is-active" : undefined} onClick={() => setPatternTab(true)}>{labels.patterns}</button>
         </div>
       )}
       {patternTab ? (
@@ -321,6 +322,7 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
   }, [onClose, ctx.ui]);
   const [query, setQuery] = useState(initialQuery ?? "");
   const [tab, setTab] = useState<"blocks" | "patterns" | "media">("blocks");
+  const uid = useId();
   const [hover, setHover] = useState<{ o: InsertOption; rect: DOMRect; y: number } | null>(null);
   const shown = useRef(false); // khung xem trước đã dựng thì giữ lại (ẩn) để dùng lại cho khối kế
   if (hover) shown.current = true;
@@ -373,14 +375,15 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
     <div ref={panelRef} className="ecx-inserter-panel" role="dialog" aria-label={labels.addBlock} onMouseLeave={() => setHover(null)}>
       {(hover || shown.current) && <BlockPreviewCard target={hover ? { key: hover.o.key, title: hover.o.title, description: hover.o.description ?? blockDescription(hover.o.type, labels.lang), icon: hover.o.icon, category: hover.o.category, source: hover.o.source, create: hover.o.example ?? hover.o.create } : null} anchor={hover ? { left: hover.rect.right + 8, y: hover.y } : null} />}
       <div ref={slideTabs} className="ecx-tabs">
-        <div className="ecx-tablist" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === "blocks"} className={tab === "blocks" ? "is-active" : undefined} onClick={() => setTab("blocks")}>{labels.blocks}</button>
-        <button type="button" role="tab" aria-selected={tab === "patterns"} className={tab === "patterns" ? "is-active" : undefined} onClick={() => setTab("patterns")}>{labels.patterns}</button>
-        {ctx.host.media?.list && <button type="button" role="tab" aria-selected={tab === "media"} className={tab === "media" ? "is-active" : undefined} onClick={() => setTab("media")}>{labels.mediaTab}</button>}
+        <div className="ecx-tablist" role="tablist" onKeyDown={rovingKeys}>
+        <button type="button" role="tab" id={`${uid}-t-blocks`} aria-controls={`${uid}-p`} tabIndex={tab0(tab === "blocks", 0)} aria-selected={tab === "blocks"} className={tab === "blocks" ? "is-active" : undefined} onClick={() => setTab("blocks")}>{labels.blocks}</button>
+        <button type="button" role="tab" id={`${uid}-t-patterns`} aria-controls={`${uid}-p`} tabIndex={tab0(tab === "patterns", 1)} aria-selected={tab === "patterns"} className={tab === "patterns" ? "is-active" : undefined} onClick={() => setTab("patterns")}>{labels.patterns}</button>
+        {ctx.host.media?.list && <button type="button" role="tab" id={`${uid}-t-media`} aria-controls={`${uid}-p`} tabIndex={tab0(tab === "media", 2)} aria-selected={tab === "media"} className={tab === "media" ? "is-active" : undefined} onClick={() => setTab("media")}>{labels.mediaTab}</button>}
         </div>
         {onClose && <button type="button" className="ecx-left-close" aria-label={labels.close} title={labels.close} onClick={onClose}><X className="ecx-icon" /></button>}
       </div>
       <input className="ecx-search" placeholder={tab === "media" ? labels.searchMedia : labels.search} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tab === "media" ? labels.searchMedia : labels.search} />
+      <div role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${tab}`} style={{ display: "contents" }}>
       {tab === "media" ? <MediaList query={query} onPick={(kind, m) => insert({ key: kind, title: kind, keywords: "", category: "media", type: kind, create: () => makeBlock(kind, { ...ctx.registry.create(kind).attrs, ...mediaAttrs(kind, [m]) }) })} />
       : tab === "patterns" ? <PatternList query={query} onInserted={onInserted} /> : <>
       {mostUsed.length > 0 && (
@@ -411,6 +414,7 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
       ))}
       {!results.length && <p className="ecx-muted">{labels.noResults}</p>}
       </>}
+      </div>
     </div>
   );
 }
@@ -442,8 +446,8 @@ function MediaList({ query, onPick }: { query: string; onPick(kind: MediaTabKind
   const kinds: Array<[MediaTabKind, string]> = [["image", labels.image], ["video", "Video"], ["audio", labels.audio]];
   return (
     <>
-      <div className="ecx-seg is-text ecx-media-kinds" role="radiogroup" aria-label={labels.mediaTab}>
-        {kinds.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{l}</button>)}
+      <div className="ecx-seg is-text ecx-media-kinds" role="radiogroup" aria-label={labels.mediaTab} onKeyDown={rovingKeys}>
+        {kinds.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} tabIndex={tab0(kind === k, 0)} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{l}</button>)}
       </div>
       {failed ? <p className="ecx-muted">{labels.loadFailed}</p> : !items ? <p className="ecx-muted">{labels.loading}</p> : !items.length ? (
         <div className="ecx-media-empty">

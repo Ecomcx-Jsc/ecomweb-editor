@@ -1,8 +1,8 @@
-import { rovingKeys } from "./roving";
+import { rovingKeys, tab0 } from "./roving";
 import type { KeyboardEvent } from "react";
 import { ChevronDown, ChevronRight, GripVertical, Lock, Blocks, MoreVertical, X, EyeOff } from "lucide-react";
 import { slideTabs } from "./sliding-tabs";
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { startDrag } from "../canvas/dnd";
 import { useEditor, useEditorState } from "../context";
 import { inlineText, type BNode } from "../core/model";
@@ -48,6 +48,7 @@ function treeKeys(e: KeyboardEvent<HTMLElement>) {
 export function ListView({ onClose }: { onClose?(): void }) {
   const { labels } = useEditor();
   const [tab, setTab] = useState<"tree" | "outline">("tree");
+  const uid = useId();
   const activeId = useEditorState((s) => s.focus[s.focus.length - 1] ?? s.rootId);
   const doc = useEditorState(useCallback((s) => s.docs[activeId], [activeId]));
   if (!doc) return null;
@@ -55,17 +56,19 @@ export function ListView({ onClose }: { onClose?(): void }) {
     <>
       <div ref={slideTabs} className="ecx-tabs ecx-left-tabs" onKeyDown={rovingKeys}>
         <div className="ecx-tablist" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === "tree"} className={tab === "tree" ? "is-active" : undefined} onClick={() => setTab("tree")}>{labels.listView}</button>
-        <button type="button" role="tab" aria-selected={tab === "outline"} className={tab === "outline" ? "is-active" : undefined} onClick={() => setTab("outline")}>{labels.outline}</button>
+        <button type="button" role="tab" id={`${uid}-t-tree`} aria-controls={`${uid}-p`} tabIndex={tab0(tab === "tree", 0)} aria-selected={tab === "tree"} className={tab === "tree" ? "is-active" : undefined} onClick={() => setTab("tree")}>{labels.listView}</button>
+        <button type="button" role="tab" id={`${uid}-t-outline`} aria-controls={`${uid}-p`} tabIndex={tab0(tab === "outline", 1)} aria-selected={tab === "outline"} className={tab === "outline" ? "is-active" : undefined} onClick={() => setTab("outline")}>{labels.outline}</button>
         </div>
         {onClose && <button type="button" className="ecx-left-close" aria-label={labels.close} title={labels.close} onClick={onClose}><X className="ecx-icon" /></button>}
       </div>
+      <div role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${tab}`} style={{ display: "contents" }}>
       {tab === "outline" ? <Outline blocks={doc.blocks} /> : (
         <div className="ecx-listview" role="tree" aria-label={labels.listView} onKeyDown={treeKeys}>
           {doc.blocks.map((b, i) => <ListRow key={b.id} node={b} depth={0} first={i === 0} />)}
           {!doc.blocks.length && <p className="ecx-muted ecx-list-empty">{labels.listEmpty}</p>}
         </div>
       )}
+      </div>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { rovingKeys } from "./roving";
 import { normalizeStyle, scopeCustomCss, CUSTOM_CSS_MAX, deviceValue, effectiveValue, withDevice, type BlockStyle, type Device, type TextShadow } from "@ecomcx/ecomweb-content";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -240,9 +241,9 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
       {part !== "advanced" && variants && variants.length > 0 && (
         <div className="ecx-style-row">
           <span className="ecx-field-label">{t.blockVariant}</span>
-          <div role="radiogroup" aria-label={t.blockVariant} className="ecx-seg is-text">
+          <div role="radiogroup" aria-label={t.blockVariant} className="ecx-seg is-text" onKeyDown={rovingKeys}>
             {[{ name: "", label: t.variant_default }, ...variants].map((v) => (
-              <button key={v.name || "default"} type="button" role="radio" aria-checked={(variant ?? "") === v.name} className={cx("ecx-seg-btn", (variant ?? "") === v.name && "is-active")}
+              <button key={v.name || "default"} type="button" role="radio" aria-checked={(variant ?? "") === v.name} tabIndex={(variant ?? "") === v.name || (!variants.some((x) => x.name === (variant ?? "")) && !v.name) ? 0 : -1} className={cx("ecx-seg-btn", (variant ?? "") === v.name && "is-active")}
                 onClick={() => onVariantChange?.(v.name || null)}>{v.label}</button>
             ))}
           </div>
