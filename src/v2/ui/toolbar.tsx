@@ -645,7 +645,7 @@ export function BlockContextMenu() {
 
 /** Hộp sửa liên kết của chữ đang chọn (con trỏ trong liên kết → sửa cả liên kết). */
 function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: number; left: number; onClose(): void }) {
-  const { labels, host } = useEditor();
+  const { labels, host, ui } = useEditor();
   const view = richViews.get(viewKey);
   const range = view ? linkRange(view) : null;
   const current = range?.mark?.attrs as { href?: string; target?: string } | undefined;
@@ -665,18 +665,32 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
     return () => { alive = false; clearTimeout(h); };
   }, [typed, isUrl, host]);
   if (!view || !range) return null;
+  // Hộp nằm ngay dưới chữ đang chọn (như WP); không đo được → dùng vị trí thanh công cụ
+  let at = { top, left };
+  try {
+    const fr = ui.canvasFrame?.getBoundingClientRect();
+    if (fr && ui.canvasFrame) {
+      const sc = fr.width / (ui.canvasFrame.offsetWidth || 1);
+      const a = view.coordsAtPos(range.from), b = view.coordsAtPos(range.to);
+      const w = 340;
+      at = { top: Math.round(fr.top + Math.max(a.bottom, b.bottom) * sc + 6), left: Math.round(Math.max(8, Math.min(fr.left + a.left * sc, window.innerWidth - w - 8))) };
+    }
+  } catch { /* giữ vị trí cũ */ }
   const apply = () => {
     const url = href.trim();
-    const { from, to } = range;
-    const tr = view.state.tr.removeMark(from, to, view.state.schema.marks.link);
-    if (url && /^(https?:|mailto:|tel:|\/|#)/i.test(url)) tr.addMark(from, to, view.state.schema.marks.link.create({ href: url, target: blank ? "_blank" : null, rel: blank ? "noopener" : null }));
+    let { from, to } = range;
+    const tr = view.state.tr;
+    const ok = !!url && /^(https?:|mailto:|tel:|\/|#)/i.test(url);
+    if (from === to) { if (!ok) { onClose(); view.focus(); return; } tr.insertText(url, from); to = from + url.length; }
+    tr.removeMark(from, to, view.state.schema.marks.link);
+    if (ok) tr.addMark(from, to, view.state.schema.marks.link.create({ href: url, target: blank ? "_blank" : null, rel: blank ? "noopener" : null }));
     tr.setSelection(TextSelection.create(tr.doc, to));
     view.dispatch(tr);
     view.focus();
     onClose();
   };
   return (
-    <form className="ecx-popover ecx-link-popover" style={{ top, left }} onSubmit={(e) => { e.preventDefault(); apply(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); view.focus(); } }}>
+    <form className="ecx-popover ecx-link-popover" data-ecx-link-popover style={{ top: at.top, left: at.left }} onSubmit={(e) => { e.preventDefault(); apply(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); view.focus(); } }}>
       <input ref={input} className="ecx-search" type="text" inputMode="url" placeholder={host.searchLinks ? labels.linkSearchPlaceholder : "https://…"} value={href} onChange={(e) => setHref(e.target.value)} aria-label={labels.linkUrl}
         role={host.searchLinks ? "combobox" : undefined} aria-expanded={host.searchLinks ? hits.length > 0 : undefined} aria-autocomplete={host.searchLinks ? "list" : undefined}
         onKeyDown={(e) => {
@@ -717,7 +731,7 @@ function linkRange(view: EditorView) {
     return { from, to, mark };
   }
   const mark = type.isInSet($from.marks()) ?? ($from.nodeBefore ? type.isInSet($from.nodeBefore.marks) : null);
-  if (!mark) return null;
+  if (!mark) return { from, to: from, mark: null }; // chưa chọn chữ → chèn liên kết mới tại con trỏ
   let start = from, end = from;
   const doc = view.state.doc;
   while (start > 0 && doc.nodeAt(start - 1) && mark.isInSet(doc.nodeAt(start - 1)!.marks)) start--;

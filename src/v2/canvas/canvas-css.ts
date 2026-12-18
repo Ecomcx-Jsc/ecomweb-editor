@@ -63,10 +63,7 @@ body.ecx-canvas-body { padding: 0; }
 /* Nút "+" cuối khối chứa: lớp phủ ngoài cây khối */
 .ecx-tail-overlay { position: absolute; z-index: 5; display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 26px; margin: 0; padding: 0; border: 1px dashed color-mix(in srgb, var(--ecx-ui) 55%, transparent); border-radius: 6px; background: transparent; color: var(--ecx-ui); font: 600 16px/1 var(--ecx-ui-font); cursor: pointer; }
 .ecx-tail-overlay:hover { background: color-mix(in srgb, var(--ecx-ui) 8%, transparent); border-style: solid; }
-/* Mặc định của trình soạn: độ ưu tiên chỉ bằng "1 class" (:where) — đứng sau dòng trên nên thắng nó, nhưng CSS theme nạp sau (vd .ecx-template > * { max-width: 960px }) thắng lại, như trên website */
-:where(.ecx-canvas-root) > :is(.ecx-nested, .ecx-cover, [data-type="columns"]) { max-width: var(--ecx-wide-width, 1200px); }
-/* Khối rộng hơn cột: lề âm đối xứng (cột đã căn giữa) để rộng bằng wideWidth, không vượt khung */
-:where(.ecx-canvas-root) > :is(.ecx-nested, .ecx-cover, [data-type="columns"]) { margin-inline: min(0px, calc((100% - min(var(--ecx-wide-width, 1200px), 100vw - 2rem)) / 2)); }
+/* Khối không khai Rộng / Toàn trang (cover, columns, nhóm): rộng bằng cột đọc như website — không tự bung theo wideWidth */
 .ecx-canvas-root.ecx-canvas-root > .ecx-align-full { max-width: none; }
 /* Header/footer trong template: mặc định rộng hết (cùng mức ưu tiên — theme giới hạn bề rộng phần con của template thì canvas theo) */
 :where(.ecx-canvas-root) > .ecx-template-part { max-width: none; }
