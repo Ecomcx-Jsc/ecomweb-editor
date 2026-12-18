@@ -471,6 +471,11 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
     if (readOnly) return;
     // Phím gõ khi focus ở Cây khối (trang ngoài, không phải iframe): cũng chạy như trong khung soạn
     const fromTree = (e: KeyboardEvent) => e.target instanceof Element && e.target.ownerDocument !== doc && !!e.target.closest(".ecx-listview");
+    // Sau chuyển / nhân bản / xoá bằng phím: focus không rơi về body — về gốc khung soạn (khối vẫn đang chọn, phím tắt tiếp tục chạy)
+    const keepFocus = (outer: boolean) => requestAnimationFrame(() => {
+      const a = doc.activeElement;
+      if (!outer && (!a || a === doc.body)) doc.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true });
+    });
     const onKey = (e: KeyboardEvent) => {
       // Ô gõ (ProseMirror) đã xử lý phím này
       if (e.defaultPrevented) return;
@@ -514,6 +519,7 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
       if (e.altKey && e.shiftKey && !mod && ids.length && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         store.moveBy(ids, e.key === "ArrowUp" ? -1 : 1);
+        keepFocus(outer);
         return;
       }
       if (mod && k === "a") {
@@ -564,7 +570,7 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
         const table = loc && [...loc.ancestors].reverse().find((a) => store.block(a)?.type === "table");
         if (table) { e.preventDefault(); store.select([table], { editing: null }); return; }
       }
-      if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); store.remove(ids); return; }
+      if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); store.remove(ids); keepFocus(outer); return; }
       if (e.key === "Escape") { e.preventDefault(); store.clearSelection(); ui.openInserter(null); return; }
       if (e.key === "Enter" && ids.length === 1) {
         e.preventDefault();
@@ -587,10 +593,10 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
         else ui.blockEl(next.id)?.focus({ preventScroll: false });
         return;
       }
-      if (mod && e.shiftKey && k === "d") { e.preventDefault(); store.duplicate(ids); return; }
-      if (e.altKey && e.shiftKey && k === "z") { e.preventDefault(); store.remove(ids); return; }
+      if (mod && e.shiftKey && k === "d") { e.preventDefault(); store.duplicate(ids); keepFocus(outer); return; }
+      if (e.altKey && e.shiftKey && k === "z") { e.preventDefault(); store.remove(ids); keepFocus(outer); return; }
       // ⇧⌥⌘T / ⇧⌥⌘Y: chuyển khối lên / xuống (trượt về chỗ mới — move-animation)
-      if (mod && e.altKey && e.shiftKey && (e.code === "KeyT" || e.code === "KeyY")) { e.preventDefault(); store.moveBy(ids, e.code === "KeyT" ? -1 : 1); return; }
+      if (mod && e.altKey && e.shiftKey && (e.code === "KeyT" || e.code === "KeyY")) { e.preventDefault(); store.moveBy(ids, e.code === "KeyT" ? -1 : 1); keepFocus(outer); return; }
       if (mod && e.altKey && k === "t") { e.preventDefault(); insertSibling(store, ids[0], 0); return; }
       if (mod && e.altKey && k === "y") { e.preventDefault(); insertSibling(store, ids[ids.length - 1], 1); return; }
     };

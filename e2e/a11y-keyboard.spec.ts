@@ -61,6 +61,39 @@ test.describe("bàn phím + trình đọc màn hình", () => {
     await expect(live(page)).toHaveText(/xoá|removed/i);
   });
 
+  test("2e. chuyển / nhân bản / xoá: thứ tự đúng, focus ở lại khối đúng, không rơi về body", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Escape");
+    const order = () => page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks.map((b: any) => b.id));
+    const focusedId = async () => { const f = await activeInfo(page); return f && f.tag !== "BODY" && f.inFrame ? "ok" : "lost"; };
+    const sel = () => state(page).then((s) => s.selection.ids[0] as string);
+    const id = await sel();
+    const o0 = await order();
+    const i0 = o0.indexOf(id);
+    await page.keyboard.press("Alt+Shift+ArrowUp");
+    const o1 = await order();
+    expect(o1.indexOf(id)).toBe(i0 - 1);
+    expect(o1.length).toBe(o0.length);
+    await expect.poll(focusedId).toBe("ok");
+    await page.keyboard.press("Alt+Shift+ArrowDown");
+    expect((await order()).indexOf(id)).toBe(i0);
+    await expect.poll(focusedId).toBe("ok");
+    await page.keyboard.press(`${mod}+Shift+d`);
+    const o2 = await order();
+    expect(o2.length).toBe(o0.length + 1);
+    const copy = await sel();
+    expect(copy).not.toBe(id);
+    expect(o2.indexOf(copy)).toBe(o2.indexOf(id) + 1);
+    await expect(live(page)).toHaveText(/chèn|inserted/i); // thông báo gộp theo nhịp 150ms: chờ xong rồi mới xoá
+    await expect.poll(focusedId).toBe("ok");
+    await page.keyboard.press("Delete");
+    const o3 = await order();
+    expect(o3).toEqual(o0);
+    await expect(live(page)).toHaveText(/xoá|removed/i);
+    await expect.poll(focusedId).toBe("ok");
+  });
+
   test("2b. thanh công cụ khối: Alt+F10 vào được, nút có nhãn, Esc/Tab ra", async ({ page }) => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
@@ -168,6 +201,34 @@ test.describe("bàn phím + trình đọc màn hình", () => {
       expect(after).not.toBe(before);
     }
     for (const n of await right.locator("input[type=number]:visible").all()) expect(await n.evaluate((e) => !!(e.getAttribute("aria-label") || e.closest("label") || e.id))).toBe(true);
+  });
+
+  test("3c. roving tabindex + phím số: Tab vào nhóm 1 lần; ô số ±1/±10/Home/End", async ({ page }) => {
+    await open(page, "?doc=post");
+    await page.evaluate(() => { const s = (window as any).__ecx.store; s.select([s.getState().docs.root.blocks.find((b: any) => b.type === "paragraph").id]); });
+    const right = page.locator(".ecx-right");
+    const bad = await right.evaluate((root) => [...root.querySelectorAll<HTMLElement>("[role=radiogroup]:not([contenteditable] *), [role=tablist]")].filter((g) => g.offsetParent).map((g) => {
+      const it = [...g.querySelectorAll<HTMLElement>("[role=radio], [role=tab]")].filter((b) => b.closest("[role=radiogroup], [role=tablist]") === g && !(b as HTMLButtonElement).disabled);
+      return it.filter((b) => b.tabIndex === 0).length === 1 ? "" : g.outerHTML.slice(0, 80);
+    }).filter(Boolean));
+    await expect.poll(() => bad).toEqual([]);
+    const n = right.locator("input[type=number]:visible").first();
+    if (await n.count()) {
+      await n.evaluate((e: HTMLInputElement) => { e.min = "0"; e.max = "50"; e.step = "1"; });
+      await n.focus();
+      await n.fill("20");
+      await page.keyboard.press("ArrowUp"); await expect(n).toHaveValue("21");
+      await page.keyboard.press("Shift+ArrowUp"); await expect(n).toHaveValue("31");
+      await page.keyboard.press("PageDown"); await expect(n).toHaveValue("21");
+      await page.keyboard.press("End"); await expect(n).toHaveValue("50");
+      await page.keyboard.press("Home"); await expect(n).toHaveValue("0");
+    }
+    const r = right.locator("input[type=range]:visible").first();
+    if (await r.count()) {
+      await expect(r).toHaveAttribute("aria-valuenow", /.+/);
+      await expect(r).toHaveAttribute("aria-valuemin", /.+/);
+      await expect(r).toHaveAttribute("aria-valuemax", /.+/);
+    }
   });
 
   test("4. hộp liên kết + hộp tuỳ chọn: Esc đóng, trả focus; Tab bị nhốt trong hộp", async ({ page }) => {
