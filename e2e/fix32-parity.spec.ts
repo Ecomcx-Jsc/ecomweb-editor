@@ -140,3 +140,31 @@ test("fix32: nền canvas theo theme tối, tương phản chữ ≥ 4,5:1", asy
   expect(m.bg).toBe("rgb(11, 18, 32)");
   expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
 });
+
+/** A3 — khoảng cách tiêu đề bài ↔ khối đầu: khung soạn = website (±2px), theme ecomweb-builder, vùng soạn như admin thật. */
+for (const VW of [1440, 768, 390]) test(`fix40: khoảng cách tiêu đề → khối đầu = website (${VW})`, async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const doc = { type: "doc", content: [{ type: "paragraph", attrs: { className: "w40-first" }, content: [{ type: "text", text: "Đoạn đầu tiên của bài." }] }, { type: "paragraph", content: [{ type: "text", text: "Đoạn hai." }] }] };
+  const renderContent = await loadSiteRenderer();
+  const raw = renderToStaticMarkup(await renderContent({ version: 1, blocks: [{ id: "m", type: "richtext", data: doc }] }, { site: { name: "T", url: "https://example.com", locale: "vi" }, resolve: { shortcode: async () => null, block: async () => null } } as never) as never);
+  const blockCss = [...raw.matchAll(/<style data-ecx-styles[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
+  const body = raw.replace(/<style data-ecx-styles[^>]*>[\s\S]*?<\/style>/g, "");
+  writeFileSync(path.join(PUB, "_w13-content.css"), contentCss);
+  await page.addInitScript((d) => { (window as unknown as { __INJECT_DOC__: unknown }).__INJECT_DOC__ = d; }, doc);
+  const html = theme.page("post", body, "Tiêu đề");
+  writeFileSync(path.join(PUB, "_w13c-fix40-edit.css"), `${theme.editorCss ?? builderEditorCss}\n${blockCss}`);
+  await page.setViewportSize({ width: VW, height: 1000 });
+  const q = new URLSearchParams({ bare: "1", cssUrl: "/_w13c-fix40-edit.css,/_w13-content.css", title: "1", titleText: "Tiêu đề", titleClass: theme.titleClass ?? "editor-title", contentWidth: theme.contentWidth ?? "760px", declared: "1" });
+  await page.goto(`/?${q}`);
+  await expect(canvas(page).locator(".w40-first")).toBeVisible();
+  await page.waitForTimeout(600);
+  const frameW = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => (f as HTMLIFrameElement).contentDocument!.documentElement.clientWidth);
+  const edit = await canvas(page).locator("body").evaluate(() => { const t = document.querySelector(".ecx-doc-title")!.getBoundingClientRect(), f = document.querySelector(".w40-first")!.getBoundingClientRect(); return +(f.top - t.bottom).toFixed(1); });
+  const fp = await browser.newPage({ viewport: { width: frameW, height: 1000 } });
+  await fp.setContent(html.replace(/<head>/, `<head><style>${contentCss}</style><style>${theme.css}\n${blockCss}</style>`));
+  await fp.waitForTimeout(300);
+  const front = await fp.evaluate(() => { const t = document.querySelector("h1")!.getBoundingClientRect(), f = document.querySelector(".w40-first")!.getBoundingClientRect(); return +(f.top - t.bottom).toFixed(1); });
+  await fp.close();
+  console.log("FIX40-A3 " + JSON.stringify({ VW, edit, front }));
+  expect(Math.abs(edit - front)).toBeLessThanOrEqual(2);
+});
