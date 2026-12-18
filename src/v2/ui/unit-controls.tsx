@@ -35,7 +35,7 @@ export function UnitInput({ value, onChange, label, max = 100, units = UNITS, sl
   return (
     <div className="ecx-unit-row">
       <div className="ecx-unit-input">
-        <input type="number" inputMode="decimal" aria-label={label} value={n} placeholder={p ? undefined : value ?? placeholder ?? ""} step={unit === "px" || unit === "%" ? 1 : 0.1}
+        <input type="number" inputMode="decimal" aria-label={label} min={0} max={unit === "px" ? 10000 : unit === "rem" || unit === "em" ? 625 : 100} value={n} placeholder={p ? undefined : value ?? placeholder ?? ""} step={unit === "px" || unit === "%" ? 1 : 0.1}
           onChange={(e) => { setN(e.target.value); emit(e.target.value, unit); }} />
         <select aria-label={`${label}: ${t.unit}`} value={unit} onChange={(e) => { const u = e.target.value, m = convertUnit(n, unit, u); setUnit(u); setN(m); if (m !== "") emit(m, u); }}>
           {units.map((u) => <option key={u} value={u}>{u}</option>)}

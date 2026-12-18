@@ -254,7 +254,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
       {!container && typographySection}
 
       {show("color", ["color", "textGradient", "link"]) && <Section title={t.style_color} modified={has(["color", "textGradient", "link", "hover.color"])} onReset={() => reset(["color", "textGradient", "link", "hover.color"])}>
-        {hoverOk && <StateTabs value={colorState} onChange={setColorState} />}
+        <StateTabs show={hoverOk} value={colorState} onChange={setColorState}>
         {hoverOk && colorState === "hover" ? <>
           {colorAt("hover.color.text", t.style_text)}
           {!groups.has("background") && colorAt("hover.color.background", t.style_background)}
@@ -269,6 +269,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           {container && allow("link") && colorAt("link.color", t.style_link)}
           {container && !hoverOk && allow("linkHover") && colorAt("link.hover", t.style_linkHover)}
         </>}
+        </StateTabs>
       </Section>}
 
       {!parts && lead}
@@ -297,7 +298,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
       {inPart("border") && allow("border") && (groups.has("border") || fxOk || has(["border", "radius"]) || !!(style.hover?.border || style.hover?.shadow || style.hover?.lift)) && <Section title={t.style_border} modified={has(["border", "radius", "shadow", "hover.border", "hover.shadow", "hover.lift"])}
         onReset={() => reset(["border", "radius", "shadow", "hover.border", "hover.shadow", "hover.lift"])}
         defaultOpen={has(["border", "radius", "shadow"])}>
-        {hoverOk && <StateTabs value={borderState} onChange={setBorderState} />}
+        <StateTabs show={hoverOk} value={borderState} onChange={setBorderState}>
         {hoverOk && borderState === "hover" ? <>
           {colorAt("hover.border.color", t.style_borderColor)}
           <Row label={lt.shadow} device={device} overrides={overridesOf(rawOf("hover.shadow"), device)}>{dim("hover.shadow", shadowSelect(shown("hover.shadow"), (v) => set("hover.shadow", v), `${lt.hover} ${lt.shadow}`, false))}</Row>
@@ -312,6 +313,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           </>}
           {fxOk && row("shadow", lt.shadow, shadowSelect(shown("shadow"), (v) => set("shadow", v), lt.shadow))}
         </>}
+        </StateTabs>
       </Section>}
 
       {container && typographySection}

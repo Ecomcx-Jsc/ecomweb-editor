@@ -8,7 +8,7 @@ import { useEditor } from "../context";
 import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { GradientField } from "./layout-panel";
-import { Row, Section, Seg, cx } from "./style-controls";
+import { Row, Section, Seg, Tabs, cx } from "./style-controls";
 import { byStep } from "./style-tab";
 import { FourInput, SpacingControl, UnitInput } from "./unit-controls";
 import { Select, TextInput } from "../../kit";
@@ -67,12 +67,9 @@ function PartSection({ blockId, spec, title, value, onChange, device }: { blockI
   return (
     <Section title={title} head={toggle} modified={modified} onReset={() => onChange(value.hidden ? { hidden: true } : undefined)} defaultOpen={undefined}>
       {!shown ? <p className="ecx-muted">{t.hiddenNote}</p> : <>
-        {states.length > 1 && (
-          <div className="ecx-seg is-text ecx-state-tabs" role="tablist">
-            {states.map((s) => <button key={s} type="button" role="tab" aria-selected={state === s} className={cx("ecx-seg-btn", state === s && "is-active")} onClick={() => setState(s)}>{t[s]}</button>)}
-          </div>
-        )}
-        <PartControls props={spec.props} style={style} onChange={setStyle} device={device} hover={state !== "normal"} target={() => partEl(ui.blockEl(blockId), spec)} />
+        <Tabs<typeof state> show={states.length > 1} className="ecx-seg is-text ecx-state-tabs" tabs={states.map((s) => [s, t[s]] as [typeof state, string])} value={state} onChange={setState}>
+          <PartControls props={spec.props} style={style} onChange={setStyle} device={device} hover={state !== "normal"} target={() => partEl(ui.blockEl(blockId), spec)} />
+        </Tabs>
       </>}
     </Section>
   );

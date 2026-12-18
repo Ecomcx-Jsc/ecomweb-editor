@@ -1,5 +1,5 @@
 import { ensurePresets, localBlockPresets } from "./core/block-presets";
-import { installA11ySync, numberKeys, rovingKeys } from "./ui/roving";
+import { numberKeys, rovingKeys } from "./ui/roving";
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import { normalizeContent, CONTENT_VERSION } from "@ecomcx/ecomweb-content";
 import { Command as CommandIcon, ListTree, Monitor, Plus, Redo2, Smartphone, Tablet, Undo2, X, PanelRight, ZoomOut } from "lucide-react";
@@ -269,7 +269,6 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
     frameDoc?.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); frameDoc?.removeEventListener("keydown", onKey); };
   }, [ctx.ui.canvasDoc, ctx.ui.tick]);
-  useEffect(() => installA11ySync(), []);
   useEffect(() => { if (dirty && saving === "saved") setSaving("idle"); }, [dirty, saving]);
 
   const dirtyDocs = store.dirtyDocs();

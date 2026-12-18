@@ -4,7 +4,7 @@ import { DateTimeField } from "./date-time-field";
 import { VariationGrid } from "../canvas/variation-picker";
 import { CONTAINER_TAGS, CORE_BLOCK_STYLES, controlValue, optionValue } from "@ecomcx/ecomweb-content";
 import { Blocks, Info, LayoutPanelTop, Paintbrush, SlidersHorizontal } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { blockPanelsFor, onBlockPanelsChange, type BlockPanel } from "../../shared/panel-store";
 import { useEditor, useEditorState, useUiTick } from "../context";
 import type { BNode } from "../core/model";
@@ -46,6 +46,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const sel = useEditorState((s) => s.selection);
   useEditorState((s) => s.revision);
   const [tab, setTab] = useState<"settings" | "style" | "advanced">("settings");
+  const uid = useId();
   // Khổ dùng chung với khung soạn: chọn "Điện thoại" ở đây thì khung soạn cũng thu về khổ điện thoại
   const device: Device = ui.device === "desktop" ? "base" : ui.device;
   const setDevice = (d: Device) => ui.setDevice(d === "base" ? "desktop" : d);
@@ -65,6 +66,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const hasParts = single && blockControls().some((c) => c.partsOnly && c.parts && (c.blocks === "*" || c.blocks.includes(first.type)));
   const Custom = single ? type?.inspector : undefined;
   const styled = type?.supports?.style !== false && !store.isContentOnly(first.id);
+  const shownTab = tab === "style" && !styled ? "settings" : tab;
   const bindable = type?.bindable ?? (CORE_BINDABLE[first.type] as string[] | undefined);
   const variants = [...(CORE_BLOCK_STYLES[first.type] ?? []).map((name) => ({ name, label: (t.blockStyle as Record<string, string>)[name] ?? name })), ...(blockStyles?.[first.type] ?? [])];
   return (
@@ -79,15 +81,15 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
       {disabled ? <p className="ecx-muted">{labels.readOnly}</p> : (
         <>
           <div ref={slideTabs} className="ecx-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === "settings"} className={cx(tab === "settings" && "is-active")} onClick={() => setTab("settings")}><LayoutPanelTop className="ecx-icon" />{labels.settings}</button>
-            {styled && <button type="button" role="tab" aria-selected={tab === "style"} className={cx(tab === "style" && "is-active")} onClick={() => setTab("style")}><Paintbrush className="ecx-icon" />{t.styles}</button>}
-            {(styled || nodes.length === 1) && <button type="button" role="tab" aria-selected={tab === "advanced"} className={cx(tab === "advanced" && "is-active")} onClick={() => setTab("advanced")}><SlidersHorizontal className="ecx-icon" />{t.advanced}</button>}
+            <button type="button" role="tab" id={`${uid}-t-${"settings"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "settings" ? 0 : -1} aria-selected={shownTab === "settings"} className={cx(tab === "settings" && "is-active")} onClick={() => setTab("settings")}><LayoutPanelTop className="ecx-icon" />{labels.settings}</button>
+            {styled && <button type="button" role="tab" id={`${uid}-t-${"style"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "style" ? 0 : -1} aria-selected={shownTab === "style"} className={cx(tab === "style" && "is-active")} onClick={() => setTab("style")}><Paintbrush className="ecx-icon" />{t.styles}</button>}
+            {(styled || nodes.length === 1) && <button type="button" role="tab" id={`${uid}-t-${"advanced"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "advanced" ? 0 : -1} aria-selected={shownTab === "advanced"} className={cx(tab === "advanced" && "is-active")} onClick={() => setTab("advanced")}><SlidersHorizontal className="ecx-icon" />{t.advanced}</button>}
           </div>
           {(styled || tab === "settings") && <DeviceBar />}
           {tab === "settings" && device !== "base" && <p className="ecx-shared-note">{t.sharedAllDevicesNote}</p>}
           <SectionGroup key={`${first.id}:${tab}`}>
           {tab === "settings" || (tab === "style" && !styled) ? (
-            <div className="ecx-panel" role="tabpanel" aria-label={tab === "settings" ? labels.settings : tab === "style" ? t.styles : t.advanced}>
+            <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {single && first.type === "group" && <GroupWidthSection attrs={first.attrs} setAttrs={setAttrs} />}
               {single && type?.layouts?.length && !disabled && (type.layoutsWhen?.(first.attrs) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={first.attrs} onPick={(v) => setAttrs(v.attrs)} /></div>}
               {same && type && <AttrForm type={type} attrs={first.attrs} onChange={setAttrs} />}
@@ -100,7 +102,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
               {nodes.length === 1 && bindable?.length && <BindingsPanel block={first} bindable={bindable} onChange={(b) => setAttrs({ bindings: b })} />}
             </div>
           ) : tab === "style" ? (
-            <div className="ecx-panel" role="tabpanel" aria-label={t.styles}>
+            <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {/* Khối chứa: Nền là mục đầu của tab Kiểu dáng (như bộ khối lớn) */}
               {single && BG_FIRST.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}
               {single && (first.type === "group" || first.type === "columns") && <DividerSection key={`d${first.id}`} attrs={first.attrs} setAttrs={setAttrs} />}
@@ -115,7 +117,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
               {single && <PluginPanels type={first.type} attrs={first.attrs} setAttrs={setAttrs} tab="style" />}
             </div>
           ) : (
-            <div className="ecx-panel" role="tabpanel" aria-label={t.advanced}>
+            <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {styled && <StyleTab type={first.type} style={first.attrs.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="advanced"
                 structure={single && TAGGED.has(first.type) && (
                   <Row label={t.htmlTag} onReset={first.attrs.tagName ? () => setAttrs({ tagName: undefined }) : undefined}>

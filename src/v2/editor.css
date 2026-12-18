@@ -220,7 +220,7 @@
 .ecx-aud-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 1px solid var(--ecx-ed-line-strong); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-muted); font: 500 12px/1.25 var(--ecx-ed-font); text-align: center; cursor: pointer; transition: background-color .12s ease, border-color .12s ease, color .12s ease; }
 .ecx-aud-card span { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 .ecx-aud-card:hover { background: var(--ecx-ed-hover); color: var(--ecx-ed-fg); }
-.ecx-aud-card.is-active { border-color: var(--ecx-ed-brand); color: var(--ecx-ed-brand); box-shadow: inset 0 0 0 1px var(--ecx-ed-brand); }
+.ecx-aud-card.is-active { border-color: var(--ecx-ed-brand); color: #1a597b; /* teal ≥4,5:1 trên trắng */ box-shadow: inset 0 0 0 1px var(--ecx-ed-brand); }
 .ecx-aud-card:focus-visible { outline: 2px solid var(--ecx-ed-brand); outline-offset: 2px; }
 /* Ngày + giờ */
 .ecx-dt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -600,7 +600,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-preset-row { display: flex; gap: 6px; }
 .ecx-preset-btn { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-fg); font: inherit; cursor: pointer; transition: border-color .05s linear; }
 .ecx-preset-btn:hover, .ecx-preset-btn.is-open { border-color: var(--ecx-ed-accent); }
-.ecx-preset-edited { font-style: normal; color: #e8890c; }
+.ecx-preset-edited { font-style: normal; color: #b3402f; }
 .ecx-preset-reset { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-muted); cursor: pointer; }
 .ecx-preset-reset:disabled { opacity: .4; cursor: default; }
 .ecx-preset-menu { position: absolute; z-index: 25; top: calc(100% + 6px); left: 0; right: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--ecx-ed-line); border-radius: 10px; background: var(--ecx-ed-panel); box-shadow: var(--ecx-ed-shadow); animation: ecx-pop .1s linear; }

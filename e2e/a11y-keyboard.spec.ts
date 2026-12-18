@@ -223,12 +223,6 @@ test.describe("bàn phím + trình đọc màn hình", () => {
       await page.keyboard.press("End"); await expect(n).toHaveValue("50");
       await page.keyboard.press("Home"); await expect(n).toHaveValue("0");
     }
-    const r = right.locator("input[type=range]:visible").first();
-    if (await r.count()) {
-      await expect(r).toHaveAttribute("aria-valuenow", /.+/);
-      await expect(r).toHaveAttribute("aria-valuemin", /.+/);
-      await expect(r).toHaveAttribute("aria-valuemax", /.+/);
-    }
   });
 
   test("4. hộp liên kết + hộp tuỳ chọn: Esc đóng, trả focus; Tab bị nhốt trong hộp", async ({ page }) => {

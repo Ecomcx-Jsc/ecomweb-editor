@@ -1,3 +1,4 @@
+import { tab0 } from "./roving";
 import type { ReactNode } from "react";
 import { cx } from "./style-controls";
 
@@ -11,10 +12,10 @@ export function PickTiles({ value, options, onChange, label, none }: { value: st
   const all: PickOption[] = none ? [{ id: "", label: none.label, thumb: <Frame><rect x="20" y="12" width="24" height="20" rx="3" className="is-solid" /></Frame> }, ...options] : options;
   return (
     <div className="ecx-pick-grid" role="radiogroup" aria-label={label}>
-      {all.map((o) => {
+      {all.map((o, i) => {
         const on = (value ?? "") === o.id;
         return (
-          <button key={o.id || "none"} type="button" role="radio" aria-checked={on} aria-label={o.label} title={o.label} className={cx("ecx-pick", on && "is-active")} onClick={() => onChange(o.id === "" ? undefined : on ? undefined : o.id)}>
+          <button key={o.id || "none"} type="button" role="radio" aria-checked={on} tabIndex={tab0(on, i, all.some((x) => (value ?? "") === x.id))} aria-label={o.label} title={o.label} className={cx("ecx-pick", on && "is-active")} onClick={() => onChange(o.id === "" ? undefined : on ? undefined : o.id)}>
             {o.thumb}
             <span className="ecx-pick-label">{o.label}</span>
           </button>

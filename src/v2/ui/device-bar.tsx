@@ -16,7 +16,7 @@ export function DeviceBar() {
   return (
     <div ref={slideTabs} className="ecx-devbar" role="radiogroup" aria-label={t.device}>
       {ITEMS.map(([d, I, k]) => (
-        <button key={d} type="button" role="radio" aria-checked={ui.device === d} title={t[k]} aria-label={t[k]} className={cx(ui.device === d && "is-active")} onClick={() => ui.setDevice(d)}>
+        <button key={d} type="button" role="radio" aria-checked={ui.device === d} tabIndex={ui.device === d ? 0 : -1} title={t[k]} aria-label={t[k]} className={cx(ui.device === d && "is-active")} onClick={() => ui.setDevice(d)}>
           <I className="ecx-icon" /><span>{t[SHORT[k]]}</span>
         </button>
       ))}

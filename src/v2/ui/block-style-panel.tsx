@@ -2,7 +2,7 @@ import { coreControlsFor, optionValue, type ControlSpec, type Device } from "@ec
 import { useState } from "react";
 import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
-import { Row, Section, cx } from "./style-controls";
+import { Row, Section, Tabs } from "./style-controls";
 import { UnitInput } from "./unit-controls";
 import { overridesOf } from "./device-logic";
 import { Select } from "../../kit";
@@ -46,14 +46,9 @@ function ControlSection({ title, list, attrs, setAttrs, device }: { title: strin
   const shown = list.filter(([, s]) => (s.state ?? "normal") === state);
   return (
     <Section title={title} modified={modified} onReset={() => setAttrs(Object.fromEntries(list.map(([k]) => [k, undefined])))}>
-      {states.length > 1 && (
-        <div role="tablist" className="ecx-seg is-text ecx-state-tabs">
-          {(["normal", "hover", "active"] as const).filter((s) => states.includes(s)).map((s) => (
-            <button key={s} type="button" role="tab" aria-selected={state === s} className={cx("ecx-seg-btn", state === s && "is-active")} onClick={() => setState(s)}>{t[s]}</button>
-          ))}
-        </div>
-      )}
-      {shown.map(([name, spec]) => <ControlField key={name} name={name} spec={spec} value={attrs[name]} device={device} onChange={(v) => setAttrs({ [name]: v })} />)}
+      <Tabs<State> show={states.length > 1} className="ecx-seg is-text ecx-state-tabs" tabs={(["normal", "hover", "active"] as const).filter((s) => states.includes(s)).map((s) => [s, t[s]] as [State, string])} value={state} onChange={setState}>
+        {shown.map(([name, spec]) => <ControlField key={name} name={name} spec={spec} value={attrs[name]} device={device} onChange={(v) => setAttrs({ [name]: v })} />)}
+      </Tabs>
     </Section>
   );
 }

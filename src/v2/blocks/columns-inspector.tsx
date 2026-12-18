@@ -48,7 +48,7 @@ const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, 
 
 function Thumb({ widths, stack, active, onClick, title }: { widths: number[]; stack?: "column" | "column-reverse"; active: boolean; onClick(): void; title: string }) {
   return (
-    <button type="button" className={cx("ecx-layout-thumb", stack && "is-stack", active && "is-active")} title={title} aria-label={title} aria-pressed={active} onClick={onClick}>
+    <button type="button" className={cx("ecx-layout-thumb", stack && "is-stack", active && "is-active")} title={title} aria-label={title || "—"} aria-pressed={active} onClick={onClick}>
       {(stack === "column-reverse" ? [...widths].reverse() : widths).map((w, i) => <i key={i} style={{ flex: stack ? undefined : w } as CSSProperties} data-n={stack === "column-reverse" ? widths.length - i : i + 1} />)}
     </button>
   );
@@ -109,7 +109,7 @@ export function ColumnsInspector({ block, attrs, setAttrs }: BlockEditProps) {
         onReset={device !== "base" && dir ? () => setDir(undefined) : device === "base" && !equalOf(widths) ? () => setWidths(widths.map(() => 100 / n)) : undefined}>
         <div className="ecx-layout-thumbs">
           {device === "base"
-            ? (LAYOUTS[n] ?? [Array(n).fill(100 / n)]).map((w) => <Thumb key={w.join("-")} widths={w} active={same(widths, w) || (equalOf(w) && equalOf(widths))} title={w.map((x) => `${x}%`).join(" / ")} onClick={() => setWidths(w)} />)
+            ? (LAYOUTS[n] ?? (n > 0 ? [Array(n).fill(100 / n)] : [])).map((w) => <Thumb key={w.join("-")} widths={w} active={same(widths, w) || (equalOf(w) && equalOf(widths))} title={w.map((x) => `${x}%`).join(" / ")} onClick={() => setWidths(w)} />)
             : <>
                 {/* Bộ cột tự xuống dòng khi hẹp (mặc định): trên điện thoại "mặc định" thực ra là xếp dọc → vẽ đúng như khung soạn */}
                 <Thumb widths={widths} stack={device === "mobile" && attrs.stack !== false ? "column" : undefined} active={!dir} title={device === "mobile" && attrs.stack !== false ? t.autoStack : t.inherit} onClick={() => setDir(undefined)} />

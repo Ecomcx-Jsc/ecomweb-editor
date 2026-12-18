@@ -20,33 +20,8 @@ export function rovingKeys(e: KeyboardEvent<HTMLElement>) {
   if (next && next.getAttribute("aria-checked") !== "true" && next.getAttribute("aria-selected") !== "true") next.click();
 }
 
-const selected = (b: Element) => b.getAttribute("aria-checked") === "true" || b.getAttribute("aria-selected") === "true";
-
-/** Roving tabindex: mục đang chọn tabIndex=0, còn lại -1 (không có mục chọn thì mục đầu) → Tab vào nhóm 1 lần. Thêm aria-value* cho thanh trượt. */
-function syncA11y(root: ParentNode) {
-  root.querySelectorAll<HTMLElement>("[role=radiogroup], [role=tablist]").forEach((g) => {
-    if (g.closest("[contenteditable]")) return;
-    const role = g.getAttribute("role") === "tablist" ? "tab" : "radio";
-    const items = [...g.querySelectorAll<HTMLElement>(`[role=${role}]`)].filter((b) => b.closest("[role=radiogroup], [role=tablist]") === g && !(b as HTMLButtonElement).disabled);
-    if (!items.length) return;
-    const on = items.find(selected) ?? items[0];
-    for (const b of items) { const v = b === on ? "0" : "-1"; if (b.getAttribute("tabindex") !== v) b.setAttribute("tabindex", v); }
-  });
-  root.querySelectorAll<HTMLInputElement>("input[type=range]").forEach((r) => {
-    for (const [a, v] of [["aria-valuenow", r.value], ["aria-valuemin", r.min || "0"], ["aria-valuemax", r.max || "100"]]) if (r.getAttribute(a) !== v) r.setAttribute(a, v);
-  });
-}
-
-/** Gắn đồng bộ a11y cho toàn tài liệu; trả hàm gỡ. */
-export function installA11ySync(): () => void {
-  let raf = 0;
-  const run = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => syncA11y(document)); };
-  const mo = new MutationObserver(run);
-  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "aria-selected", "value"] });
-  document.addEventListener("input", run, true);
-  run();
-  return () => { mo.disconnect(); document.removeEventListener("input", run, true); cancelAnimationFrame(raf); };
-}
+/** Roving tabindex bằng prop: mục chọn 0, còn lại -1; chưa chọn mục nào thì mục đầu. */
+export const tab0 = (on: boolean, i: number, anyOn = true) => (on || (!anyOn && i === 0) ? 0 : -1);
 
 /** Ô số: ↑/↓ ±1, Shift+↑/↓ và PageUp/PageDown ±10, Home/End về min/max. Thanh trượt: Shift+mũi tên ±10 bước. */
 export function numberKeys(e: KeyboardEvent<HTMLElement>) {

@@ -136,7 +136,7 @@ export function textBlocks(): BlockType[] {
     },
     {
       name: "orderedList", title: "Danh sách số", icon: ListOrdered, category: "text", keywords: "danh sach so ordered number ol", kind: "container", edit: ListEdit,
-      attributes: { start: { type: "integer", default: 1, min: 1 }, reversed: { type: "boolean", default: false } },
+      attributes: { start: { type: "integer", default: 1, min: 1, max: 9999 }, reversed: { type: "boolean", default: false } },
       create: () => makeBlock("orderedList", {}, [makeBlock("listItem", {}, [makeBlock("paragraph")])]),
       supports: { style: true, anchor: true, className: true }, transforms: textTransforms("orderedList"),
     },

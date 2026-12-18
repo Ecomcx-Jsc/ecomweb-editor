@@ -1,3 +1,4 @@
+import { tab0 } from "./roving";
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { AlignCenter, AlignHorizontalSpaceBetween, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, MoveHorizontal, MoveVertical, RotateCcw } from "lucide-react";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
@@ -83,9 +84,9 @@ function SegText({ value, options, onChange, label }: { value: string | undefine
   const icons = !!set;
   return (
     <div role="radiogroup" aria-label={label} className={cx("ecx-seg", !icons && "is-text")}>
-      {options.map(([v, text]) => {
+      {options.map(([v, text], i) => {
         const Icon = set ? set[v] : undefined;
-        return <button key={v} type="button" role="radio" aria-checked={value === v} aria-label={Icon ? text : undefined} title={Icon ? text : undefined} className={cx("ecx-seg-btn", value === v && "is-active")} onClick={() => onChange(value === v ? undefined : v)}>{Icon ? <Icon className="ecx-icon" /> : text}</button>;
+        return <button key={v} type="button" role="radio" aria-checked={value === v} tabIndex={tab0(value === v, i, options.some(([x]) => x === value))} aria-label={Icon ? text : undefined} title={Icon ? text : undefined} className={cx("ecx-seg-btn", value === v && "is-active")} onClick={() => onChange(value === v ? undefined : v)}>{Icon ? <Icon className="ecx-icon" /> : text}</button>;
       })}
     </div>
   );
@@ -190,7 +191,7 @@ function SizeField({ hint, value, set, label }: { hint: AttrHint; value: unknown
   return (
     <div className="ecx-size-field" role="group" aria-label={label}>
       <div className="ecx-size-presets ecx-seg" role="radiogroup" aria-label={label}>
-        {presets.map((p) => <button key={p} type="button" role="radio" aria-checked={v === p} className={cx("ecx-seg-btn", v === p && "is-active")} onClick={() => set(v === p ? undefined : p)}>{p}</button>)}
+        {presets.map((p, i) => <button key={p} type="button" role="radio" aria-checked={v === p} tabIndex={tab0(v === p, i, presets.includes(v as never))} className={cx("ecx-seg-btn", v === p && "is-active")} onClick={() => set(v === p ? undefined : p)}>{p}</button>)}
       </div>
       <span className="ecx-range-row">
         <input type="range" min={0} max={400} step={4} value={num ?? 0} aria-label={`${label} (px)`} onChange={(e) => set(Number(e.target.value) ? `${e.target.value}px` : undefined)} />

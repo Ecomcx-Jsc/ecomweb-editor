@@ -1,7 +1,8 @@
 import type { Device } from "@ecomcx/ecomweb-content";
 import { ChevronRight, RotateCcw } from "lucide-react";
-import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ComponentType, type ReactNode } from "react";
 import { useMsgs } from "../i18n";
+import { rovingKeys } from "./roving";
 
 /** Thành phần chung của bảng cài đặt (cùng một giao diện cho mọi mục). */
 export const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
@@ -9,9 +10,9 @@ export type Icon = ComponentType<{ className?: string }>;
 
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T | undefined; options: Array<[T, Icon | string, string]>; onChange(v: T | undefined): void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="ecx-seg">
-      {options.map(([v, I, title]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} title={title} aria-label={title} className={cx("ecx-seg-btn", value === v && "is-active")}
+    <div role="radiogroup" aria-label={label} className="ecx-seg" onKeyDown={rovingKeys}>
+      {options.map(([v, I, title], i) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} tabIndex={value === v || (value === undefined && i === 0) ? 0 : -1} title={title} aria-label={title} className={cx("ecx-seg-btn", value === v && "is-active")}
           onClick={() => onChange(value === v ? undefined : v)}>{typeof I === "string" ? I : <I className="ecx-icon" />}</button>
       ))}
     </div>
@@ -37,16 +38,30 @@ export function Row({ label, children, device, onReset, extra, overrides }: { la
   );
 }
 
-/** Công tắc trạng thái ngay trong một mục (Thường / Rê chuột), như bảng của các bộ khối lớn. */
-export function StateTabs({ value, onChange }: { value: "normal" | "hover"; onChange(v: "normal" | "hover"): void }) {
-  const t = useMsgs("controls");
+/** Nhóm tab dùng chung: id, aria-controls, roving tabIndex; `children` là nội dung tabpanel của tab đang chọn. Phím mũi tên xử lý bởi rovingKeys ở khung cha. */
+export function Tabs<T extends string>({ tabs, value, onChange, label, className, children, panelClassName, show = true }: {
+  tabs: Array<[T, ReactNode]>; value: T; onChange(v: T): void; label?: string; className?: string; children?: ReactNode; panelClassName?: string; show?: boolean;
+}) {
+  const id = useId();
+  if (!show) return <>{children}</>;
+  const cur = tabs.some(([k]) => k === value) ? value : tabs[0]?.[0];
   return (
-    <div role="tablist" className="ecx-seg is-text ecx-state-tabs">
-      {(["normal", "hover"] as const).map((v) => (
-        <button key={v} type="button" role="tab" aria-selected={value === v} className={cx("ecx-seg-btn", value === v && "is-active")} onClick={() => onChange(v)}>{v === "normal" ? t.stateNormal : t.stateHover}</button>
-      ))}
-    </div>
+    <>
+      <div role="tablist" aria-label={label} className={className} onKeyDown={rovingKeys}>
+        {tabs.map(([k, content]) => (
+          <button key={k} id={`${id}-t-${k}`} type="button" role="tab" aria-selected={cur === k} aria-controls={`${id}-p`} tabIndex={cur === k ? 0 : -1}
+            className={cx(className?.includes("ecx-seg") && "ecx-seg-btn", cur === k && "is-active")} onClick={() => onChange(k)}>{content}</button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${id}-p`} aria-labelledby={`${id}-t-${cur}`} className={panelClassName} style={panelClassName ? undefined : { display: "contents" }}>{children}</div>
+    </>
   );
+}
+
+/** Công tắc trạng thái ngay trong một mục (Thường / Rê chuột), như bảng của các bộ khối lớn. */
+export function StateTabs({ value, onChange, children, show = true }: { value: "normal" | "hover"; onChange(v: "normal" | "hover"): void; children?: ReactNode; show?: boolean }) {
+  const t = useMsgs("controls");
+  return <Tabs show={show} className="ecx-seg is-text ecx-state-tabs" tabs={[["normal", t.stateNormal], ["hover", t.stateHover]]} value={value} onChange={onChange}>{children}</Tabs>;
 }
 
 /** Đếm thứ tự mục trong một bảng: mục đầu mở sẵn, còn lại gập (như bảng của các bộ khối lớn: thấy hết tên mục trong một màn hình). */

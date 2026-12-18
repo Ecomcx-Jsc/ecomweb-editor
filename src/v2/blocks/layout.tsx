@@ -799,7 +799,7 @@ export function layoutBlocks(lang?: string): BlockType[] {
       name: "columns", title: "Row Layout", icon: Columns2, category: "design", keywords: "hang bo cuc row layout cot columns chia cot luoi", kind: "container", edit: ColumnsEdit,
       // Cài đặt vẽ ở ColumnsInspector (số cột, bố cục theo khổ, khe, căn dọc) — ô tự sinh ẩn
       attributes: { verticalAlign: { type: "string", enum: ["top", "center", "bottom", "stretch"], control: "hidden" }, stack: { type: "boolean", default: true, control: "hidden" } },
-      create: () => columns(), contextToolbar: ColumnsTools, inspector: ColumnsInspector,
+      create: () => columns(0, 0), contextToolbar: ColumnsTools, inspector: ColumnsInspector,
       variations: [
         { name: "50-50", title: "50 / 50", legacy: true, icon: Columns2, create: () => columns(0, 0) },
         { name: "33-33-33", title: "33 / 33 / 33", legacy: true, icon: Columns3, create: () => columns(0, 0, 0) },

@@ -1,3 +1,4 @@
+import { tab0 } from "./roving";
 import { overridesOf } from "./device-logic";
 import { deviceValue, withDevice, normalizeStyle, type BlockBackground, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
 import { useState } from "react";
@@ -103,7 +104,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
         <Row label={t.overlayType}>
           <div role="radiogroup" aria-label={t.overlayType} className="ecx-seg is-text">
             {(["color", "gradient", "image"] as const).map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={ovShown === k} className={cx("ecx-seg-btn", ovShown === k && "is-active")} onClick={() => setOvTab(k)}>{b.bg[k]}</button>
+              <button key={k} type="button" role="radio" aria-checked={ovShown === k} tabIndex={ovShown === k ? 0 : -1} className={cx("ecx-seg-btn", ovShown === k && "is-active")} onClick={() => setOvTab(k)}>{b.bg[k]}</button>
             ))}
           </div>
         </Row>
@@ -138,7 +139,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
   return (
     <>
     <Section title={b.bg.title} modified={modified} onReset={reset} defaultOpen={type === "group" ? true : undefined}>
-      <StateTabs value={state} onChange={setState} />
+      <StateTabs value={state} onChange={setState}>
       {state === "hover" ? (
         <>
           <ColorInput label={b.bg.hoverColor} value={deviceValue(style.hover?.color?.background, device)} onChange={(v) => commitStyle({ ...style, hover: { ...style.hover, color: { ...style.hover?.color, background: withDevice(style.hover?.color?.background, device, v) } } })} />
@@ -149,7 +150,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
           <Row label={b.bg.type}>
             <div role="radiogroup" aria-label={b.bg.type} className="ecx-seg is-text">
               {(["color", "gradient", "image"] as const).filter((k) => k !== "gradient" || allow("gradient") || kind === "gradient").map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{b.bg[k]}</button>
+                <button key={k} type="button" role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{b.bg[k]}</button>
               ))}
             </div>
           </Row>
@@ -193,10 +194,10 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
                   )}
                   <Row label={t.focal} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.position, device)}>
                     <div role="radiogroup" aria-label={t.focal} className="ecx-bg-focal">
-                      {POSITIONS.map((p) => {
+                      {POSITIONS.map((p, i) => {
                         const on = (focal ?? (cover || device === "base" ? "50% 50%" : undefined)) === p;
                         const v = p === "50% 50%" && (cover || device === "base") ? undefined : p;
-                        return <button key={p} type="button" role="radio" aria-checked={on} title={p} aria-label={p} className={cx("ecx-bg-focal-dot", on && "is-active")}
+                        return <button key={p} type="button" role="radio" aria-checked={on} tabIndex={tab0(on, i, POSITIONS.includes(focal ?? (cover || device === "base" ? "50% 50%" : "")))} title={p} aria-label={p} className={cx("ecx-bg-focal-dot", on && "is-active")}
                           onClick={() => (cover ? setAttrs({ focal: v }) : setAt("position", v))} />;
                       })}
                     </div>
@@ -226,6 +227,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
           )}
         </>
       )}
+      </StateTabs>
     </Section>
     {/* Lớp phủ nền: mục riêng (phủ lên màu / chuyển màu / ảnh), như bộ khối lớn */}
     {!cover && allow("overlay") && <Section title={t.overlayTitle} modified={hasOv} onReset={() => setBg({ overlay: undefined, overlayOpacity: undefined, overlayGradient: undefined, overlayImage: undefined, overlayBlend: undefined })} defaultOpen={hasOv ? true : undefined}>{overlayFields}</Section>}
