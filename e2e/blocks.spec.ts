@@ -314,6 +314,8 @@ test.describe("kéo thả + chép dán + cây khối + cài đặt", () => {
     }, text);
     // Đợi vùng bôi đen thật sự có (Shift+Home xử lý bất đồng bộ; dán khi chưa có vùng chọn thì ra chữ thường, không phải liên kết)
     await expect.poll(() => c.locator("p:has-text('Đoạn thứ hai.')").first().evaluate((n) => n.ownerDocument.getSelection()?.toString())).toBe("Đoạn thứ hai.");
+    // ProseMirror đồng bộ vùng chọn từ DOM qua selectionchange (bất đồng bộ): chờ sự kiện đó được xử lý (2 khung hình sau khi DOM đã đúng) rồi mới dán
+    await c.locator("p:has-text('Đoạn thứ hai.')").first().evaluate((n) => new Promise<void>((r) => { const w = n.ownerDocument.defaultView!; w.requestAnimationFrame(() => w.requestAnimationFrame(() => r())); }));
     await paste("p:has-text('Đoạn thứ hai.')", "https://ecomcx.vn");
     expect((await state(page)).docs.root.blocks[2].inline[0].marks).toEqual([{ type: "link", attrs: { href: "https://ecomcx.vn" } }]);
     await page.keyboard.press(END);

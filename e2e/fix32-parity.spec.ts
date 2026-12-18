@@ -27,11 +27,12 @@ const MEASURE = `([root, keys]) => { const top = root.getBoundingClientRect().to
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     const gap = prev === null ? 0 : +(r.top - prev).toFixed(1); prev = r.bottom;
     const t = el.querySelector('img'); const tr = t ? t.getBoundingClientRect() : null;
-    o[k] = { mt: cs.marginTop, mb: cs.marginBottom, h: +r.height.toFixed(1), w: +r.width.toFixed(1), l: +r.left.toFixed(1), gap, br: cs.borderRadius, bl: cs.borderLeftColor, imgH: tr ? +tr.height.toFixed(1) : null, imgDy: tr ? +(tr.top - r.top).toFixed(1) : null, pad: cs.paddingTop }; }
+    o[k] = { mt: cs.marginTop, mb: cs.marginBottom, h: +r.height.toFixed(1), w: +r.width.toFixed(1), l: +r.left.toFixed(1), gap, br: cs.borderRadius, bl: cs.borderLeftColor, imgH: tr ? +tr.height.toFixed(1) : null, imgDy: tr ? +(tr.top - r.top).toFixed(1) : null, pad: cs.paddingTop, rel: +(r.top - top).toFixed(1) }; }
   return o; }`;
-type M = Record<string, { mt: string; mb: string; h: number; w: number; l: number; gap: number; br: string; bl: string; imgH: number | null; imgDy: number | null; pad: string } | null>;
+type M = Record<string, { mt: string; mb: string; h: number; w: number; l: number; gap: number; br: string; bl: string; imgH: number | null; imgDy: number | null; pad: string; rel: number } | null>;
 
-for (const VW of [1440, 768, 390]) test(`fix32: chiều cao/lề/màu khối khung soạn = website (theme ecomweb-builder, ${VW})`, async ({ page, browser }) => {
+// "admin": vùng soạn như admin thật (chỉ class ecx-content, không entry-content) — cover/columns không align phải rộng bằng cột đọc như website
+for (const VW of [1440, 768, 390]) for (const MODE of ["entry", "admin"]) test(`fix32: chiều cao/lề/màu khối khung soạn = website (theme ecomweb-builder, ${VW}, ${MODE})`, async ({ page, browser }) => {
   test.setTimeout(120_000);
   const renderContent = await loadSiteRenderer();
   const raw = renderToStaticMarkup(await renderContent({ version: 1, blocks: [{ id: "m", type: "richtext", data: FULL_DOC }] }, { site: { name: "T", url: "https://example.com", locale: "vi" }, resolve: { shortcode: async () => null, block: async () => null } } as never) as never);
@@ -47,18 +48,24 @@ for (const VW of [1440, 768, 390]) test(`fix32: chiều cao/lề/màu khối khu
   writeFileSync(path.join(PUB, "_w13c-fix32-front.css"), frontCss);
   writeFileSync(path.join(PUB, "_w13c-fix32-edit.css"), editCss);
   await page.setViewportSize({ width: VW, height: 1000 });
-  const q = new URLSearchParams({ bare: "1", cssUrl: "/_w13c-fix32-edit.css,/_w13-content.css", title: "1", titleText: "Tiêu đề", contentClass: theme.contentClass ?? "entry-content", titleClass: "editor-title", contentWidth: theme.contentWidth ?? "760px", declared: "1" });
+  const q = new URLSearchParams({ bare: "1", cssUrl: "/_w13c-fix32-edit.css,/_w13-content.css", title: "1", titleText: "Tiêu đề", ...(MODE === "admin" ? {} : { contentClass: theme.contentClass ?? "entry-content" }), titleClass: "editor-title", contentWidth: theme.contentWidth ?? "760px", declared: "1" });
   await page.goto(`/?${q}`);
   await expect(canvas(page).locator(".ecx-canvas-root .w13-last")).toBeVisible();
   await page.waitForTimeout(600);
   const frameW = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => (f as HTMLIFrameElement).contentDocument!.documentElement.clientWidth);
   const edit = await canvas(page).locator(".ecx-canvas-root").evaluate((root, a) => (0, eval)(a[0] as string)([root, a[1]]), [MEASURE, KEYS] as never) as M;
+  // Ngoại lệ có chủ đích: đoạn rỗng — trình soạn giữ placeholder cao 1 dòng để gõ được (như WP), website bỏ. Ẩn nó khi đo vị trí khối cuối (relTop).
+  await canvas(page).locator(".ecx-canvas-root .w13-empty").evaluate((e) => { (e as HTMLElement).style.display = "none"; });
+  const editLast = await canvas(page).locator(".ecx-canvas-root").evaluate((root, a) => (0, eval)(a[0] as string)([root, a[1]]), [MEASURE, ["p", "last"]] as never) as M;
   const fp = await browser.newPage({ viewport: { width: frameW, height: 1000 } });
   await fp.setContent(html.replace(/<head>/, `<head><style>${contentCss}</style><style>${frontCss}</style>`));
   await fp.waitForTimeout(300);
-  const front = await fp.evaluate(([fn, keys]) => (0, eval)(fn as string)([document.querySelector(".ecx-content"), keys]), [MEASURE, KEYS] as never) as M;
+  const front = await fp.evaluate(([fn, keys]) => (0, eval)(fn as string)([document.querySelector(".ecx-content"), keys]), [MEASURE, [...KEYS, "last"]] as never) as M;
   await fp.close();
   const diffs: string[] = [];
+  // vị trí so với đoạn đầu (gốc đo của khung soạn và website khác nhau: tiêu đề nằm trong/ngoài vùng nội dung)
+  const dl = Math.abs((editLast.last!.rel - editLast.p!.rel) - (front.last!.rel - front.p!.rel));
+  if (!(dl <= 2)) diffs.push(`last.relTop: editor=${editLast.last!.rel - editLast.p!.rel} website=${front.last!.rel - front.p!.rel}`);
   for (const k of KEYS) {
     const a = edit[k], b = front[k];
     if (!a || !b) { diffs.push(`${k}: thiếu ở ${a ? "website" : "editor"}`); continue; }

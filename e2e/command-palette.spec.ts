@@ -50,10 +50,11 @@ test("nhảy tới khối theo chữ trong trang; chèn khối theo tên cũ ('n
 
 test("Row: Alt + kéo tay nắm giữa hai cột đổi khoảng cách cột (ô Khoảng giữa các cột), kéo thường vẫn đổi độ rộng", async ({ page }) => {
   const c = await open(page, "?empty=1&content=1");
-  await page.evaluate(() => { const s = (window as any).__ecx.store; s.insert("root", null, 0, [{ id: "x", type: "columns", attrs: {}, content: [{ id: "c1", type: "column", attrs: {}, content: [{ id: "p1", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "A" }] }] }, { id: "c2", type: "column", attrs: {}, content: [{ id: "p2", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "B" }] }] }] }]); s.select(["x"]); });
+  await page.evaluate(() => { const s = (window as any).__ecx.store; s.insert("root", null, 0, [{ id: "x", type: "columns", attrs: {}, content: [{ id: "c1", type: "column", attrs: {}, content: [{ id: "p1", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "A" }] }, ...["a2", "a3", "a4"].map((id) => ({ id, type: "paragraph", attrs: {}, inline: [{ type: "text", text: "A" }] }))] }, { id: "c2", type: "column", attrs: {}, content: [{ id: "p2", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "B" }] }] }] }]); s.select(["x"]); });
   await page.waitForTimeout(500);
   const handle = c.locator("[data-ecx-col-handle]").first();
-  const box = (await handle.boundingBox())!;
+  await handle.hover();
+  const box = (await handle.boundingBox())!; // khối đủ cao để nút thêm khối (hiện giữa mép khối) không đè lên tay nắm
   await page.keyboard.down("Alt");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
