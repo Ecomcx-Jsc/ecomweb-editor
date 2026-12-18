@@ -18,7 +18,7 @@ const contentCss = readFileSync(path.resolve(here, "../../content/style.css"), "
 const theme = W13_ALL.find((t) => t.name === "cms-default")!;
 // editor.css NGUYÊN BẢN của theme ecomweb-builder (fixture đã lọc bớt 3 luật lệch website; phép đo này cần đủ để thấy luật blockquote của theme)
 const BUILDER = path.resolve(here, "../../core/ecomweb/frontend/themes/ecomweb-builder");
-const builderEditorCss = `:root{--ecx-color-primary:#1d4ed8}\n${readFileSync(path.join(BUILDER, "styles.css"), "utf8")}\n${readFileSync(path.join(BUILDER, "editor.css"), "utf8")}`;
+const builderEditorCss = `:root{--ecx-color-primary:#1d4ed8}\n${readFileSync(path.join(BUILDER, "editor.css"), "utf8")}`;
 // Đoạn rỗng: trình soạn phải hiện dòng trống để gõ (website bỏ) → không so
 const KEYS = FULL_KEYS.filter((k) => k !== "empty" && k !== "last");
 const MEASURE = `([root, keys]) => { const top = root.getBoundingClientRect().top; const o = {};

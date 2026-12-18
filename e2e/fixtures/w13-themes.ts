@@ -225,12 +225,12 @@ const defaultTheme: W13Theme = {
   // editor.css của theme có 3 luật riêng khác website (đã báo theme, không thuộc khung soạn): tiêu đề h1–h6 line-height 1.25 (website 1.2), blockquote 4px nghiêng (website 3px thường), .editor-title 44px (website không có h1 này)
   // → bỏ ba luật đó khỏi phép so để phần còn lại (khối, lề, màu) so được; luật .editor-title dùng chung cho cả hai phía
   css: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss + "\n" + defaultEditorCss.split("\n").filter((l) => /^\.editor-title/.test(l)).join("\n"),
-  editorCss: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultCss + "\n" + defaultEditorCss,
+  editorCss: ":root{--ecx-color-primary:#1d4ed8}\n" + defaultEditorCss, // admin thật chỉ nạp editorStyles (editor.css) + token
   ...(() => { const e = (JSON.parse(readFileSync(path.join(defaultDir, "theme.json"), "utf8")) as { editor?: { contentWidth?: string; contentClass?: string; titleClass?: string } }).editor ?? {}; return { contentWidth: e.contentWidth, contentClass: e.contentClass, titleClass: e.titleClass }; })(),
   page: (kind, body, title) => doc(undefined,
-    `<main class="ecx-template"><div class="ecx-group ecx-is-reading"><article class="entry type-${kind === "cpt" ? "post" : kind}">` +
+    `<div class="ecx-content"><main class="ecx-template"><div class="ecx-group ecx-is-reading"><article class="entry type-${kind === "cpt" ? "post" : kind}">` +
     `${titleOn(kind, `<h1 class="entry-title editor-title">${title}</h1>`)}` +
-    `<div class="entry-content ecx-content">${body}</div></article></div></main>`),
+    `<div class="entry-content ecx-content">${body}</div></article></div></main></div>`), // website thật: nhóm đọc nằm TRONG .ecx-content gốc
 };
 
 /* ───────────────────────── (10) theme thật trong /Volumes/SSD-1/Code/ecomweb/themes ───────────────────────── */

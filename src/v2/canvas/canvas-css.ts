@@ -211,7 +211,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* Dự phòng khi theme không có kiểu h1 (JS gắn data-ecx-fb khi cỡ tính toán không lớn hơn nội dung) */
 .ecx-doc-title[data-ecx-fb] { font-size: 2em; font-weight: 700; line-height: 1.2; }
 .ecx-doc-title:empty::before { content: attr(data-placeholder); opacity: .35; pointer-events: none; }
-.ecx-col-handles { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.ecx-col-handles { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: clip; } /* cắt: tay nắm còn ở vị trí khổ cũ trong frame vừa đổi khổ không làm tràn ngang */
 /* Dải kéo đệm trên / dưới của khối bố cục đang chọn */
 :where(.ecx-block.is-selected:has(> .ecx-pad-handles)) { position: relative; }
 /* Khối bố cục đang chọn: chỗ trống nắm được để kéo đổi chỗ; khối con / chữ giữ con trỏ thường */

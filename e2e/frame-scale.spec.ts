@@ -9,7 +9,7 @@ test.describe("khung bị thu (chế độ Đúng như website, cửa sổ 1280)
 
   test("khung có thu, không thanh cuộn ngang", async ({ page }) => {
     await open(page, "?doc=post");
-    expect(await scaleOf(page)).toBeLessThan(0.99);
+    await expect.poll(() => scaleOf(page)).toBeLessThan(0.99); // transform thu chỉ có sau khi đo bề rộng cửa sổ
     const o = await page.evaluate(() => { const w = document.querySelector(".ecx-canvas-wrap") as HTMLElement; return { sw: document.documentElement.scrollWidth, ww: innerWidth, ox: getComputedStyle(w).overflowX }; });
     expect(o.sw).toBeLessThanOrEqual(o.ww + 1);
     expect(o.ox).toBe("hidden");

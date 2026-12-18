@@ -206,12 +206,12 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     const before = (await state(page)).docs.root.blocks.map((b: any) => b.id);
     const handle = rows.nth(0).locator(".ecx-list-drag");
     // Ngăn Cây khối trượt ra: đo vị trí khi nó đã đứng yên (đo lúc đang trượt thì bấm trượt tay nắm)
-    await expect(async () => {
+    await expect.poll(async () => {
       const a = (await handle.boundingBox())!;
-      await page.waitForTimeout(120);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const b = (await handle.boundingBox())!;
-      expect(b.x).toBe(a.x);
-    }).toPass();
+      return b.x === a.x && b.y === a.y && (await page.evaluate(() => document.getAnimations().filter((x) => x.playState === "running").length)) === 0;
+    }).toBe(true);
     const from = (await handle.boundingBox())!, to = (await rows.nth(2).boundingBox())!;
     await page.mouse.move(from.x + 4, from.y + 4); await page.mouse.down();
     await page.mouse.move(to.x + 40, to.y + to.height * 0.8, { steps: 12 });

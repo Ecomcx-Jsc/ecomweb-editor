@@ -65,18 +65,19 @@ test("phối khối: mọi khối vào mọi khung chứa — không lỗi, khô
       const { root, type: ctype } = make();
       try {
         await resetTo(page, root);
-        await page.waitForTimeout(60);
+        await expect(c.locator('[data-type="paragraph"], .ecx-block').first()).toBeVisible();
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await page.evaluate(() => (window as any).__ecx.store.select(["slot"]));
         const before = await count(page);
         await page.getByRole("button", { name: /Thêm khối/ }).first().click();
         const tile = page.locator(`.ecx-block-tile[data-key='${key}']`).first();
         if (!(await tile.count())) { await page.keyboard.press("Escape"); continue; } // khung này không nhận khối đó (đúng luật)
         await tile.scrollIntoViewIfNeeded();
+        const nBefore = await count(page);
         await tile.click();
-        await page.waitForTimeout(120);
+        await expect.poll(async () => (await count(page)) > nBefore || (await c.locator(".ecx-variation-skip").count()) > 0).toBe(true);
         const skip = c.locator(".ecx-variation-skip");
-        if (await skip.count()) await skip.click();
-        await page.waitForTimeout(80);
+        if (await skip.count()) { await skip.click(); await expect.poll(() => count(page)).toBeGreaterThan(nBefore); }
         const type = TYPE_OF[key] ?? key;
         const chains = await findType(page, type);
         const inside = chains.some((ch) => ch.includes(ctype));
@@ -89,7 +90,7 @@ test("phối khối: mọi khối vào mọi khung chứa — không lỗi, khô
         await page.keyboard.type("x");
         // hoàn tác: tối đa 4 lần (chèn khối + chữ vừa gõ) phải về đúng số khối ban đầu
         let after = await count(page);
-        for (let k = 0; k < 4 && after > before; k++) { await page.keyboard.press(`${mod}+z`); await page.waitForTimeout(50); after = await count(page); }
+        for (let k = 0; k < 4 && after > before; k++) { const prev = after; await page.keyboard.press(`${mod}+z`); await expect.poll(() => count(page), { timeout: 400 }).not.toBe(prev).catch(() => {}); after = await count(page); }
         if (after > before) problems.push(`[${cur}] hoàn tác 4 lần vẫn không gỡ sạch (${before} → ${after})`);
       } catch (e) {
         problems.push(`[${cur}] ngoại lệ: ${(e as Error).message.split("\n")[0].slice(0, 120)}`);

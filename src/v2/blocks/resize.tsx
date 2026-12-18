@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { normalizeStyle, type BlockStyle } from "@ecomcx/ecomweb-content";
 import { useEditor, useEditorState } from "../context";
 import { hideSpacingViz, showSpacingViz } from "../canvas/spacing-viz";
@@ -44,7 +45,8 @@ export function ColumnHandles({ block }: { block: BNode }) {
   useLayoutEffect(() => {
     const host = ref.current?.parentElement;
     if (!host) return;
-    const ro = new ResizeObserver(measure);
+    // flushSync: tay nắm cập nhật ngay trong cùng frame với khung vừa đổi khổ (không để vị trí cũ tràn ngang vài frame)
+    const ro = new ResizeObserver(() => flushSync(measure));
     ro.observe(host);
     return () => ro.disconnect();
   }, []);

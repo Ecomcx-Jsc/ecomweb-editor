@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickEnd, open, showToolbar, state } from "./helpers";
+import { canvas, clickEnd, open, showToolbar, state } from "./helpers";
 
 /** Bảng cài đặt: giá trị chọn có nhãn (không hiện giá trị thô), ô chọn dữ liệu thật, trình sửa riêng, tab Kiểu dáng thống nhất. */
 const insp = (page: Page) => page.locator(".ecx-inspector");
@@ -163,9 +163,9 @@ test("Kiểu của khối: không cần ứng dụng chủ cũng 'Đặt kiểu 
   await open(page, "?doc=empty");
   await page.evaluate(() => { localStorage.removeItem("ecx-block-presets"); const st = (window as any).__ecx.store; st.insert("root", null, 0, [{ id: "ib1", type: "iconBox", attrs: { icon: "star", title: "A", style: { color: "red" } } }]); });
   await page.reload();
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !!(window as any).__ecx?.store?.getState().docs.root);
   await page.evaluate(() => { const st = (window as any).__ecx.store; st.insert("root", null, 0, [{ id: "ib1", type: "iconBox", attrs: { icon: "star", title: "A", style: { textAlign: "right" } } }]); });
-  await page.waitForTimeout(300);
+  await expect(canvas(page).locator('[data-type="iconBox"]').first()).toBeVisible();
   await page.evaluate(() => (window as any).__ecx.store.select(["ib1"]));
   const bar = page.locator(".ecx-inspector .ecx-preset");
   await expect(bar).toBeVisible();
