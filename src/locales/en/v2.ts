@@ -150,6 +150,8 @@ export const v2 = {
   widthDefault: "Text column",
   widthWide: "Wide",
   widthFull: "Full width",
+  widthLeft: "Float left",
+  widthRight: "Float right",
   devices: "Device",
   deviceDesktop: "Desktop",
   deviceTablet: "Tablet",

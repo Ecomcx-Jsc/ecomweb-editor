@@ -159,7 +159,7 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
   // Vùng ô đang bôi đen (không gõ chữ): gộp cả vùng / xoá nội dung
   const cellRange = sel.ids.length ? selectedCellRect(store, sel.ids) : null;
   const cellSel = cellRange ? { ...cellRange, many: sel.ids.length > 1 } : null;
-  const width = first.attrs.align === "wide" || first.attrs.align === "full" ? (first.attrs.align as string) : "";
+  const width = first.attrs.align === "wide" || first.attrs.align === "full" || (first.type === "blockquote" && (first.attrs.align === "left" || first.attrs.align === "right")) ? (first.attrs.align as string) : "";
 
   const doTransform = (t: BlockTransform) => {
     const res = t.convert(ordered.map((id) => store.block(id)!));
@@ -248,7 +248,7 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
         {hasWidth && (
           <div className="ecx-tool-group">
             <Dropdown label={labels.width} trigger={<span className="ecx-tool-text" data-ecx-width={width || "default"}>{width === "full" ? <Maximize2 className="ecx-icon" /> : width === "wide" ? <MoveHorizontal className="ecx-icon" /> : <RectangleHorizontal className="ecx-icon" />}</span>}>
-              {(close) => ([["", RectangleHorizontal, labels.widthDefault], ["wide", MoveHorizontal, labels.widthWide], ["full", Maximize2, labels.widthFull]] as const).map(([v, I, l]) => (
+              {(close) => ([["", RectangleHorizontal, labels.widthDefault], ["wide", MoveHorizontal, labels.widthWide], ["full", Maximize2, labels.widthFull], ...(first.type === "blockquote" ? [["left", RectangleHorizontal, labels.widthLeft], ["right", RectangleHorizontal, labels.widthRight]] as const : [])] as const).map(([v, I, l]) => (
                 <MenuItem key={v || "default"} icon={I} label={(v === width ? "✓ " : "") + l} onClick={() => { close(); if (v !== width) store.setAttrs(ids, { align: v || undefined }); }} />
               ))}
             </Dropdown>

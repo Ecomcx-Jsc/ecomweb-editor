@@ -100,7 +100,7 @@ for (const VW of [1440, 390]) test(`fix32: fixtures tabs/testimonial/carousel = 
   await expect(canvas(page).locator(".ecx-canvas-root .w13-last")).toBeVisible();
   await page.waitForTimeout(600);
   const frameW = await page.locator("iframe[data-ecx-canvas]").evaluate((f) => (f as HTMLIFrameElement).contentDocument!.documentElement.clientWidth);
-  const M = `(root) => { const o = {}; for (const [k, sel] of Object.entries({ tabs: '.ecx-tabs', tabsList: '.ecx-tabs-list', testimonial: '.ecx-testimonial', carousel: '.ecx-carousel', slide: '.ecx-carousel-slide, .ecx-carousel-track > .ecx-block', progress: '.ecx-progress' })) { const e = root.querySelector(sel); if (!e) { o[k] = null; continue; } const r = e.getBoundingClientRect(), cs = getComputedStyle(e); o[k] = [+r.height.toFixed(1), +r.width.toFixed(1), cs.marginTop, cs.marginBottom, cs.borderRadius]; } return o; }`;
+  const M = `(root) => { const o = {}; for (const [k, sel] of Object.entries({ tabs: '.ecx-tabs', tabsList: '.ecx-tabs-list', testimonial: '.ecx-testimonial', carousel: '.ecx-carousel', slide: '.ecx-carousel-slide, .ecx-carousel-track > .ecx-block', progress: '.ecx-progress' })) { const e = root.querySelector(sel); if (!e) { o[k] = null; continue; } const r = e.getBoundingClientRect(), cs = getComputedStyle(e), mc = getComputedStyle(e.closest('.ecx-testimonials') || e); o[k] = [+r.height.toFixed(1), +r.width.toFixed(1), mc.marginTop, mc.marginBottom, cs.borderRadius]; } return o; }`;
   const edit = await canvas(page).locator(".ecx-canvas-root").evaluate((root, m) => (0, eval)(m as string)(root), M as never) as Record<string, (number | string)[] | null>;
   const fp = await browser.newPage({ viewport: { width: frameW, height: 1000 } });
   await fp.setContent(html.replace(/<head>/, `<head><style>${contentCss}</style><style>${frontCss}</style>`));
@@ -112,8 +112,8 @@ for (const VW of [1440, 390]) test(`fix32: fixtures tabs/testimonial/carousel = 
     const a = edit[k], b = front[k];
     if (!b) continue;
     if (!a) { diffs.push(`${k}: thiếu ở editor`); continue; }
-    // Website bọc lời chứng thực đơn trong .ecx-testimonials (lề nằm ở vỏ), khung soạn để lề ở chính khối → khoảng cách giữa các khối đã được so ở phép đo "gap" của bài trên
-    b.forEach((y, i) => { if (k === "testimonial" && (i === 2 || i === 3)) return; const x = a[i]; if (!(typeof x === "number" && typeof y === "number" ? Math.abs(x - y) <= 1 : x === y)) diffs.push(`${k}[${["h", "w", "mt", "mb", "radius"][i]}]: editor=${x} website=${y}`); });
+    // Website bọc lời chứng thực đơn trong .ecx-testimonials (lề nằm ở vỏ) → đo lề ở vỏ; khung soạn để lề ở chính khối
+    b.forEach((y, i) => { const x = a[i]; if (!(typeof x === "number" && typeof y === "number" ? Math.abs(x - y) <= 1 : x === y)) diffs.push(`${k}[${["h", "w", "mt", "mb", "radius"][i]}]: editor=${x} website=${y}`); });
   }
   console.log("FIX32B " + JSON.stringify({ edit, front, diffs }));
   expect(diffs).toEqual([]);

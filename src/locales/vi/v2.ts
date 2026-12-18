@@ -150,6 +150,8 @@ export const v2 = {
   widthDefault: "Theo cột chữ",
   widthWide: "Rộng",
   widthFull: "Toàn trang",
+  widthLeft: "Nổi bên trái",
+  widthRight: "Nổi bên phải",
   devices: "Thiết bị",
   deviceDesktop: "Máy tính",
   deviceTablet: "Máy tính bảng",
