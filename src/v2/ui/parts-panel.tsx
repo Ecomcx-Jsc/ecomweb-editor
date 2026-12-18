@@ -142,7 +142,7 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
           </Select>
         </Row>
         <Row label={L.style_letterSpacing} device={dev("letterSpacing")} overrides={ov("letterSpacing")} onReset={has("letterSpacing") ? reset("letterSpacing") : undefined}>
-          <UnitInput label={L.style_letterSpacing} value={get("letterSpacing")} units={["px", "em"]} max={10} onChange={(v) => set("letterSpacing", v)} />
+          <UnitInput label={L.style_letterSpacing} value={get("letterSpacing")} units={["px", "em"]} max={10} min={-10} onChange={(v) => set("letterSpacing", v)} />
         </Row>
       </>}
       {p.includes("iconSize") && <Row label={t.iconSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>

@@ -24,7 +24,7 @@ export const convertUnit = (n: string, from: string, to: string): string => {
   return String(Math.round((Number(n) * px(from)) / px(to) * 1000) / 1000);
 };
 
-export function UnitInput({ value, onChange, label, max = 100, units = UNITS, slider = true, placeholder }: { value?: string; onChange(v: string | undefined): void; label: string; max?: number; units?: string[]; slider?: boolean; placeholder?: string }) {
+export function UnitInput({ value, onChange, label, max = 100, min = 0, units = UNITS, slider = true, placeholder }: { value?: string; onChange(v: string | undefined): void; label: string; max?: number; min?: number; units?: string[]; slider?: boolean; placeholder?: string }) {
   const t = useMsgs("controls");
   const p = parse(value);
   const [n, setN] = useState(p?.n ?? "");
@@ -35,7 +35,7 @@ export function UnitInput({ value, onChange, label, max = 100, units = UNITS, sl
   return (
     <div className="ecx-unit-row">
       <div className="ecx-unit-input">
-        <input type="number" inputMode="decimal" aria-label={label} min={0} max={unit === "px" ? 10000 : unit === "rem" || unit === "em" ? 625 : 100} value={n} placeholder={p ? undefined : value ?? placeholder ?? ""} step={unit === "px" || unit === "%" ? 1 : 0.1}
+        <input type="number" inputMode="decimal" aria-label={label} min={min} max={unit === "px" ? 10000 : unit === "rem" || unit === "em" ? 625 : 100} value={n} placeholder={p ? undefined : value ?? placeholder ?? ""} step={unit === "px" || unit === "%" ? 1 : 0.1}
           onChange={(e) => { setN(e.target.value); emit(e.target.value, unit); }} />
         <select aria-label={`${label}: ${t.unit}`} value={unit} onChange={(e) => { const u = e.target.value, m = convertUnit(n, unit, u); setUnit(u); setN(m); if (m !== "") emit(m, u); }}>
           {units.map((u) => <option key={u} value={u}>{u}</option>)}
@@ -149,7 +149,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
               <button key={st} type="button" role="radio" aria-checked={cur === st} className={cx("ek-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{st === "0" ? "0" : st.toUpperCase()}</button>
             ))}
           </div>
-          <UnitInput label={`${label}: ${t.customValue}`} value={cur && !steps.includes(cur) ? cur : undefined} max={160} onChange={(v) => set(target(open), v)} />
+          <UnitInput label={`${label}: ${t.customValue}`} value={cur && !steps.includes(cur) ? cur : undefined} max={160} min={kind === "margin" ? -10000 : 0} onChange={(v) => set(target(open), v)} />
           <div className="ecx-pop-foot"><button type="button" className="ecx-link-btn" onClick={() => set(target(open), undefined)}>{t.reset}</button><button type="button" className="ecx-link-btn" onClick={() => { setOpen(null); viz(null); }}>OK</button></div>
         </div>
       )}
