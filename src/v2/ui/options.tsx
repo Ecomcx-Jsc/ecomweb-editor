@@ -86,7 +86,16 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("textarea, input, button, [tabindex]")?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeRef.current(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeRef.current(); return; }
+      // Nhốt Tab trong hộp (aria-modal)
+      if (e.key !== "Tab" || !ref.current) return;
+      const f = Array.from(ref.current.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]")).filter((el) => !el.matches(":disabled, [tabindex='-1']") && el.offsetParent !== null);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement as HTMLElement);
+      const next = e.shiftKey ? (i <= 0 ? f[f.length - 1] : null) : (i === f.length - 1 || i < 0 ? f[0] : null);
+      if (next) { e.preventDefault(); next.focus(); }
+    };
     document.addEventListener("keydown", onKey, true);
     return () => { document.removeEventListener("keydown", onKey, true); prev?.focus?.(); };
   }, []);

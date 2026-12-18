@@ -297,7 +297,13 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
   const options = level.options;
   const panelRef = useRef<HTMLDivElement>(null);
   // Mở bảng (nút Thêm khối) → focus vào ô tìm của bảng như WordPress; người dùng bàn phím gõ tìm ngay, Tab đi trong bảng
-  useEffect(() => { panelRef.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true }); }, []);
+  const opener = useRef<HTMLElement | null>(typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
+  useEffect(() => {
+    const o = opener.current;
+    panelRef.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+    // Đóng bảng (Esc / nút) mà focus rơi về body: trả focus về nút đã mở bảng
+    return () => { if (o && o !== document.body && o.isConnected && (!document.activeElement || document.activeElement === document.body)) o.focus({ preventScroll: true }); };
+  }, []);
   // Escape đóng bảng (khi focus đang ở bảng hoặc chưa ở đâu cả; đang gõ trong khung soạn thì Escape thuộc về khung soạn)
   useEffect(() => {
     if (!onClose) return;

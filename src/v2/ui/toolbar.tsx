@@ -71,11 +71,29 @@ export function Dropdown({ label, trigger, children, className }: { label: strin
     const top = t.bottom + 6 + h > window.innerHeight - 8 && t.top - 6 - h > 8 ? t.top - 6 - h : t.bottom + 6;
     setPos({ top: Math.round(top - origin.top), left: Math.round(left - origin.left) });
   }, [open]);
+  // Bàn phím: mở menu → focus mục đầu; Esc / đóng → trả focus về nút mở (trước khi hộp thoại mở từ menu nhớ chỗ cũ)
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (open) { wasOpen.current = true; return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const a = document.activeElement;
+    if (!a || a === document.body || menuRef.current?.contains(a)) ref.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }, [open]);
+  useEffect(() => { if (open && pos) menuRef.current?.querySelector<HTMLElement>("[role^=menuitem], button, input")?.focus({ preventScroll: true }); }, [open, !!pos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]"));
+    if (!items.length) return;
+    e.preventDefault();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    items[e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+  };
   return (
     <div className={cx("ecx-dropdown", className)} ref={ref}>
       <ToolButton label={label} onClick={() => { if (!open) ui.openContextMenu(null); setOpen((o) => !o); }} active={open} aria-haspopup="menu" aria-expanded={open}>{trigger}</ToolButton>
       {open && createPortal(
-        <div ref={menuRef} className="ecx-menu is-floating" role="menu" style={pos ? { top: pos.top, left: pos.left } : { visibility: "hidden", top: 0, left: 0 }}>{children(() => setOpen(false))}</div>,
+        <div ref={menuRef} className="ecx-menu is-floating" role="menu" aria-label={label} onKeyDown={onMenuKey} onBlur={(e) => { const n = e.relatedTarget as Node | null; if (n && !menuRef.current?.contains(n) && !ref.current?.contains(n)) setOpen(false); }} style={pos ? { top: pos.top, left: pos.left } : { visibility: "hidden", top: 0, left: 0 }}>{children(() => setOpen(false))}</div>,
         (ref.current?.closest(".ecx-editor") as HTMLElement | null) ?? document.body,
       )}
     </div>

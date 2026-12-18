@@ -351,8 +351,26 @@ function FrameToggle() {
 
 /** Vùng thông báo cho trình đọc màn hình (đã chép, đã chèn…). */
 function LiveRegion() {
-  const { ui } = useEditor();
+  const { ui, store, labels } = useEditor();
   useUiTick();
+  // Báo khi chèn / xoá / chuyển khối (so danh sách id của tài liệu đang soạn; gộp theo nhịp 150ms để không tính mỗi phím gõ)
+  useEffect(() => {
+    const ids = () => { const out: string[] = []; const walk = (l: BNode[]) => l.forEach((b) => { out.push(b.id); if (b.content) walk(b.content); }); walk(store.getState().docs[store.activeDocId]?.blocks ?? []); return out; };
+    let prev = ids(); let prevDoc = store.activeDocId; let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const cur = ids();
+      if (store.activeDocId === prevDoc) {
+        const a = new Set(prev); const b = new Set(cur);
+        const added = cur.filter((i) => !a.has(i)).length; const removed = prev.filter((i) => !b.has(i)).length;
+        if (added && !removed) ui.announce(labels.announceInserted.replace("{n}", String(added)));
+        else if (removed && !added) ui.announce(labels.announceRemoved.replace("{n}", String(removed)));
+        else if (!added && !removed && prev.some((i, k) => cur[k] !== i)) ui.announce(labels.announceMoved);
+      }
+      prev = cur; prevDoc = store.activeDocId;
+    };
+    const off = store.subscribe(() => { clearTimeout(timer); timer = setTimeout(check, 150); });
+    return () => { off(); clearTimeout(timer); };
+  }, [store, ui, labels]);
   return <div className="ecx-sr-only" aria-live="polite" role="status">{ui.announcement}</div>;
 }
 
