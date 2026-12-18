@@ -1,4 +1,5 @@
 import { ensurePresets, localBlockPresets } from "./core/block-presets";
+import { rovingKeys } from "./ui/roving";
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import { normalizeContent, CONTENT_VERSION } from "@ecomcx/ecomweb-content";
 import { Command as CommandIcon, ListTree, Monitor, Plus, Redo2, Smartphone, Tablet, Undo2, X, PanelRight, ZoomOut } from "lucide-react";
@@ -306,7 +307,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       <div className="ecx-body">
         {left && !p.distractionFree && <aside className="ecx-left">{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (window.innerWidth <= 640) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
         <main className="ecx-main">{canvasOverride ?? (p.mode === "code" ? <CodeEditor /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
-        {right && !p.distractionFree && <aside className="ecx-right"><Inspector blockStyles={blockStyles} /></aside>}
+        {right && !p.distractionFree && <aside className="ecx-right" onKeyDown={rovingKeys}><Inspector blockStyles={blockStyles} /></aside>}
       </div>
       {p.showBreadcrumbs && !p.distractionFree && p.mode === "visual" && <Breadcrumbs />}
       <EditorOverlays />

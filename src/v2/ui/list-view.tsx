@@ -1,3 +1,5 @@
+import { rovingKeys } from "./roving";
+import type { KeyboardEvent } from "react";
 import { ChevronDown, ChevronRight, GripVertical, Lock, Blocks, MoreVertical, X, EyeOff } from "lucide-react";
 import { slideTabs } from "./sliding-tabs";
 import { useCallback, useState } from "react";
@@ -21,6 +23,27 @@ export function blockLabel(node: BNode, type: BlockType | undefined): string {
   return extra ? `${base} · ${extra.slice(0, 40)}` : base;
 }
 
+/** Phím trong cây (WAI-ARIA tree): ↑↓ giữa hàng đang thấy, → mở / vào con, ← gập / lên cha, Home/End. */
+function treeKeys(e: KeyboardEvent<HTMLElement>) {
+  const row = e.target as HTMLElement;
+  if (!row.matches?.("[data-block]")) return;
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-block]")];
+  const i = rows.indexOf(row);
+  const item = row.parentElement!;
+  const go = (r?: HTMLElement) => { if (r) { e.preventDefault(); r.focus(); } };
+  if (e.key === "ArrowDown") go(rows[i + 1]);
+  else if (e.key === "ArrowUp") go(rows[i - 1]);
+  else if (e.key === "Home") go(rows[0]);
+  else if (e.key === "End") go(rows[rows.length - 1]);
+  else if (e.key === "ArrowRight" && item.hasAttribute("aria-expanded")) {
+    if (item.getAttribute("aria-expanded") === "false") { e.preventDefault(); row.querySelector<HTMLElement>(".ecx-twisty")?.click(); }
+    else go(rows[i + 1]);
+  } else if (e.key === "ArrowLeft") {
+    if (item.getAttribute("aria-expanded") === "true") { e.preventDefault(); row.querySelector<HTMLElement>(".ecx-twisty")?.click(); }
+    else go(item.parentElement?.closest<HTMLElement>("[role=treeitem]")?.querySelector<HTMLElement>(":scope > [data-block]") ?? undefined);
+  }
+}
+
 /** Cột trái "Cây khối": tab Cây khối / Dàn ý (tiêu đề + số chữ) và nút đóng. */
 export function ListView({ onClose }: { onClose?(): void }) {
   const { labels } = useEditor();
@@ -30,7 +53,7 @@ export function ListView({ onClose }: { onClose?(): void }) {
   if (!doc) return null;
   return (
     <>
-      <div ref={slideTabs} className="ecx-tabs ecx-left-tabs">
+      <div ref={slideTabs} className="ecx-tabs ecx-left-tabs" onKeyDown={rovingKeys}>
         <div className="ecx-tablist" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "tree"} className={tab === "tree" ? "is-active" : undefined} onClick={() => setTab("tree")}>{labels.listView}</button>
         <button type="button" role="tab" aria-selected={tab === "outline"} className={tab === "outline" ? "is-active" : undefined} onClick={() => setTab("outline")}>{labels.outline}</button>
@@ -38,7 +61,7 @@ export function ListView({ onClose }: { onClose?(): void }) {
         {onClose && <button type="button" className="ecx-left-close" aria-label={labels.close} title={labels.close} onClick={onClose}><X className="ecx-icon" /></button>}
       </div>
       {tab === "outline" ? <Outline blocks={doc.blocks} /> : (
-        <div className="ecx-listview" role="tree" aria-label={labels.listView}>
+        <div className="ecx-listview" role="tree" aria-label={labels.listView} onKeyDown={treeKeys}>
           {doc.blocks.map((b, i) => <ListRow key={b.id} node={b} depth={0} first={i === 0} />)}
           {!doc.blocks.length && <p className="ecx-muted ecx-list-empty">{labels.listEmpty}</p>}
         </div>
@@ -122,7 +145,13 @@ function ListRow({ node, depth, first }: { node: BNode; depth: number; first?: b
       <div className={cx("ecx-list-row", selected && "is-selected", nestedId && "is-nested")} style={{ paddingLeft: 8 + depth * 14 }} data-block={node.id}
         // Một tabstop cho cả cây (hàng đang chọn, không thì hàng đầu); mũi tên di chuyển, Enter/Space chọn (WAI-ARIA tree)
         tabIndex={selected || (first && !anySelected) ? 0 : -1}
-        onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); store.select([node.id], { editing: null }); } }}
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+            e.preventDefault(); store.select([node.id], { editing: null });
+            // Enter đưa focus vào canvas (Space chỉ chọn)
+            if (e.key === "Enter") requestAnimationFrame(() => ui.canvasDoc?.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true }));
+          }
+        }}
         onClick={(e) => {
           if (e.shiftKey) store.selectRange(node.id);
           else store.select([node.id], { editing: null });

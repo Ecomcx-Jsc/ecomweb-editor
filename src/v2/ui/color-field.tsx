@@ -42,10 +42,13 @@ export function ColorInput({ value, onChange, label, overrides }: { value?: stri
   const t = useMsgs("controls");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); btn.current?.focus(); };
   useEffect(() => {
     if (!open) return;
+    (ref.current?.querySelector<HTMLElement>(".ecx-color-cell.is-active, .ecx-color-cell"))?.focus();
     const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     document.addEventListener("mousedown", out, true); document.addEventListener("keydown", esc, true);
     return () => { document.removeEventListener("mousedown", out, true); document.removeEventListener("keydown", esc, true); };
   }, [open]);
@@ -55,7 +58,7 @@ export function ColorInput({ value, onChange, label, overrides }: { value?: stri
   const css = baseCss ? (alpha < 100 ? `color-mix(in srgb, ${baseCss} ${alpha}%, transparent)` : baseCss) : undefined;
   return (
     <div className="ecx-color-field" ref={ref}>
-      <button type="button" className={cx("ecx-color-row-btn", open && "is-open")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={btn} type="button" className={cx("ecx-color-row-btn", open && "is-open")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={cx("ecx-color-dot", !css && "is-none")} style={css ? { background: css } : undefined} />
         <span className="ecx-color-name">{label}</span>
         {overrides && overrides.length > 0 && <span className="ecx-dev-dot" role="img" title={t.hasOwnValue.replace("{device}", overrides.map((d) => (d === "base" ? t.desktop : d === "tablet" ? t.tablet : t.mobile)).join(", "))} aria-label={t.hasOwnValue.replace("{device}", overrides.join(", "))} />}
@@ -64,10 +67,17 @@ export function ColorInput({ value, onChange, label, overrides }: { value?: stri
       {open && (
         <div className="ecx-color-pop" role="dialog" aria-label={label}>
           <div className="ecx-pop-title">{t.siteColors}</div>
-          <div className="ecx-color-grid">
+          <div className="ecx-color-grid" onKeyDown={(e) => {
+            const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (!d) return;
+            const cells = [...e.currentTarget.querySelectorAll<HTMLElement>(".ecx-color-cell")];
+            const i = cells.indexOf(e.target as HTMLElement);
+            if (i < 0) return;
+            e.preventDefault(); cells[(i + d + cells.length) % cells.length]?.focus();
+          }}>
             {Object.entries(colors).map(([name, c]) => (
               <button key={name} type="button" className={cx("ecx-color-cell", base === name && "is-active")} title={name} aria-label={`${label}: ${name}`} aria-pressed={base === name}
-                style={{ background: c }} onClick={() => { onChange(alpha < 100 ? joinAlpha(name, alpha) : name); setOpen(false); }} />
+                style={{ background: c }} onClick={() => { onChange(alpha < 100 ? joinAlpha(name, alpha) : name); close(); }} />
             ))}
           </div>
           <label className="ecx-color-alpha">

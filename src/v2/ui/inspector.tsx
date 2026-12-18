@@ -87,7 +87,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
           {tab === "settings" && device !== "base" && <p className="ecx-shared-note">{t.sharedAllDevicesNote}</p>}
           <SectionGroup key={`${first.id}:${tab}`}>
           {tab === "settings" || (tab === "style" && !styled) ? (
-            <div className="ecx-panel">
+            <div className="ecx-panel" role="tabpanel" aria-label={tab === "settings" ? labels.settings : tab === "style" ? t.styles : t.advanced}>
               {single && first.type === "group" && <GroupWidthSection attrs={first.attrs} setAttrs={setAttrs} />}
               {single && type?.layouts?.length && !disabled && (type.layoutsWhen?.(first.attrs) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={first.attrs} onPick={(v) => setAttrs(v.attrs)} /></div>}
               {same && type && <AttrForm type={type} attrs={first.attrs} onChange={setAttrs} />}
@@ -100,7 +100,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
               {nodes.length === 1 && bindable?.length && <BindingsPanel block={first} bindable={bindable} onChange={(b) => setAttrs({ bindings: b })} />}
             </div>
           ) : tab === "style" ? (
-            <div className="ecx-panel">
+            <div className="ecx-panel" role="tabpanel" aria-label={t.styles}>
               {/* Khối chứa: Nền là mục đầu của tab Kiểu dáng (như bộ khối lớn) */}
               {single && BG_FIRST.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}
               {single && (first.type === "group" || first.type === "columns") && <DividerSection key={`d${first.id}`} attrs={first.attrs} setAttrs={setAttrs} />}
@@ -115,7 +115,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
               {single && <PluginPanels type={first.type} attrs={first.attrs} setAttrs={setAttrs} tab="style" />}
             </div>
           ) : (
-            <div className="ecx-panel">
+            <div className="ecx-panel" role="tabpanel" aria-label={t.advanced}>
               {styled && <StyleTab type={first.type} style={first.attrs.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="advanced"
                 structure={single && TAGGED.has(first.type) && (
                   <Row label={t.htmlTag} onReset={first.attrs.tagName ? () => setAttrs({ tagName: undefined }) : undefined}>
