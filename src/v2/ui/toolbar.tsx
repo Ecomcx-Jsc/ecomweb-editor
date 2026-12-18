@@ -1,7 +1,7 @@
 import { WIDE_BLOCKS, CONTENT_VERSION, TEXT_SIZES, TEXT_TRANSFORMS } from "@ecomcx/ecomweb-content";
 import { addColumn, addRow, canMerge, canSplit, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, selectedCellRect, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
 import { AiTools } from "./ai";
-import { Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
+import { Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, PanelLeft, PanelRight, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -265,8 +265,8 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
         )}
         {hasWidth && (
           <div className="ecx-tool-group">
-            <Dropdown label={labels.width} trigger={<span className="ecx-tool-text" data-ecx-width={width || "default"}>{width === "full" ? <Maximize2 className="ecx-icon" /> : width === "wide" ? <MoveHorizontal className="ecx-icon" /> : <RectangleHorizontal className="ecx-icon" />}</span>}>
-              {(close) => ([["", RectangleHorizontal, labels.widthDefault], ["wide", MoveHorizontal, labels.widthWide], ["full", Maximize2, labels.widthFull], ...(first.type === "blockquote" ? [["left", RectangleHorizontal, labels.widthLeft], ["right", RectangleHorizontal, labels.widthRight]] as const : [])] as const).map(([v, I, l]) => (
+            <Dropdown label={labels.width} trigger={<span className="ecx-tool-text" data-ecx-width={width || "default"}>{width === "full" ? <Maximize2 className="ecx-icon" /> : width === "wide" ? <MoveHorizontal className="ecx-icon" /> : width === "left" ? <PanelLeft className="ecx-icon" /> : width === "right" ? <PanelRight className="ecx-icon" /> : <RectangleHorizontal className="ecx-icon" />}</span>}>
+              {(close) => ([["", RectangleHorizontal, labels.widthDefault], ["wide", MoveHorizontal, labels.widthWide], ["full", Maximize2, labels.widthFull], ...(first.type === "blockquote" ? [["left", PanelLeft, labels.widthLeft], ["right", PanelRight, labels.widthRight]] as const : [])] as const).map(([v, I, l]) => (
                 <MenuItem key={v || "default"} icon={I} label={(v === width ? "✓ " : "") + l} onClick={() => { close(); if (v !== width) store.setAttrs(ids, { align: v || undefined }); }} />
               ))}
             </Dropdown>

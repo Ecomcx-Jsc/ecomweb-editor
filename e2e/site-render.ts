@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export async function loadSiteRenderer(localContent = false): Promise<(content: unknown, ctx: unknown) => Promise<unknown>> {
   const dir = path.resolve(here, "../node_modules/.cache/parity");
   mkdirSync(dir, { recursive: true });
-  const tag = `w${process.pid}`;
+  const tag = `w${process.pid}${localContent ? "L" : ""}`;
   const stub = path.join(dir, `next-stub-${tag}.cjs`);
   writeFileSync(stub, "const C = (p) => null; module.exports = { __esModule: true, default: C, usePathname: () => '/', useRouter: () => ({}), useSearchParams: () => new URLSearchParams(), useLinkStatus: () => ({ pending: false }) };");
   // next/link: vẽ <a> như Next.js; esbuild nạp CJS kiểu Node (default = module.exports) nên xuất chính component (theme-sdk dùng Link cho link nội bộ trong nội dung, nút, ảnh)
