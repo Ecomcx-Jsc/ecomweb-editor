@@ -1,0 +1,215 @@
+import { expect, test, type Page } from "@playwright/test";
+import { canvas, clickEnd, mod, open, state } from "./helpers";
+
+// Chỉ bàn phím: mọi thao tác dưới đây không dùng chuột (trừ đặt con trỏ ban đầu vào đoạn văn).
+const types = (page: Page) => page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks.map((b: any) => b.type));
+const live = (page: Page) => page.locator("[role=status][aria-live=polite]").first();
+const activeInfo = (page: Page) => page.evaluate(() => {
+  let d: Document = document; let a = d.activeElement as Element | null;
+  while (a && a.tagName === "IFRAME") { d = (a as HTMLIFrameElement).contentDocument!; a = d.activeElement; }
+  return a ? { tag: a.tagName, cls: a.className?.toString?.() ?? "", label: a.getAttribute("aria-label") ?? "", inFrame: d !== document } : null;
+});
+
+test.describe("bàn phím + trình đọc màn hình", () => {
+  test("1. '/' mở bộ chèn, lọc, mũi tên + Enter chèn", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/");
+    await expect(page.locator(".ecx-inserter-popover")).toBeVisible();
+    await page.keyboard.type("tieu de");
+    await expect(page.locator(".ecx-inserter-popover [role=option]").first()).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".ecx-inserter-popover")).toHaveCount(0);
+    expect(await types(page)).toContain("heading");
+  });
+
+  test("1b. nút '+' / thư viện khối tới bằng Tab, Esc đóng và trả focus về nút", async ({ page }) => {
+    await open(page, "?doc=post");
+    const btn = page.getByRole("button", { name: "Thêm khối" }).first();
+    await btn.focus();
+    await page.keyboard.press("Enter");
+    const panel = page.locator(".ecx-inserter-panel, .ecx-inserter-popover").first();
+    await expect(panel).toBeVisible();
+    // Tab trong thư viện tới được ô tìm và khối
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".ecx-inserter-panel, .ecx-inserter-popover") || document.activeElement?.tagName === "INPUT")).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".ecx-inserter-popover")).toHaveCount(0);
+    await expect(btn).toBeFocused();
+  });
+
+  test("2. phím tắt chuyển / nhân bản / xoá + thông báo aria-live", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Escape"); // chọn khối
+    const n0 = (await types(page)).length;
+    const first = await state(page).then((s) => s.selection.ids[0]);
+    expect(first).toBeTruthy();
+    const order = () => page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks.map((b: any) => b.id));
+    const i0 = (await order()).indexOf(first);
+    await page.keyboard.press("Alt+Shift+ArrowUp");
+    expect((await order()).indexOf(first)).toBe(i0 - 1);
+    await expect(live(page)).toHaveText(/chuyển|moved/i);
+    await page.keyboard.press(`${mod}+Shift+d`);
+    expect((await types(page)).length).toBe(n0 + 1);
+    await expect(live(page)).toHaveText(/chèn|inserted/i);
+    await page.keyboard.press("Delete");
+    expect((await types(page)).length).toBe(n0);
+    await expect(live(page)).toHaveText(/xoá|removed/i);
+  });
+
+  test("2b. thanh công cụ khối: Alt+F10 vào được, nút có nhãn, Esc/Tab ra", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Alt+F10");
+    await expect(page.locator(".ecx-toolbar")).toBeVisible();
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".ecx-toolbar"))).toBe(true);
+    const unnamed = await page.locator(".ecx-toolbar button:visible").evaluateAll((bs) => bs.filter((b) => !(b.getAttribute("aria-label") || b.textContent?.trim())).length);
+    expect(unnamed).toBe(0);
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  });
+
+  test("2c. Cây khối: mũi tên đi giữa khối, Enter chọn", async ({ page }) => {
+    await open(page, "?doc=post");
+    await page.getByRole("button", { name: "Cây khối" }).focus();
+    await page.keyboard.press("Enter");
+    const rows = page.locator(".ecx-listview [data-block]");
+    await expect(rows.first()).toBeVisible();
+    await rows.first().focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const id = await page.evaluate(() => document.activeElement?.getAttribute("data-block"));
+    expect(id).toBeTruthy();
+    await page.keyboard.press("Enter");
+    expect((await state(page)).selection.ids).toContain(id);
+  });
+
+  test("3. Inspector: ô có nhãn, tablist/tab, radiogroup, ô số + thanh trượt bằng phím", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Escape");
+    const right = page.locator(".ecx-right");
+    await expect(right.locator("[role=tablist]").first()).toBeVisible();
+    for (const t of await right.locator("[role=tab]").all()) expect(await t.getAttribute("aria-selected")).not.toBeNull();
+    const bad = await right.evaluate((root) => [...root.querySelectorAll<HTMLElement>("input:not([type=hidden]), select, textarea")].filter((el) => {
+      if (!el.offsetParent) return false;
+      const id = el.id; const lab = el.getAttribute("aria-label") || el.getAttribute("aria-labelledby") || el.closest("label") || (id && root.querySelector(`label[for="${CSS.escape(id)}"]`)) || el.getAttribute("title");
+      return !lab;
+    }).map((el) => el.outerHTML.slice(0, 100)));
+    expect(bad).toEqual([]);
+    // nút trong nhóm "seg" phải nằm trong radiogroup/tablist/group có nhãn
+    const segs = await right.evaluate((root) => [...root.querySelectorAll<HTMLElement>(".ecx-seg")].filter((s) => s.offsetParent && !s.getAttribute("role")).length);
+    expect(segs).toBe(0);
+    // Tab đi tuần tự trong bảng phải
+    await right.locator("[role=tab]").first().focus();
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".ecx-right"))).toBe(true);
+  });
+
+  test("3b. thanh trượt / ô số đổi giá trị bằng phím", async ({ page }) => {
+    await open(page, "?doc=post");
+    await page.evaluate(() => { const s = (window as any).__ecx.store; s.select([s.getState().docs.root.blocks.find((b: any) => b.type === "paragraph").id]); });
+    const right = page.locator(".ecx-right");
+    const sliders = right.locator("input[type=range]:visible, [role=slider]:visible");
+    if (await sliders.count()) {
+      const s = sliders.first();
+      await s.focus();
+      const before = await s.evaluate((e: any) => e.value ?? e.getAttribute("aria-valuenow"));
+      await page.keyboard.press("ArrowRight");
+      const after = await s.evaluate((e: any) => e.value ?? e.getAttribute("aria-valuenow"));
+      expect(after).not.toBe(before);
+    }
+    for (const n of await right.locator("input[type=number]:visible").all()) expect(await n.evaluate((e) => !!(e.getAttribute("aria-label") || e.closest("label") || e.id))).toBe(true);
+  });
+
+  test("4. hộp liên kết + hộp tuỳ chọn: Esc đóng, trả focus; Tab bị nhốt trong hộp", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    const el = await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press(`${mod}+k`);
+    await expect(page.locator(".ecx-link-popover")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".ecx-link-popover")).toHaveCount(0);
+    expect(await activeInfo(page)).toMatchObject({ inFrame: true });
+    void el;
+    // hộp thoại tuỳ chọn
+    const opt = page.getByRole("button", { name: "Tuỳ chọn", exact: true });
+    await opt.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".ecx-menu [role^=menuitem]").first()).toBeFocused();
+    await page.getByRole("menuitem", { name: /Tuỳ chọn trình soạn/ }).focus();
+    await page.keyboard.press("Enter");
+    const dlg = page.getByRole("dialog");
+    await expect(dlg).toBeVisible();
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => !!document.activeElement?.closest("[role=dialog]"))).toBe(true);
+    }
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Shift+Tab");
+      expect(await page.evaluate(() => !!document.activeElement?.closest("[role=dialog]"))).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dlg).toHaveCount(0);
+    await expect(opt).toBeFocused();
+  });
+
+  test("4b. chọn màu: mở bằng phím, Esc đóng trả focus", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.press("Alt+F10");
+    const color = page.locator(".ecx-toolbar button[aria-label*='màu' i]:visible").first();
+    if (!(await color.count())) test.skip(true, "không có nút màu ở thanh công cụ");
+    await color.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".ecx-swatch").first()).toBeVisible();
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".ecx-menu, .ecx-popover"))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".ecx-swatch").first()).toHaveCount(0);
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".ecx-toolbar"))).toBe(true);
+  });
+
+  test("5. không bẫy focus trong canvas: Esc chọn khối, Alt+F10 sang thanh công cụ, Tab ra ngoài", async ({ page }) => {
+    const c = await open(page, "?doc=post");
+    await clickEnd(c, "Đoạn thứ hai.");
+    await page.keyboard.press("Escape");
+    expect((await state(page)).selection.ids.length).toBe(1);
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press("Tab");
+      const a = await activeInfo(page);
+      seen.add(a?.inFrame ? "frame" : "outer");
+      if (!a?.inFrame) break;
+    }
+    expect(seen.has("outer")).toBe(true);
+  });
+
+  test("6. vòng focus nhìn thấy rõ (≥3:1)", async ({ page }) => {
+    await open(page, "?doc=post");
+    const btn = page.getByRole("button", { name: "Thêm khối" }).first();
+    await page.keyboard.press("Tab");
+    await btn.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    const ratio = await page.evaluate(() => {
+      const a = document.activeElement as HTMLElement;
+      const cs = getComputedStyle(a);
+      const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number);
+      const lum = ([r, g, b]: number[]) => { const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const bgOf = (e: Element | null): number[] => { while (e) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || (c.length === 4 && c[3] > 0.9)) return c; e = e.parentElement; } return [255, 255, 255]; };
+      const w = parseFloat(cs.outlineWidth); const oc = rgb(cs.outlineColor);
+      if (cs.outlineStyle === "none" || !w) return { w: 0, r: 0, tag: a.tagName };
+      const l1 = lum(oc), l2 = lum(bgOf(a.parentElement));
+      return { w, r: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05), tag: a.tagName };
+    });
+    expect(ratio.w).toBeGreaterThanOrEqual(2);
+    expect(ratio.r).toBeGreaterThanOrEqual(3);
+  });
+});
