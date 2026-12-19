@@ -15,6 +15,20 @@ export const CANVAS_CSS = BUTTON_ICON_FX_CSS + String.raw`
 .ecx-change-tools { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: end; gap: 5px; padding: 5px; }
 @media (prefers-reduced-motion: no-preference) { [data-ecx-building] > .ecx-change-tools .ek-badge { animation: ecx-building 1.6s ease-in-out infinite alternate; } }
 @keyframes ecx-building { to { opacity: .65; } }
+
+/* AI thao tác khối (plan 72): chỉ thuộc tính data-ecx-ai do con trỏ AI đặt — outline / transform / opacity, không đổi bố cục */
+[data-ecx-ai="focus"], [data-ecx-ai="flash"] { outline: 2px solid var(--ecx-ui, #1a597b); outline-offset: 4px; border-radius: 4px; }
+[data-ecx-ai="fix"], [data-ecx-ai="hl"] { outline: 2px solid #e0a82e; outline-offset: 4px; border-radius: 4px; }
+[data-ecx-ai="del"] { outline: 2px solid #e6b2ad; outline-offset: 4px; border-radius: 4px; background: rgb(179 38 30 / 7%); }
+[data-ecx-ai="del"] :is(p, h1, h2, h3, h4, h5, h6, li, span, a) { text-decoration: line-through; }
+[data-ecx-ai="lift"] { scale: 1.02; position: relative; z-index: 5; box-shadow: 0 14px 34px rgb(16 24 40 / 18%); background: Canvas; border-radius: 6px; }
+[data-ecx-ai="building"] { outline: 1.5px dashed color-mix(in srgb, var(--ecx-ui, #1a597b) 55%, transparent); outline-offset: 5px; }
+[data-ecx-ai="skel"] { position: relative; }
+[data-ecx-ai="skel"] > * { visibility: hidden; }
+[data-ecx-ai="skel"]::after { content: ""; position: absolute; inset: 0; min-height: 1.4em; border-radius: 6px; background: #e4e8ed; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { [data-ecx-ai="skel"]::after { animation: ecx-building 1.1s ease-in-out infinite alternate; } }
+/* Chỉnh thuộc tính: màu, khoảng cách, bo góc, cỡ chữ chuyển 220 ms */
+@media (prefers-reduced-motion: no-preference) { html[data-ecx-ai-run] [data-ecx-block] { transition: color .22s, background-color .22s, border-color .22s, padding .22s, margin .22s, border-radius .22s, font-size .22s, gap .22s; } }
 [data-ecx-review] .ecx-block { pointer-events: none; }
 /* HTML của website: bấm vào là chọn khối, không mở liên kết / gửi form của trang thật */
 .ecx-server-block * { pointer-events: none; }

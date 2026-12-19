@@ -23,11 +23,11 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
  * Một ô của bảng: nhãn bên trái; bên phải là cụm khổ màn hình (ô chỉnh theo khổ — có `device`) và nút ↶ về mặc định (khi đã đổi — có `onReset`).
  * `extra`: nút nhỏ thêm cạnh nhãn (vd xích 4 cạnh).
  */
-export function Row({ label, children, device, onReset, extra, overrides }: { label: ReactNode; children: ReactNode; device?: Device; onReset?(): void; extra?: ReactNode; overrides?: Device[] }) {
+export function Row({ label, children, device, onReset, extra, overrides, k }: { k?: string; label: ReactNode; children: ReactNode; device?: Device; onReset?(): void; extra?: ReactNode; overrides?: Device[] }) {
   const t = useMsgs("controls");
   const names = (overrides ?? []).map((d) => (d === "base" ? t.desktop : d === "tablet" ? t.tablet : t.mobile)).join(", ");
   return (
-    <div className="ecx-style-row">
+    <div className="ecx-style-row" data-ecx-key={k}>
       <span className="ecx-row-head">
         <span className="ecx-field-label">{label}</span>
         {onReset && <button type="button" className="ecx-row-reset" title={t.reset} aria-label={`${t.reset}: ${typeof label === "string" ? label : ""}`} onClick={onReset}><RotateCcw className="ecx-icon" /></button>}

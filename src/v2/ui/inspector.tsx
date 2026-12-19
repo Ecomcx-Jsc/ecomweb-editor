@@ -4,7 +4,7 @@ import { DateTimeField } from "./date-time-field";
 import { VariationGrid } from "../canvas/variation-picker";
 import { CONTAINER_TAGS, CORE_BLOCK_STYLES, controlValue, optionValue } from "@ecomcx/ecomweb-content";
 import { Blocks, Info, LayoutPanelTop, Paintbrush, SlidersHorizontal } from "lucide-react";
-import { useId, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { blockPanelsFor, onBlockPanelsChange, type BlockPanel } from "../../shared/panel-store";
 import { useEditor, useEditorState, useUiTick } from "../context";
 import type { BNode } from "../core/model";
@@ -46,6 +46,10 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const sel = useEditorState((s) => s.selection);
   useEditorState((s) => s.revision);
   const [tab, setTab] = useState<"settings" | "style" | "advanced">("settings");
+  // AI chỉnh thuộc tính: mở đúng tab (plan 72)
+  const tabReq = ui.tabRequest;
+  const seenReq = useRef(0);
+  if (tabReq && tabReq.n !== seenReq.current) { seenReq.current = tabReq.n; if (tabReq.tab !== tab) setTab(tabReq.tab); }
   const uid = useId();
   // Khổ dùng chung với khung soạn: chọn "Điện thoại" ở đây thì khung soạn cũng thu về khổ điện thoại
   const device: Device = ui.device === "desktop" ? "base" : ui.device;

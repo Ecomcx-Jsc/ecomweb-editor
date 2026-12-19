@@ -5,6 +5,8 @@ import type { DynamicData, DynamicPost, EditorHost } from "./core/host";
 import type { V2Labels } from "./labels";
 import type { PrefsStore } from "./prefs";
 import type { RichNode } from "@ecomcx/ecomweb-content";
+import type { AiRunOptions, AiRunResult, AiSession } from "./ai/run-ops";
+import type { AiBuildOptions, AiBuildSpec } from "./ai/build";
 
 /** Những thứ cả cây React của trình soạn dùng chung (khung soạn trong iframe là portal nên vẫn nhận được context). */
 export interface EditorContextValue {
@@ -70,6 +72,23 @@ export class EditorUi {
   openAiWrite: ((at: AiWriteLocation) => void) | null = null;
   openAiText: ((id: string, task?: AiTextRequest) => void) | null = null;
 
+  /** Mở bảng Thuộc tính bên phải (AI mở đúng khối khi chỉnh thuộc tính); EditorShell gán. */
+  openInspector: (() => void) | null = null;
+  /** Yêu cầu bảng Thuộc tính chuyển tab (AI mở đúng tab Cài đặt / Kiểu dáng / Nâng cao). */
+  tabRequest: { tab: "settings" | "style" | "advanced"; n: number } | null = null;
+  requestInspectorTab(tab: "settings" | "style" | "advanced") { this.tabRequest = { tab, n: (this.tabRequest?.n ?? 0) + 1 }; this.bump(); }
+  /** Đợt thay đổi của AI đang chờ duyệt (dấu lề + thanh dưới). */
+  aiSession: AiSession | null = null;
+  private reviewListeners = new Set<() => void>();
+  subscribeAiReview = (l: () => void) => { this.reviewListeners.add(l); return () => { this.reviewListeners.delete(l); }; };
+  getAiReviewVersion = () => (this.aiSession ? this.aiSession.version + 1 : 0);
+  setAiSession(s: AiSession | null) { this.aiSession = s; this.reviewChanged(); }
+  reviewChanged() { this.reviewListeners.forEach((l) => l()); }
+  /** API cho ứng dụng: chạy op / dựng section do AI đề xuất (EditorProvider gán). */
+  runAiOps: ((ops: unknown[], opts?: AiRunOptions) => Promise<AiRunResult & { session: AiSession }>) | null = null;
+  runAiBuild: ((spec: AiBuildSpec, opts?: AiBuildOptions) => Promise<AiRunResult & { session: AiSession }>) | null = null;
+  /** Lưu / đăng khi còn thay đổi chưa duyệt = Giữ tất cả. */
+  keepAiChanges: (() => void) | null = null;
   /** Bản AI đang viết (danh sách khối vẽ nó đúng chỗ). Kênh riêng: mỗi mẩu chữ stream về không vẽ lại cả giao diện. */
   aiGhost: AiGhost | null = null;
   /** Tăng khi bản AI đổi hoặc đổi cỡ: hộp AI bám theo cạnh dưới của nó. */

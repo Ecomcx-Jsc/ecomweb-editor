@@ -18,6 +18,11 @@ import { EditorShortcuts } from "./ui/editor-shortcuts";
 import { CommandPalette } from "./ui/command-palette";
 import { SectionAdder } from "./ui/section-adder";
 import { AiWrite } from "./ui/ai";
+import { AiReview } from "./ai/review-ui";
+import { AiStage } from "./ai/fx";
+import { runAiOps, AiSession, type AiRunOptions } from "./ai/run-ops";
+import { buildSection, type AiBuildOptions, type AiBuildSpec } from "./ai/build";
+import { prefersReducedMotion } from "./ai/fx";
 import { labelsV2, type V2Labels } from "./labels";
 import { localesVersion, onLocalesChange } from "../i18n";
 import { blocksFromDoc, docFromBlocks, type BNode } from "./core/model";
@@ -102,6 +107,23 @@ export function EditorProvider({ store: given, value, kind, title, host = {}, la
   ui.currentIds = () => store.currentIds;
   ui.selectBlock = (id) => store.select([id]);
   ui.onDeviceChange = () => store.breakMerge();
+  // API cho ứng dụng: AI thao tác khối / dựng section (plan 72). Đợt sau gộp vào đợt chưa duyệt: dấu lề chung một thanh.
+  const aiCtx = { store, registry, ui, labels: allLabels };
+  const newSession = () => { const s = ui.aiSession ?? new AiSession(); s.skipped = []; return s; };
+  ui.runAiOps = async (ops: unknown[], opts: AiRunOptions = {}) => {
+    const session = newSession();
+    const stage = opts.fx === undefined && typeof document !== "undefined" ? new AiStage({ store, ui, labels: allLabels }) : null;
+    const res = await runAiOps(aiCtx, ops, { ...opts, fx: opts.fx ?? stage ?? false }, session);
+    if (session.pending.length) ui.setAiSession(session); else if (ui.aiSession === session) ui.setAiSession(null);
+    return res;
+  };
+  ui.runAiBuild = async (spec: AiBuildSpec, opts: AiBuildOptions = {}) => {
+    const session = newSession();
+    const stage = opts.fx === undefined && typeof document !== "undefined" && !prefersReducedMotion() ? new AiStage({ store, ui, labels: allLabels }) : null;
+    const res = await buildSection(aiCtx, spec, { ...opts, fx: opts.fx ?? stage ?? false });
+    if (session.pending.length) ui.setAiSession(session);
+    return res;
+  };
   const ownPrefs = useMemo(() => (givenPrefs ? null : new PrefsStore(prefsStorage)), [givenPrefs, prefsStorage]);
   const prefs = givenPrefs ?? ownPrefs!;
   // Đang mở trình soạn: focus không ở ô nhập nào (vd Tab ra khỏi khung soạn) thì Backspace / ⌘← / ⌘→ là lệnh quay lại /
@@ -142,6 +164,7 @@ export function EditorProvider({ store: given, value, kind, title, host = {}, la
 /** Lưu mọi tài liệu có thay đổi: gốc qua `saveRoot`, tài liệu lồng (header, mẫu…) qua host.documents.save. */
 export async function saveAll(ctx: EditorContextValue, saveRoot?: (content: ReturnType<typeof contentFromBlocks>, doc: DocRecord) => Promise<void>) {
   const { store, host } = ctx;
+  ctx.ui.keepAiChanges?.(); // lưu / đăng khi còn thay đổi AI chưa duyệt = Giữ tất cả
   const dirty = store.dirtyDocs();
   const errors: string[] = [];
   await Promise.all(dirty.map(async (d) => {
@@ -227,6 +250,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
     if (settingsOpen === undefined) setOwnRight(open);
     onSettingsOpenChange?.(open);
   };
+  useEffect(() => { ctx.ui.openInspector = () => { if (!rightRef.current) setRight(true); }; return () => { ctx.ui.openInspector = null; }; }); // eslint-disable-line react-hooks/exhaustive-deps
   // Khổ ban đầu do ứng dụng chọn; sau đó dùng chung qua ui.device (DeviceSwitcher, tab Kiểu dáng)
   useEffect(() => { if (defaultDevice) ctx.ui.setDevice(defaultDevice); }, [ctx.ui, defaultDevice]);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -384,6 +408,7 @@ export function EditorOverlays() {
       <SectionAdder />
       <AiWrite />
       <DropIndicator />
+      <AiReview />
       <LiveRegion />
       <EditorShortcuts />
     </>

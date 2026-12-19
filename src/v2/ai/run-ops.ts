@@ -76,7 +76,7 @@ export interface AiApplied {
 }
 /** Hiệu ứng bao quanh từng op. `apply` chỉ gọi một lần; trả null = op bị bỏ. */
 export interface AiFx {
-  begin?(total: number): void;
+  begin?(total: number, session?: AiSession): void;
   perform(op: AiOp, index: number, total: number, apply: () => AiApplied | null, ctx: { store: EditorStore }): Promise<AiApplied | null>;
   /** Cổng tạm dừng: chờ người dùng chọn tiếp / dừng. */
   gate?(): Promise<"go" | "stop">;
@@ -91,6 +91,8 @@ export class AiSession {
   private listeners = new Set<() => void>();
   mark = 0;
   skipped: AiRunResult["skipped"] = [];
+  /** Khôi phục một thay đổi (vạch "Đã xoá · Khôi phục"); duyệt gán. */
+  restore?: (ch: AiChange) => void;
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   emit() { this.version++; this.listeners.forEach((l) => l()); }
   version = 0;
@@ -462,7 +464,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     return handlers[op.op](op, index, label);
   };
 
-  return { session, apply, normalize };
+  return { session, apply, normalize, buildNode: (spec: AiBlockSpec, parentId: string | null, warnings: string[]) => build(spec, parentId ? (store.block(parentId)?.type ?? null) : null, warnings) };
 }
 
 /** Khôi phục một thay đổi (Bỏ từng chỗ). Trả false nếu không làm được. */
@@ -517,9 +519,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const total = list.length;
   store.breakMerge();
   const mark = store.historyMark();
-  session.mark = mark;
+  if (!session.changes.length) session.mark = mark;
   let applied = 0, aborted = false;
-  fx?.begin?.(total);
+  fx?.begin?.(total, session);
   try {
     for (let i = 0; i < total; i++) {
       if (opts.signal?.aborted) { aborted = true; break; }

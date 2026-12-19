@@ -43,3 +43,6 @@ export type { ContentDoc, MediaItem, MediaKind, MediaProvider, MediaSize } from 
 
 export { ChangePreview, type ChangePreviewProps } from "./canvas/change-preview";
 export { mergeDecisions, restoreSections, type ChangeMarks, type ChangeDecisions } from "./canvas/change-decisions";
+export { runAiOps, AiSession, AI_OP_NAMES, AI_MAX_OPS, type AiOp, type AiBlockSpec, type AiChange, type AiRunOptions, type AiRunResult, type AiStepEvent } from "./ai/run-ops";
+export { buildSection, type AiBuildSpec, type AiBuildOptions } from "./ai/build";
+export { keepAll as aiKeepAll, undoAll as aiUndoAll, discardChange as aiDiscardChange, keepChange as aiKeepChange } from "./ai/review";

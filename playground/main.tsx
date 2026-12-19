@@ -252,9 +252,21 @@ function PreviewExample() {
     onDecide={(id, decision) => setDecisions({ ...decisions, [id]: decision })} />;
 }
 
+/** Test AI thao tác khối (plan 72): lộ API runAiOps / buildSection cho e2e. */
+function AiProbe() {
+  const { ui } = useEditor();
+  (window as unknown as { __ecx: Record<string, unknown> }).__ecx.ai = {
+    run: (ops: unknown[], opts?: unknown) => ui.runAiOps!(ops, opts as never),
+    build: (spec: unknown, opts?: unknown) => ui.runAiBuild!(spec as never, opts as never),
+    get session() { return ui.aiSession; },
+    ui,
+  };
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <BlockEditor canvasFluid={params.has("fluid")} canvasHeader={params.has("title") ? <PlaygroundTitle /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
     onChange={() => { changes++; }}
     onSave={async (content) => { await new Promise((r) => setTimeout(r, 30)); saves.push({ kind: "root", ref: null, content }); }}
-    header={<strong style={{ padding: "0 8px" }}>Trang chủ</strong>} />,
+    header={<><AiProbe /><strong style={{ padding: "0 8px" }}>Trang chủ</strong></>} />,
 );

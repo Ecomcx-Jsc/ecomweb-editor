@@ -168,7 +168,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
     if (!allow(ROW_ID[k] ?? k)) return null;
     const keys = KEYS[k] ?? [k];
     const rk = keys[0] ?? k, resp = RESPONSIVE.has(rk);
-    return <Row key={k} label={label} device={resp ? device : undefined} overrides={resp ? [...new Set(keys.flatMap((x) => overridesOf(rawOf(x), device)))] : undefined} onReset={keys.length && has(keys) ? () => reset(keys) : undefined} extra={!resp && device !== "base" ? <small className="ecx-shared-tag">{ct.sharedAllDevices}</small> : undefined}>{resp ? dim(rk, control) : control}</Row>;
+    return <Row key={k} k={rk} label={label} device={resp ? device : undefined} overrides={resp ? [...new Set(keys.flatMap((x) => overridesOf(rawOf(x), device)))] : undefined} onReset={keys.length && has(keys) ? () => reset(keys) : undefined} extra={!resp && device !== "base" ? <small className="ecx-shared-tag">{ct.sharedAllDevices}</small> : undefined}>{resp ? dim(rk, control) : control}</Row>;
   };
   // Nhóm khối hỗ trợ; nhóm đã có giá trị vẫn hiện để sửa / xoá (dữ liệu cũ, khối dán từ nơi khác)
   const groups = styleGroups(type, registry.get(type));

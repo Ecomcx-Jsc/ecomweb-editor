@@ -1,0 +1,474 @@
+import type { RichNode } from "@ecomcx/ecomweb-content";
+import type { EditorStore } from "../core/store";
+import type { EditorUi } from "../context";
+import type { V2Labels } from "../labels";
+import { flatten } from "../core/ops";
+import { inlineNodes } from "../core/markdown";
+import { kindOf, type BNode } from "../core/model";
+import { pathGet } from "../ui/device-style";
+import type { AiApplied, AiFx, AiOp, AiSession } from "./run-ops";
+
+/**
+ * Hiệu ứng "AI làm như người thật" (plan 72 · B): con trỏ AI là một lớp phủ riêng (position: fixed, chỉ transform) — không vẽ lại khung soạn.
+ * Khối trong khung soạn chỉ nhận thuộc tính `data-ecx-ai` (React không đụng) + WAAPI transform / opacity.
+ */
+export interface StageCtx { store: EditorStore; ui: EditorUi; labels: V2Labels }
+
+const LAYER_ID = "ecx-ai-layer";
+const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
+const frames = (n = 1) => new Promise<void>((r) => { const go = (k: number) => requestAnimationFrame(() => (k <= 1 ? r() : go(k - 1))); go(n); });
+
+export const prefersReducedMotion = (win: Window = window) => !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** Lớp phủ + con trỏ AI dùng chung (duyệt "Xem từng chỗ" cũng dùng). */
+export class AiCursor {
+  readonly layer: HTMLElement;
+  private el: HTMLElement;
+  private x = 0; private y = 0; private placed = false;
+  constructor(private doc: Document, private ui: EditorUi) {
+    let layer = doc.getElementById(LAYER_ID);
+    if (!layer) {
+      layer = doc.createElement("div");
+      layer.id = LAYER_ID;
+      layer.className = "ecx-ai-layer";
+      layer.setAttribute("data-ecx-ai-ui", "");
+      doc.body.appendChild(layer);
+    }
+    this.layer = layer;
+    this.el = doc.createElement("div");
+    this.el.className = "ecx-ai-cursor";
+    this.el.setAttribute("aria-hidden", "true");
+    this.el.innerHTML = `<svg width="18" height="22" viewBox="0 0 18 22"><path d="M1 1l15 9.5-6.8 1.3L6 19z" fill="#f26251" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><span>AI</span>`;
+    this.el.style.opacity = "0";
+    layer.appendChild(this.el);
+  }
+  private place(x: number, y: number) { this.x = x; this.y = y; this.el.style.transform = `translate3d(${x}px,${y}px,0)`; }
+  show() {
+    if (!this.placed) {
+      const f = this.ui.canvasFrame?.getBoundingClientRect();
+      this.place(f ? f.right - 40 : 200, f ? f.top + 60 : 120);
+      this.placed = true;
+    }
+    this.el.style.opacity = "1";
+  }
+  hide() { this.el.style.opacity = "0"; }
+  grab(on: boolean) { this.el.classList.toggle("is-grab", on); }
+  remove() { this.el.remove(); }
+  /** Bay theo đường cong êm 250–450 ms theo khoảng cách (tới ~120 ms khi nhịp nhanh). */
+  fly(x: number, y: number, speed = 1, instant = false): Promise<void> {
+    this.show();
+    const d = Math.hypot(x - this.x, y - this.y);
+    const dur = instant ? 0 : clamp(250 + d * 0.35, 250, 450) * clamp(speed, 0.45, 1);
+    if (!dur || d < 2) { this.place(x, y); return Promise.resolve(); }
+    const sx = this.x, sy = this.y, mx = (sx + x) / 2 + (y - sy) * 0.18, my = (sy + y) / 2 - (x - sx) * 0.18;
+    const t0 = performance.now();
+    const win = this.doc.defaultView!;
+    return new Promise((res) => {
+      const step = (now: number) => {
+        let t = Math.min(1, (now - t0) / dur);
+        t = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const u = 1 - t;
+        this.place(u * u * sx + 2 * u * t * mx + t * t * x, u * u * sy + 2 * u * t * my + t * t * y);
+        if (now - t0 < dur) win.requestAnimationFrame(step); else { this.place(x, y); res(); }
+      };
+      win.requestAnimationFrame(step);
+    });
+  }
+  /** Bay tới khối (cuộn êm nếu khuất). */
+  async goTo(id: string, speed = 1, instant = false) {
+    const el = this.ui.blockEl(id);
+    if (!el) return null;
+    if (!instant) await scrollTo(el, this.ui);
+    const r = this.ui.blockRect(id);
+    if (!r) return el;
+    await this.fly(r.left + r.width * 0.7, r.top + Math.min(18, r.height / 2), speed, instant);
+    return el;
+  }
+}
+
+/** Cuộn êm tới khối nếu nó khuất (hoặc sát mép); chờ cuộn xong. */
+async function scrollTo(el: HTMLElement, ui: EditorUi) {
+  const win = el.ownerDocument.defaultView;
+  if (!win) return;
+  const r = el.getBoundingClientRect();
+  if (r.top >= 48 && r.bottom <= win.innerHeight - 48) return;
+  el.scrollIntoView({ block: r.height > win.innerHeight * 0.7 ? "start" : "center", behavior: prefersReducedMotion(win) ? "auto" : "smooth" });
+  let last = -1, stable = 0;
+  for (let i = 0; i < 40 && stable < 3; i++) {
+    await frames();
+    const top = el.getBoundingClientRect().top;
+    stable = Math.abs(top - last) < 0.5 ? stable + 1 : 0;
+    last = top;
+  }
+  ui.bump();
+}
+
+const setAi = (el: Element | null | undefined, v: string | null) => { if (el) { if (v) el.setAttribute("data-ecx-ai", v); else el.removeAttribute("data-ecx-ai"); } };
+
+/** Đổi giá trị thành chữ ngắn cho "Trước: …". */
+export function fmtValue(v: unknown): string {
+  if (v === undefined || v === null || v === "") return "—";
+  if (typeof v === "boolean") return v ? "bật" : "tắt";
+  if (typeof v === "object") { const s = JSON.stringify(v); return s.length > 36 ? s.slice(0, 35) + "…" : s; }
+  const s = String(v);
+  return s.length > 36 ? s.slice(0, 35) + "…" : s;
+}
+
+const typeNodes = (type: string, level: unknown, md: string): RichNode[] => [
+  type === "heading" ? { type: "heading", attrs: { level: Number(level) || 2 }, content: inlineNodes(md) } : { type: "paragraph", content: inlineNodes(md) },
+];
+
+export class AiStage implements AiFx {
+  private cursor: AiCursor;
+  private paused = false;
+  private stopped = false;
+  private waiters: Array<() => void> = [];
+  private gateWait: ((v: "go" | "stop") => void) | null = null;
+  private speed = 1;
+  private reduced: boolean;
+  private applying = false;
+  private touchedIds = new Set<string>();
+  private cleanups: Array<() => void> = [];
+  private pill: HTMLElement | null = null;
+  session: AiSession | null = null;
+  constructor(private c: StageCtx) {
+    this.reduced = prefersReducedMotion();
+    this.cursor = new AiCursor(document, c.ui);
+  }
+  get ui() { return this.c.ui; }
+  get layer() { return this.cursor.layer; }
+
+  // ----------------------------------------------------------------- vòng đời
+  begin(total: number, session?: AiSession) {
+    this.session = session ?? null;
+    // Nhịp: mỗi op ~0,9 s; nhiều op thì tự nhanh dần để cả đợt ≤ ~8 s
+    this.speed = clamp(8000 / Math.max(1, total) / 900, 0.3, 1);
+    const doc = this.ui.canvasDoc;
+    doc?.documentElement.setAttribute("data-ecx-ai-run", "");
+    if (!this.reduced) this.cursor.show();
+    const store = this.c.store;
+    // Người dùng chen vào: gõ / bấm / kéo (trong khung soạn hoặc bảng của trình soạn) → tạm dừng
+    const onInput = (e: Event) => {
+      if (this.applying) return;
+      const t = e.target as Element | null;
+      if (!t?.closest || t.closest("[data-ecx-ai-ui]")) return;
+      const inCanvas = t.ownerDocument === this.ui.canvasDoc;
+      if (!inCanvas && !t.closest(".ecx-inspector, .ecx-toolbar, .ecx-left, .ecx-context-menu, .ecx-inserter")) return;
+      const own = t.closest?.("[data-ecx-block]")?.getAttribute("data-ecx-block");
+      if (own) this.touchedIds.add(own);
+      for (const id of store.currentIds) this.touchedIds.add(id);
+      this.pause();
+    };
+    const evs = ["keydown", "pointerdown", "dragstart", "paste", "cut"] as const;
+    const docs = [document, doc].filter((d): d is Document => !!d);
+    for (const d of docs) for (const ev of evs) { d.addEventListener(ev, onInput, true); this.cleanups.push(() => d.removeEventListener(ev, onInput, true)); }
+    // Sửa không qua sự kiện (vd phím tắt): khối đổi mà AI không ghi → người sửa
+    let prev = store.getState().docs;
+    const off = store.subscribe(() => {
+      const next = store.getState().docs;
+      if (next === prev) return;
+      if (!this.applying) {
+        for (const [id, d] of Object.entries(next)) {
+          const p = prev[id];
+          if (!p || p.blocks === d.blocks) continue;
+          const old = new Map(flatten(p.blocks).map((b) => [b.id, b]));
+          for (const b of flatten(d.blocks)) if (old.get(b.id) !== b) this.touchedIds.add(b.id);
+        }
+      }
+      prev = next;
+    });
+    this.cleanups.push(off);
+  }
+  end() {
+    for (const f of this.cleanups.splice(0)) f();
+    this.pill?.remove(); this.pill = null;
+    this.ui.setAiGhost(null);
+    this.ui.canvasDoc?.querySelectorAll("[data-ecx-ai]").forEach((e) => e.removeAttribute("data-ecx-ai"));
+    this.ui.canvasDoc?.documentElement.removeAttribute("data-ecx-ai-run");
+    this.layer.querySelectorAll(".ecx-ai-drop, .ecx-ai-plus, .ecx-ai-chip").forEach((e) => e.remove());
+    this.cursor.hide();
+    window.setTimeout(() => this.cursor.remove(), 600);
+  }
+  touched() { return this.touchedIds; }
+
+  // ----------------------------------------------------------------- tạm dừng
+  private pause() {
+    if (this.paused || this.stopped) return;
+    this.paused = true;
+    const l = this.c.labels;
+    const pill = document.createElement("div");
+    pill.className = "ecx-ai-pause";
+    pill.setAttribute("data-ecx-ai-ui", "");
+    pill.setAttribute("role", "status");
+    pill.innerHTML = `<span></span><button type="button" data-act="go"></button><button type="button" data-act="stop"></button>`;
+    (pill.firstChild as HTMLElement).textContent = l.aiOpsPaused;
+    (pill.querySelector("[data-act=go]") as HTMLElement).textContent = l.aiOpsResume;
+    (pill.querySelector("[data-act=stop]") as HTMLElement).textContent = l.aiOpsStop;
+    pill.addEventListener("click", (e) => { const a = (e.target as HTMLElement).getAttribute("data-act"); if (a === "go") this.resume(); else if (a === "stop") this.stop(); });
+    document.body.appendChild(pill);
+    this.pill = pill;
+  }
+  resume() { this.paused = false; this.pill?.remove(); this.pill = null; this.waiters.splice(0).forEach((w) => w()); this.gateWait?.("go"); this.gateWait = null; }
+  stop() { this.stopped = true; this.resume(); }
+  get isPaused() { return this.paused; }
+  private async alive() { while (this.paused && !this.stopped) await new Promise<void>((r) => this.waiters.push(r)); }
+  private async wait(ms: number) {
+    if (this.reduced) return;
+    await this.alive();
+    await new Promise((r) => setTimeout(r, ms * this.speed));
+    await this.alive();
+  }
+  async gate(): Promise<"go" | "stop"> {
+    if (this.paused && !this.stopped) await new Promise<void>((r) => this.waiters.push(r));
+    return this.stopped ? "stop" : "go";
+  }
+
+  // ----------------------------------------------------------------- một op
+  async perform(op: AiOp, _i: number, _n: number, apply: () => AiApplied | null): Promise<AiApplied | null> {
+    const run = () => { this.applying = true; try { return apply(); } finally { this.applying = false; } };
+    try {
+      if (this.reduced) {
+        const r = run();
+        if (r) await this.flash(r.ids);
+        return r;
+      }
+      switch (op.op) {
+        case "insert": case "duplicate": case "wrap": return await this.insert(op, run);
+        case "move": return await this.move(op, run);
+        case "remove": return await this.remove(op, run);
+        case "text": return await this.text(op, run);
+        default: return await this.attrs(op, run);
+      }
+    } finally {
+      this.layer.querySelectorAll(".ecx-ai-drop, .ecx-ai-plus, .ecx-ai-chip").forEach((e) => e.remove());
+      this.cursor.grab(false);
+    }
+  }
+
+  /** Reduced motion: chỉ nháy viền 1 lần. */
+  private async flash(ids: string[]) {
+    await frames(2);
+    const els = ids.map((id) => this.ui.blockEl(id));
+    els.forEach((e) => setAi(e, "flash"));
+    await new Promise((r) => setTimeout(r, 650));
+    els.forEach((e) => { if (e?.getAttribute("data-ecx-ai") === "flash") setAi(e, null); });
+  }
+
+  private async blockAppears(id: string) {
+    for (let i = 0; i < 20; i++) { const el = this.ui.blockEl(id); if (el) return el; await frames(); }
+    return null;
+  }
+
+  /** Vị trí khe thả (toạ độ màn hình) trước khi áp: giữa hai khối kề nhau của danh sách cha. */
+  private gap(parentId: string | null, index: number, ids: string[] = []): { x: number; y: number; w: number } | null {
+    const { store, ui } = this.c;
+    const docs = store.getState().docs;
+    const list: BNode[] = parentId ? store.block(parentId)?.content ?? [] : docs[store.activeDocId]?.blocks ?? [];
+    const rest = list.filter((b) => !ids.includes(b.id));
+    const shift = list.slice(0, index).filter((b) => ids.includes(b.id)).length;
+    const i = clamp(index - shift, 0, rest.length);
+    const prev = rest[i - 1] && ui.blockRect(rest[i - 1].id), next = rest[i] && ui.blockRect(rest[i].id);
+    if (prev) return { x: prev.left, y: prev.bottom + 3, w: prev.width };
+    if (next) return { x: next.left, y: next.top - 3, w: next.width };
+    const p = parentId && ui.blockRect(parentId);
+    return p ? { x: p.left, y: p.top + 6, w: p.width } : null;
+  }
+
+  private mark(cls: string, x: number, y: number, w = 0): HTMLElement {
+    const e = document.createElement("div");
+    e.className = cls;
+    e.style.transform = `translate3d(${x}px,${y}px,0)`;
+    if (w) e.style.width = `${w}px`;
+    this.layer.appendChild(e);
+    return e;
+  }
+
+  private async typeInto(set: (nodes: RichNode[] | null) => void, type: string, level: unknown, md: string) {
+    const total = clamp(md.length * 14, 220, 1100);
+    const t0 = performance.now();
+    while (true) {
+      await this.alive();
+      const p = Math.min(1, (performance.now() - t0) / (total * this.speed));
+      set(typeNodes(type, level, md.slice(0, Math.max(1, Math.ceil(md.length * p)))));
+      if (p >= 1 || this.stopped) break;
+      await frames(2);
+    }
+  }
+
+  private async insert(op: AiOp, run: () => AiApplied | null) {
+    const { store, ui } = this.c;
+    const spec = op.op === "insert" ? op.block : null;
+    const parentId = op.op === "insert" ? op.parent ?? null : null;
+    const docId = (parentId && store.locate(parentId)?.docId) || store.activeDocId;
+    let index = op.op === "insert" && Number.isInteger(op.index) ? op.index! : (parentId ? store.block(parentId)?.content?.length : store.getState().docs[docId]?.blocks.length) ?? 0;
+    let anchor: string | null = null;
+    if (op.op === "duplicate") { const loc = store.locate(op.id); anchor = op.id; if (loc) { index = loc.index + 1; } }
+    const loc = anchor ? store.locate(anchor) : null;
+    const g = this.gap(loc ? loc.parent?.id ?? null : parentId, index);
+    if (anchor) await this.cursor.goTo(anchor, this.speed);
+    if (g) {
+      await this.cursor.fly(g.x + g.w / 2 + 14, g.y + 10, this.speed);
+      const plus = this.mark("ecx-ai-plus", g.x + g.w / 2 - 13, g.y - 13);
+      plus.textContent = "+";
+      await this.wait(420);
+      plus.remove();
+    }
+    // Khối chữ: chạy chữ như khối nháp (ai-ghost), rồi chèn khối thật
+    const typed = !!spec && kindOf(spec.type) === "text" && typeof spec.text === "string" && spec.text.length > 0;
+    if (typed) {
+      const ghost = { docId, parentId, index, nodes: [] as RichNode[], writing: true };
+      await this.typeInto((nodes) => ui.setAiGhost({ ...ghost, nodes: nodes ?? [] }), spec!.type, spec!.attrs?.level, spec!.text!);
+      ui.setAiGhost(null);
+    }
+    const r = run();
+    if (!r) return null;
+    const el = await this.blockAppears(r.ids[0]);
+    if (el) {
+      const br = ui.blockRect(r.ids[0]);
+      if (br) void this.cursor.fly(br.left + Math.min(60, br.width / 2), br.top + 10, this.speed);
+      setAi(el, "focus");
+      if (!typed) {
+        const isMedia = kindOf(el.getAttribute("data-type") ?? "") === "atom";
+        if (isMedia) setAi(el, "skel");
+        el.animate?.([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 260 * this.speed + 40, easing: "cubic-bezier(.2,.8,.2,1)" });
+        if (isMedia) { await this.wait(420); setAi(el, "focus"); el.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 300 * this.speed + 40 }); }
+      }
+      await this.wait(typed ? 300 : 360);
+      setAi(el, null);
+    }
+    return r;
+  }
+
+  private async move(op: Extract<AiOp, { op: "move" }>, run: () => AiApplied | null) {
+    const { store } = this.c;
+    const ids = op.ids;
+    const el = await this.cursor.goTo(ids[0], this.speed);
+    if (el) { setAi(el, "lift"); this.cursor.grab(true); await this.wait(220); }
+    const g = this.gap(op.parent ?? null, Number.isInteger(op.index) ? op.index : 0, ids);
+    if (g) {
+      const line = this.mark("ecx-ai-drop", g.x, g.y - 1.5, g.w);
+      await this.cursor.fly(g.x + g.w * 0.7, g.y + 8, this.speed);
+      await this.wait(120);
+      line.remove();
+    }
+    void store;
+    const r = run();
+    if (!r) { setAi(el, null); return null; }
+    await this.wait(340);
+    for (const id of r.ids) setAi(this.ui.blockEl(id), null);
+    this.cursor.grab(false);
+    return r;
+  }
+
+  private async remove(op: Extract<AiOp, { op: "remove" }>, run: () => AiApplied | null) {
+    const { ui } = this.c;
+    const els = op.ids.map((id) => ui.blockEl(id));
+    await this.cursor.goTo(op.ids[0], this.speed);
+    els.forEach((e) => setAi(e, "del"));
+    await this.wait(520);
+    const rect = (() => {
+      const rs = op.ids.map((id) => ui.blockRect(id)).filter((r): r is DOMRect => !!r);
+      if (!rs.length) return null;
+      const top = Math.min(...rs.map((r) => r.top)), bottom = Math.max(...rs.map((r) => r.bottom));
+      return { left: rs[0].left, top, width: rs[0].width, height: bottom - top };
+    })();
+    const snippet = (els[0]?.textContent ?? "").trim().slice(0, 40);
+    const r = run();
+    if (!r) { els.forEach((e) => setAi(e, null)); return null; }
+    if (rect) {
+      const l = this.c.labels;
+      const bar = this.mark("ecx-ai-delbar", rect.left, rect.top, rect.width);
+      bar.setAttribute("data-ecx-ai-ui", "");
+      bar.innerHTML = `<i></i><span></span><button type="button"></button>`;
+      (bar.querySelector("span") as HTMLElement).textContent = `${l.aiOpsDeleted}${snippet ? `: “${snippet}${snippet.length >= 40 ? "…" : ""}”` : ""}`;
+      const restore = bar.querySelector("button") as HTMLElement;
+      restore.textContent = l.aiOpsRestore;
+      restore.addEventListener("click", () => { const ch = this.session?.changes.find((x) => x.kind === "remove" && x.blockId === op.ids[0]); if (ch) this.session?.restore?.(ch); bar.remove(); });
+      const tint = bar.querySelector("i") as HTMLElement;
+      tint.style.height = `${Math.max(30, rect.height)}px`;
+      tint.animate?.([{ transform: "scaleY(1)", opacity: 0.7 }, { transform: `scaleY(${30 / Math.max(30, rect.height)})`, opacity: 0.0 }], { duration: 260 * this.speed + 30, easing: "ease-in", fill: "forwards", });
+      bar.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: "backwards" });
+      window.setTimeout(() => bar.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).finished.then(() => bar.remove(), () => bar.remove()), 2600);
+    }
+    await this.wait(300);
+    return r;
+  }
+
+  private async text(op: Extract<AiOp, { op: "text" }>, run: () => AiApplied | null) {
+    const { store, ui } = this.c;
+    const loc = store.locate(op.id);
+    const el = await this.cursor.goTo(op.id, this.speed);
+    setAi(el, "focus");
+    if (loc && typeof op.markdown === "string" && op.markdown) {
+      const ghost = { docId: loc.docId, parentId: loc.parent?.id ?? null, index: loc.index, replaces: op.id, nodes: [] as RichNode[], writing: true };
+      await this.typeInto((nodes) => ui.setAiGhost({ ...ghost, nodes: nodes ?? [] }), loc.block.type, loc.block.attrs.level, op.markdown);
+      ui.setAiGhost(null);
+    }
+    const r = run();
+    await this.wait(260);
+    setAi(this.ui.blockEl(op.id), null);
+    return r;
+  }
+
+  /** Thuộc tính: mở Inspector đúng khối + đúng tab, ô đổi sáng + "Trước: …". */
+  private async attrs(op: AiOp, run: () => AiApplied | null) {
+    const { store, ui, labels } = this.c;
+    const id = (op as { id?: string }).id!;
+    const el = await this.cursor.goTo(id, this.speed);
+    setAi(el, "focus");
+    ui.selectBlock?.(id);
+    ui.openInspector?.();
+    const predicted = predictTab(op);
+    ui.requestInspectorTab(predicted);
+    await this.wait(180);
+    const before = store.block(id);
+    void before;
+    const r = run();
+    if (!r) { setAi(el, null); return null; }
+    const newId = r.ids[0];
+    if (newId !== id) ui.selectBlock?.(newId);
+    if (r.tab && r.tab !== predicted) ui.requestInspectorTab(r.tab);
+    await frames(3);
+    const key = (r.keys ?? []).find((k) => k !== "style") ?? r.keys?.[0] ?? "";
+    const field = this.findField(key, r.keys ?? []);
+    setAi(this.ui.blockEl(newId) ?? el, "fix");
+    if (field) {
+      field.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+      await frames(2);
+      const fr = field.getBoundingClientRect();
+      await this.cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), this.speed);
+      setAi(field, "hl");
+      const prev = r.before ? (key.includes(".") ? pathGet(r.before.style, key) : r.before[key]) : undefined;
+      const chip = this.mark("ecx-ai-chip", fr.left + 8, fr.bottom - 2);
+      chip.textContent = `${labels.aiOpsBefore}: ${fmtValue(prev)}`;
+      await this.wait(650);
+      setAi(field, null);
+      chip.remove();
+    } else await this.wait(480);
+    setAi(this.ui.blockEl(newId) ?? el, null);
+    return r;
+  }
+
+  private findField(key: string, keys: string[]): HTMLElement | null {
+    const root = document.querySelector(".ecx-inspector");
+    if (!root) return null;
+    for (const k of [key, ...keys, key.split(".")[0]]) {
+      if (!k) continue;
+      const w = root.querySelector<HTMLElement>(`[data-ecx-key="${CSS.escape(k)}"]`);
+      const f = (w?.firstElementChild as HTMLElement | null) ?? w;
+      if (f) return f;
+    }
+    return root.querySelector<HTMLElement>(".ecx-panel");
+  }
+}
+
+const SPACING = ["padding", "margin", "gap", "width", "maxWidth", "minHeight", "zIndex", "order", "customCss"];
+export function predictTab(op: AiOp): "settings" | "style" | "advanced" {
+  switch (op.op) {
+    case "style": return Object.keys(op.parts).every((k) => SPACING.includes(k.split(".")[0])) ? "advanced" : "style";
+    case "blockStyle": return "style";
+    case "bind": return "advanced";
+    case "set": return Object.keys(op.attrs).every((k) => k === "anchor" || k === "className") ? "advanced" : "settings";
+    default: return "settings";
+  }
+}
