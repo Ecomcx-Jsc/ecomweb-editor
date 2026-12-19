@@ -84,13 +84,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   );
 });
 
-export const Checkbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: ReactNode }>(function Checkbox({ label, className, ...rest }, ref) {
-  return <label className={cx("ek-check", className)}><input ref={useKitRef(ref)} type="checkbox" {...rest} />{label}</label>;
+export const Checkbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: ReactNode; "data-ecx-key"?: string }>(function Checkbox({ label, className, "data-ecx-key": ecxKey, ...rest }, ref) {
+  return <label className={cx("ek-check", className)} data-ecx-key={ecxKey}><input ref={useKitRef(ref)} type="checkbox" {...rest} />{label}</label>;
 });
 
 /** Ô có nhãn phía trên (và gợi ý phía dưới): bọc một TextInput / Textarea / Select. */
-export function Field({ label, hint, className, children }: { label: ReactNode; hint?: ReactNode; className?: string; children: ReactNode }) {
-  return <label ref={useKitRef<HTMLLabelElement>(undefined)} className={cx("ek-field", className)}><span className="ek-field-label">{label}</span>{children}{hint && <span>{hint}</span>}</label>;
+export function Field({ label, hint, className, children, "data-ecx-key": ecxKey }: { label: ReactNode; hint?: ReactNode; className?: string; children: ReactNode; "data-ecx-key"?: string }) {
+  return <label ref={useKitRef<HTMLLabelElement>(undefined)} className={cx("ek-field", className)} data-ecx-key={ecxKey}><span className="ek-field-label">{label}</span>{children}{hint && <span>{hint}</span>}</label>;
 }
 
 /** Gợi ý chọn nhanh (bấm để điền / chạy). `pressed` = đang chọn. */

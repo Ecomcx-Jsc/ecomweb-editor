@@ -42,10 +42,10 @@ export function controlOf(spec: BlockAttrSpec): NonNullable<BlockAttrSpec["contr
   }
 }
 
-export function Field({ label, children, group }: { label: string; children: ReactNode; group?: boolean }) {
+export function Field({ label, children, group, "data-ecx-key": ecxKey }: { label: string; children: ReactNode; group?: boolean; "data-ecx-key"?: string }) {
   // Nhiều nút (chọn phân đoạn): không bọc <label> — bấm vào chữ nhãn sẽ bấm luôn nút đầu tiên
-  if (group) return <div className="ecx-field" role="group" aria-label={label}><span className="ecx-field-label">{label}</span>{children}</div>;
-  return <label className="ecx-field"><span className="ecx-field-label">{label}</span>{children}</label>;
+  if (group) return <div className="ecx-field" role="group" aria-label={label} data-ecx-key={ecxKey}><span className="ecx-field-label">{label}</span>{children}</div>;
+  return <label className="ecx-field" data-ecx-key={ecxKey}><span className="ecx-field-label">{label}</span>{children}</label>;
 }
 
 /** Lựa chọn lấy từ ứng dụng (host.choices); null = ứng dụng không cung cấp → ô gõ tay. */

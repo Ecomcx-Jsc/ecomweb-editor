@@ -101,7 +101,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
   const overlayFields = (
     <>
       {!cover && (
-        <Row label={t.overlayType}>
+        <Row k="background.overlay" label={t.overlayType}>
           <div role="radiogroup" aria-label={t.overlayType} className="ecx-seg is-text">
             {(["color", "gradient", "image"] as const).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={ovShown === k} tabIndex={ovShown === k ? 0 : -1} className={cx("ecx-seg-btn", ovShown === k && "is-active")} onClick={() => setOvTab(k)}>{b.bg[k]}</button>
@@ -110,9 +110,9 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
         </Row>
       )}
       {(cover || ovShown === "color") && <ColorInput label={t.overlay} value={overlay} onChange={setOverlay} />}
-      {!cover && ovShown === "gradient" && <Row label={b.bg.gradient}><GradientField value={bg.overlayGradient} onChange={(g) => setBg({ overlayGradient: g, overlayOpacity: g ? bg.overlayOpacity : undefined })} /></Row>}
+      {!cover && ovShown === "gradient" && <Row k="background.overlayGradient" label={b.bg.gradient}><GradientField value={bg.overlayGradient} onChange={(g) => setBg({ overlayGradient: g, overlayOpacity: g ? bg.overlayOpacity : undefined })} /></Row>}
       {!cover && ovShown === "image" && (
-        <Row label={t.image}>
+        <Row k="background.overlayImage" label={t.image}>
           <div className="ecx-bg-actions">
             {host.media && <Button onClick={pickOverlayImage}>{bg.overlayImage ? t.replace : t.choose}</Button>}
             {bg.overlayImage && <Button onClick={() => setBg({ overlayImage: undefined })}>{t.remove}</Button>}
@@ -120,7 +120,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
         </Row>
       )}
       {!cover && hasOv && (
-        <Row label={t.overlayBlend}>
+        <Row k="background.overlayBlend" label={t.overlayBlend}>
           <Select aria-label={t.overlayBlend} value={bg.overlayBlend ?? ""} onChange={(e) => setBg({ overlayBlend: e.target.value || undefined })}>
             <option value="">{t.blendNormal}</option>
             {BLENDS.map((x) => <option key={x} value={x}>{(t as Record<string, string>)[`blend_${x.replace(/-/g, "_")}`] ?? x}</option>)}
@@ -128,7 +128,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
         </Row>
       )}
       {(hasOv || (cover && attrs.src)) && (
-        <Row label={`${t.opacity}: ${opacity}%`}>
+        <Row k="background.overlayOpacity" label={`${t.opacity}: ${opacity}%`}>
           <input type="range" min={0} max={100} step={5} value={opacity} aria-label={t.opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
         </Row>
       )}
@@ -147,7 +147,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
         </>
       ) : (
         <>
-          <Row label={b.bg.type}>
+          <Row k="background" label={b.bg.type}>
             <div role="radiogroup" aria-label={b.bg.type} className="ecx-seg is-text">
               {(["color", "gradient", "image"] as const).filter((k) => k !== "gradient" || allow("gradient") || kind === "gradient").map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{b.bg[k]}</button>
@@ -161,10 +161,10 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
               {legacy && !style.color?.background && <p className="ecx-muted">{b.bg.legacy}</p>}
             </>
           )}
-          {kind === "gradient" && <Row label={b.bg.gradient} device={device} overrides={overridesOf(style.gradient, device)}><GradientField value={deviceValue(style.gradient, device)} onChange={(g) => commitStyle({ ...style, gradient: withDevice(style.gradient, device, g) })} /></Row>}
+          {kind === "gradient" && <Row k="gradient" label={b.bg.gradient} device={device} overrides={overridesOf(style.gradient, device)}><GradientField value={deviceValue(style.gradient, device)} onChange={(g) => commitStyle({ ...style, gradient: withDevice(style.gradient, device, g) })} /></Row>}
           {kind === "image" && (
             <>
-              <Row label={t.image} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.image, device)}>
+              <Row k="background.image" label={t.image} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.image, device)}>
                 <div className="ecx-bg-image">
                   {(image ?? inherited) && <img src={image ?? inherited} alt="" className={cx("ecx-bg-thumb", !image && "is-inherited")} style={{ objectPosition: focal ?? bg.position?.base ?? "50% 50%" }} />}
                   <div className="ecx-bg-actions">
@@ -179,7 +179,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
                 </div>
               </Row>
               {!cover && (
-                <Row label={t.video}>
+                <Row k="background.video" label={t.video}>
                   <TextInput type="url" inputMode="url" aria-label={t.video} placeholder="/uploads/video.mp4" value={bg.video ?? ""} onChange={(e) => setBg({ video: e.target.value.trim() || undefined })} />
                   <p className="ecx-field-help">{t.videoHint}</p>
                 </Row>
@@ -187,12 +187,12 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
               {hasImage && (
                 <>
                   {!cover && (
-                    <Row label={t.size} device={device} overrides={overridesOf(bg.size, device)}>
+                    <Row k="background.size" label={t.size} device={device} overrides={overridesOf(bg.size, device)}>
                       <Seg label={t.size} value={bg.size?.[device]} onChange={(v) => setAt("size", v)}
                         options={[["cover", t.cover, t.cover_help], ["contain", t.contain, t.contain_help], ["auto", t.auto, t.auto_help]]} />
                     </Row>
                   )}
-                  <Row label={t.focal} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.position, device)}>
+                  <Row k="background.position" label={t.focal} device={cover ? undefined : device} overrides={cover ? undefined : overridesOf(bg.position, device)}>
                     <div role="radiogroup" aria-label={t.focal} className="ecx-bg-focal">
                       {POSITIONS.map((p, i) => {
                         const on = (focal ?? (cover || device === "base" ? "50% 50%" : undefined)) === p;
@@ -202,17 +202,17 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
                       })}
                     </div>
                   </Row>
-                  {!cover && <Checkbox checked={!!bg.repeat} onChange={(e) => setBg({ repeat: e.target.checked || undefined })} label={t.repeat} />}
-                  <Checkbox checked={cover ? !!attrs.fixed : !!bg.fixed} onChange={(e) => (cover ? setAttrs({ fixed: e.target.checked || undefined }) : setBg({ fixed: e.target.checked || undefined }))} label={t.fixed} />
+                  {!cover && <Checkbox data-ecx-key="background.repeat" checked={!!bg.repeat} onChange={(e) => setBg({ repeat: e.target.checked || undefined })} label={t.repeat} />}
+                  <Checkbox data-ecx-key="background.fixed" checked={cover ? !!attrs.fixed : !!bg.fixed} onChange={(e) => (cover ? setAttrs({ fixed: e.target.checked || undefined }) : setBg({ fixed: e.target.checked || undefined }))} label={t.fixed} />
                   {!cover && (
                     <>
-                      <Row label={`${t.imageOpacity}: ${bg.imageOpacity ?? 100}%`}>
+                      <Row k="background.imageOpacity" label={`${t.imageOpacity}: ${bg.imageOpacity ?? 100}%`}>
                         <input type="range" min={0} max={100} step={5} value={bg.imageOpacity ?? 100} aria-label={t.imageOpacity} onChange={(e) => setBg({ imageOpacity: Number(e.target.value) >= 100 ? undefined : Number(e.target.value) })} />
                       </Row>
-                      <Row label={`${t.imageBlur}: ${bg.imageBlur ?? 0}px`}>
+                      <Row k="background.imageBlur" label={`${t.imageBlur}: ${bg.imageBlur ?? 0}px`}>
                         <input type="range" min={0} max={40} step={1} value={bg.imageBlur ?? 0} aria-label={t.imageBlur} onChange={(e) => setBg({ imageBlur: Number(e.target.value) || undefined })} />
                       </Row>
-                      <Row label={t.imageBlend}>
+                      <Row k="background.imageBlend" label={t.imageBlend}>
                         <Select aria-label={t.imageBlend} value={bg.imageBlend ?? ""} onChange={(e) => setBg({ imageBlend: e.target.value || undefined })}>
                           <option value="">{t.blendNormal}</option>
                           {BLENDS.map((x) => <option key={x} value={x}>{(t as Record<string, string>)[`blend_${x.replace(/-/g, "_")}`] ?? x}</option>)}

@@ -264,8 +264,8 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           {colorAt("color.text", t.style_text)}
           {/* Khối có ô Nền: màu nền / nền chuyển màu sửa ở đó (một chỗ) */}
           {!groups.has("background") && colorAt("color.background", t.style_background)}
-          {!groups.has("background") && fxOk && allow("gradient") && <Row label={lt.gradient} device={device} overrides={overridesOf(rawOf("gradient"), device)} onReset={has(["gradient"]) ? () => reset(["gradient"]) : undefined}>{dim("gradient", <GradientField value={shown("gradient")} onChange={(v) => set("gradient", v)} />)}</Row>}
-          {allow("textGradient") && <Row label={t.style_textGradient} device={device} overrides={overridesOf(rawOf("textGradient"), device)} onReset={has(["textGradient"]) ? () => reset(["textGradient"]) : undefined}>{dim("textGradient", <GradientField value={shown("textGradient")} onChange={(v) => set("textGradient", v)} />)}</Row>}
+          {!groups.has("background") && fxOk && allow("gradient") && <Row k="gradient" label={lt.gradient} device={device} overrides={overridesOf(rawOf("gradient"), device)} onReset={has(["gradient"]) ? () => reset(["gradient"]) : undefined}>{dim("gradient", <GradientField value={shown("gradient")} onChange={(v) => set("gradient", v)} />)}</Row>}
+          {allow("textGradient") && <Row k="textGradient" label={t.style_textGradient} device={device} overrides={overridesOf(rawOf("textGradient"), device)} onReset={has(["textGradient"]) ? () => reset(["textGradient"]) : undefined}>{dim("textGradient", <GradientField value={shown("textGradient")} onChange={(v) => set("textGradient", v)} />)}</Row>}
           {/* Khối chứa: màu liên kết của nội dung bên trong (Đoạn / Tiêu đề có mục Liên kết riêng) */}
           {container && allow("link") && colorAt("link.color", t.style_link)}
           {container && !hoverOk && allow("linkHover") && colorAt("link.hover", t.style_linkHover)}
@@ -302,8 +302,8 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
         <StateTabs show={hoverOk} value={borderState} onChange={setBorderState}>
         {hoverOk && borderState === "hover" ? <>
           {colorAt("hover.border.color", t.style_borderColor)}
-          <Row label={lt.shadow} device={device} overrides={overridesOf(rawOf("hover.shadow"), device)}>{dim("hover.shadow", shadowSelect(shown("hover.shadow"), (v) => set("hover.shadow", v), `${lt.hover} ${lt.shadow}`, false))}</Row>
-          <Checkbox checked={!!shown("hover.lift")} onChange={(e) => set("hover.lift", e.target.checked ? true : device !== "base" && effectiveValue(rawOf("hover.lift"), "base") ? false : undefined)} label={lt.lift} />
+          <Row k="hover.shadow" label={lt.shadow} device={device} overrides={overridesOf(rawOf("hover.shadow"), device)}>{dim("hover.shadow", shadowSelect(shown("hover.shadow"), (v) => set("hover.shadow", v), `${lt.hover} ${lt.shadow}`, false))}</Row>
+          <Checkbox data-ecx-key="hover.lift" checked={!!shown("hover.lift")} onChange={(e) => set("hover.lift", e.target.checked ? true : device !== "base" && effectiveValue(rawOf("hover.lift"), "base") ? false : undefined)} label={lt.lift} />
         </> : <>
           {(groups.has("border") || has(["border", "radius"])) && <>
             {allow("borderWidth") && <FourInput label={t.style_borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={shown("border.width")} inherited={inherited("border.width")} device={device} overrides={overridesOf(rawOf("border.width"), device)} max={20} units={["px", "em", "rem"]} onReset={has(["border.width"]) ? () => reset(["border.width"]) : undefined} onChange={(v) => set("border.width", v)} />}
@@ -329,7 +329,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
       </Section>}
 
       {part === "advanced" && fxOk && allow("sticky") && <Section title={lt.sticky} modified={!!style.position} defaultOpen={!!style.position}>
-        <Checkbox checked={!!style.position} onChange={(e) => set("position", e.target.checked ? { type: "sticky" } : undefined)} label={lt.sticky} />
+        <Checkbox data-ecx-key="position" checked={!!style.position} onChange={(e) => set("position", e.target.checked ? { type: "sticky" } : undefined)} label={lt.sticky} />
       </Section>}
 
       {part === "advanced" && allow("audience") && <Section title={lt.audience} modified={!!style.audience} defaultOpen={!!style.audience} onReset={() => set("audience", undefined)}>

@@ -35,7 +35,7 @@ export function PlaceTransformPanels({ style, device, commit, allow = () => true
     const v = own(tr?.[key], device), inh = inherit(tr?.[key], device);
     const shown = v ?? inh ?? (key === "scale" ? 1 : 0);
     return (
-      <Row key={key} label={label} device={device} overrides={overridesOf(tr?.[key], device)} onReset={v !== undefined ? () => setTr({ [key]: put(tr?.[key], device, undefined) }) : undefined}>
+      <Row k={`transform.${key}`} label={label} device={device} overrides={overridesOf(tr?.[key], device)} onReset={v !== undefined ? () => setTr({ [key]: put(tr?.[key], device, undefined) }) : undefined}>
         <div className="ecx-unit-row">
           <input type="range" className="ecx-range" min={min} max={max} step={step} aria-label={label} value={shown} onChange={(e) => setTr({ [key]: put(tr?.[key], device, Number(e.target.value)) })} />
           <span className="ecx-range-value">{shown}{unit}{v === undefined && inh !== undefined ? ` (${t.inheritedValue})` : ""}</span>
@@ -44,19 +44,19 @@ export function PlaceTransformPanels({ style, device, commit, allow = () => true
     );
   };
   const len = (key: "x" | "y", label: string) => (
-    <Row key={key} label={label} device={device} overrides={overridesOf(tr?.[key], device)}>
+    <Row k={`transform.${key}`} label={label} device={device} overrides={overridesOf(tr?.[key], device)}>
       <UnitInput label={label} value={own(tr?.[key], device)} placeholder={inherit(tr?.[key], device)} max={300} onChange={(v) => setTr({ [key]: put(tr?.[key], device, v) })} />
     </Row>
   );
   const side = (k: "top" | "right" | "bottom" | "left", label: string) => (
-    <Row key={k} label={label} device={device} overrides={overridesOf(place?.[k], device)}>
+    <Row k={`place.${k}`} label={label} device={device} overrides={overridesOf(place?.[k], device)}>
       <UnitInput label={`${t.placeTitle}: ${label}`} value={own(place?.[k], device)} placeholder={inherit(place?.[k], device)} max={400} onChange={(v) => setPlace({ [k]: put(place?.[k], device, v) })} />
     </Row>
   );
   return (
     <>
       {allow("place") && <Section title={t.placeTitle} modified={!!place} defaultOpen={!!place} onReset={() => setPlace(null)} summary={place ? (t as Record<string, string>)[`placeType${place.type[0].toUpperCase()}${place.type.slice(1)}`] : undefined}>
-        <Row label={t.placeType}>
+        <Row k="place.type" label={t.placeType}>
           <Seg label={t.placeType} value={place?.type} options={[...PLACE_TYPES.map((p): [typeof p, string, string] => { const l = (t as Record<string, string>)[`placeType${p[0].toUpperCase()}${p.slice(1)}`]; return [p, l, l]; })]} onChange={(v) => (v ? setPlace({ type: v }) : setPlace(null))} />
         </Row>
         {place && <>{side("top", t.placeTop)}{side("right", t.placeRight)}{side("bottom", t.placeBottom)}{side("left", t.placeLeft)}<p className="ecx-field-help">{place.type === "absolute" ? t.placeHelpAbsolute : place.type === "fixed" ? t.placeHelpFixed : t.placeHelpRelative}</p></>}
@@ -68,7 +68,7 @@ export function PlaceTransformPanels({ style, device, commit, allow = () => true
         {num("skewY", t.skewY, -45, 45, 1, "°")}
         {len("x", t.moveX)}
         {len("y", t.moveY)}
-        <Row label={t.origin}>
+        <Row k="transform.origin" label={t.origin}>
           <Select aria-label={t.origin} value={tr?.origin ?? "center"} onChange={(e) => setTr({ origin: e.target.value === "center" ? undefined : e.target.value })}>
             {TRANSFORM_ORIGINS.map((o) => <option key={o} value={o}>{(t as Record<string, string>)[`origin_${o.replace(" ", "_")}`]}</option>)}
           </Select>

@@ -124,7 +124,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {styled && <StyleTab type={first.type} style={first.attrs.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="advanced"
                 structure={single && TAGGED.has(first.type) && (
-                  <Row label={t.htmlTag} onReset={first.attrs.tagName ? () => setAttrs({ tagName: undefined }) : undefined}>
+                  <Row k="tagName" label={t.htmlTag} onReset={first.attrs.tagName ? () => setAttrs({ tagName: undefined }) : undefined}>
                     <Select aria-label={t.htmlTag} value={String(first.attrs.tagName ?? "div")} onChange={(e) => setAttrs({ tagName: e.target.value === "div" ? undefined : e.target.value })}>
                       {CONTAINER_TAGS.map((x) => <option key={x} value={x}>{x}</option>)}
                     </Select>
@@ -132,8 +132,8 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
                 )} />}
               {nodes.length === 1 && allowCtl("advanced") && (allowCtl("anchor") || allowCtl("className")) && (
                 <Section title={t.advanced} defaultOpen>
-                  {allowCtl("anchor") && <Field label={attrName("anchor", labels.lang) ?? "anchor"}><TextInput value={String(first.attrs.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>}
-                  {allowCtl("className") && <Field label={attrName("className", labels.lang) ?? "className"}><TextInput value={String(first.attrs.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>}
+                  {allowCtl("anchor") && <Field data-ecx-key="anchor" label={attrName("anchor", labels.lang) ?? "anchor"}><TextInput value={String(first.attrs.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>}
+                  {allowCtl("className") && <Field data-ecx-key="className" label={attrName("className", labels.lang) ?? "className"}><TextInput value={String(first.attrs.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>}
                 </Section>
               )}
               {single && <OverrideKeySection block={first} setAttrs={setAttrs} />}
@@ -188,7 +188,7 @@ function ControlFields({ panel, attrs, setAttrs }: { panel: BlockPanel; attrs: R
         // Kiểu chỉ có ô (content 1.23): giá trị không hợp lệ (controlValue) được báo, vẫn giữ để người soạn sửa
         const invalid = v !== undefined && v !== "" && controlValue(spec, v) === undefined;
         if (spec.type === "boolean") return (
-          <Checkbox key={name} checked={v === true} onChange={(e) => set(e.target.checked || undefined)} label={label} />
+          <Checkbox key={name} data-ecx-key={name} checked={v === true} onChange={(e) => set(e.target.checked || undefined)} label={label} />
         );
         if (spec.type === "string" || spec.type === "url" || spec.type === "textarea" || spec.type === "datetime") return (
           <Field key={name} label={label}>

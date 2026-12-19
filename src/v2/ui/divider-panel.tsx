@@ -28,7 +28,7 @@ export function DividerSection({ attrs, setAttrs }: { attrs: Record<string, unkn
     const d = div[s];
     return (
       <div className="ecx-divider-side" data-ecx-divider={s} key={s}>
-        <Row label={s === "top" ? t.dividerTop : t.dividerBottom}>
+        <Row k={`divider.${s}`} label={s === "top" ? t.dividerTop : t.dividerBottom}>
           <div role="radiogroup" aria-label={s === "top" ? t.dividerTop : t.dividerBottom} className="ecx-divider-shapes" onKeyDown={rovingKeys}>
             <button type="button" role="radio" aria-checked={!d} tabIndex={!d ? 0 : -1} className={cx("ecx-divider-shape", !d && "is-active")} onClick={() => patch(s, null)}>{t.dividerNone}</button>
             {DIVIDER_SHAPES.map((shape) => (
@@ -40,11 +40,11 @@ export function DividerSection({ attrs, setAttrs }: { attrs: Record<string, unkn
         </Row>
         {d && (
           <>
-            <ColorInput label={t.dividerColor} value={d.color} onChange={(c) => patch(s, { color: c ?? "white" })} />
-            <Row label={`${t.dividerHeight}: ${d.height ?? 80}px`}>
+            <div data-ecx-key={`divider.${s}.color`}><ColorInput label={t.dividerColor} value={d.color} onChange={(c) => patch(s, { color: c ?? "white" })} /></div>
+            <Row k={`divider.${s}.height`} label={`${t.dividerHeight}: ${d.height ?? 80}px`}>
               <input type="range" className="ecx-range" min={10} max={300} step={5} aria-label={t.dividerHeight} value={d.height ?? 80} onChange={(e) => patch(s, { height: Number(e.target.value) })} />
             </Row>
-            <Checkbox checked={!!d.flip} onChange={(e) => patch(s, { flip: e.target.checked ? true : undefined })} label={t.dividerFlip} />
+            <Checkbox data-ecx-key={`divider.${s}.flip`} checked={!!d.flip} onChange={(e) => patch(s, { flip: e.target.checked ? true : undefined })} label={t.dividerFlip} />
           </>
         )}
       </div>

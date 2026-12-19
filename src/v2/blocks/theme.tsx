@@ -376,8 +376,8 @@ function QueryInspector({ block }: BlockEditProps) {
   return (
     <div className="ecx-query-parts" role="group" aria-label={t.queryShowTitle}>
       <span className="ecx-field-label">{t.queryShowTitle}</span>
-      {QUERY_PARTS.map((p) => <Checkbox key={p.type} checked={!!find(p.type)} onChange={() => toggle(p)} label={t[p.label]} />)}
-      <Checkbox checked={!!pagination} onChange={togglePagination} label={t.queryShowPagination} />
+      {QUERY_PARTS.map((p) => <Checkbox key={p.type} data-ecx-key={`parts.${p.type}`} checked={!!find(p.type)} onChange={() => toggle(p)} label={t[p.label]} />)}
+      <Checkbox data-ecx-key="pagination" checked={!!pagination} onChange={togglePagination} label={t.queryShowPagination} />
       {img && (
         <label className="ecx-field"><span className="ecx-field-label">{t.queryAspect}</span>
           <Select value={String(img.attrs.aspect ?? "auto")} onChange={(e) => store.setAttrs([img.id], { aspect: e.target.value })}>

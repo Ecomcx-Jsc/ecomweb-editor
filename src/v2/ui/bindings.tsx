@@ -44,7 +44,7 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
         const argKey = src?.argKey ?? "field";
         const label = attr === "src" ? ({ video: t.attrSrcVideo, audio: t.attrSrcAudio, file: t.attrSrcFile, cover: t.attrSrcCover } as Record<string, string>)[block.type] ?? ATTR.src : ATTR[attr] ?? attr;
         return (
-          <div key={attr} className="ecx-binding-row" data-binding={attr}>
+          <div key={attr} className="ecx-binding-row" data-binding={attr} data-ecx-key="bindings">
             <span className="ecx-field-label">{label}</span>
             <div className="ecx-color-row">
               <Select aria-label={`${label}: ${t.source}`} value={b?.source ?? ""}
@@ -71,7 +71,7 @@ export function BindingsPanel({ block, bindable, onChange }: { block: BNode; bin
                 onChange={(e) => { const { fallback: _d, ...rest } = b.args ?? {}; const v = e.target.value.slice(0, 200); set(attr, { ...b, args: v ? { ...rest, fallback: v } : rest }); }} />
             )}
             {b && !["src", "href", "poster"].includes(attr) && (
-              <Checkbox checked={b.args?.hideIfEmpty === true} onChange={(e) => { const { hideIfEmpty: _drop, ...rest } = b.args ?? {}; set(attr, { ...b, args: e.target.checked ? { ...rest, hideIfEmpty: true } : rest }); }} label={t.hideIfEmpty} />
+              <Checkbox data-ecx-key="bindings" checked={b.args?.hideIfEmpty === true} onChange={(e) => { const { hideIfEmpty: _drop, ...rest } = b.args ?? {}; set(attr, { ...b, args: e.target.checked ? { ...rest, hideIfEmpty: true } : rest }); }} label={t.hideIfEmpty} />
             )}
           </div>
         );

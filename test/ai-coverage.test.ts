@@ -142,3 +142,19 @@ test("duyệt mọi khối trong registry: thuộc tính, biến thể, bố c�
   assert.ok(blocks > 30, "registry phải có đủ khối lõi");
   assert.deepEqual(problems, []);
 });
+
+/** Mọi điều khiển của Inspector phải gắn data-ecx-key để AI tìm ô, sáng ô, chạy giá trị: mỗi <Row>/<Checkbox> trong các bảng đều phải có k= / data-ecx-key=. */
+test("mọi điều khiển Inspector có data-ecx-key", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dirs = ["src/v2/ui", "src/v2/blocks"], skip = new Set(["attr-form.tsx" /* đã bọc data-ecx-key={k} */, "ai.tsx", "toolbar.tsx", "options.tsx", "unit-controls.tsx", "command-palette.tsx", "inserter.tsx"]);
+  const bad: string[] = [];
+  for (const d of dirs) for (const f of readdirSync(d).filter((x) => x.endsWith(".tsx") && !skip.has(x))) {
+    readFileSync(`${d}/${f}`, "utf8").split("\n").forEach((line, i) => {
+      for (const m of line.matchAll(/<(Row|Checkbox)\b/g)) {
+        if (m[1] === "Row" && !/<Row\b[^>]*\blabel=/.test(line)) continue;
+        if (!/\bk=|data-ecx-key=/.test(line.slice(m.index))) bad.push(`${d}/${f}:${i + 1}`);
+      }
+    });
+  }
+  assert.deepEqual(bad, [], "điều khiển Inspector thiếu data-ecx-key");
+});

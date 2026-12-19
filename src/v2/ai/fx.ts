@@ -509,6 +509,12 @@ export class AiStage implements AiFx {
       const w = root.querySelector<HTMLElement>(`[data-ecx-key="${CSS.escape(k)}"]`);
       if (w) return w;
     }
+    // Ô con (vd "layout.type", "motion.in") khi bản ghi chỉ có khoá cha ("layout", "motion")
+    for (const k of [key, ...keys]) {
+      if (!k) continue;
+      const w = root.querySelector<HTMLElement>(`[data-ecx-key^="${CSS.escape(k)}."]`);
+      if (w) return w;
+    }
     return null;
   }
 }

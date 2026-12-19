@@ -98,14 +98,14 @@ export function ColumnsInspector({ block, attrs, setAttrs }: BlockEditProps) {
   return (
     <>
     <Section title={t.secLayout} defaultOpen>
-      <Row label={t.count}>
+      <Row k="columns" label={t.count}>
         <div className="ecx-stepper">
           <button type="button" aria-label={t.fewer} disabled={n <= 1} onClick={() => setCount(n - 1)}>−</button>
           <output aria-live="polite">{n}</output>
           <button type="button" aria-label={t.more} disabled={n >= 6} onClick={() => setCount(n + 1)}>+</button>
         </div>
       </Row>
-      <Row label={<>{t.layout}<em className="ecx-device-tag">{device === "base" ? t.desktop : device === "tablet" ? t.tablet : t.mobile}</em></>} device={device}
+      <Row k="columns" label={<>{t.layout}<em className="ecx-device-tag">{device === "base" ? t.desktop : device === "tablet" ? t.tablet : t.mobile}</em></>} device={device}
         onReset={device !== "base" && dir ? () => setDir(undefined) : device === "base" && !equalOf(widths) ? () => setWidths(widths.map(() => 100 / n)) : undefined}>
         <div className="ecx-layout-thumbs">
           {device === "base"
@@ -120,19 +120,19 @@ export function ColumnsInspector({ block, attrs, setAttrs }: BlockEditProps) {
         {device === "base" && !LAYOUTS[n]?.some((w) => same(widths, w)) && <p className="ecx-field-help">{t.custom}: {widths.map((x) => `${Math.round(x)}%`).join(" / ")}</p>}
       </Row>
       {(["columnsGap", "columnsRowGap"] as const).map((k) => (
-        <Row key={k} label={k === "columnsGap" ? t.gap : t.rowGap} device={device} onReset={gap(k) !== undefined ? () => setGap(k, undefined) : undefined}>
+        <Row k={k} key={k} label={k === "columnsGap" ? t.gap : t.rowGap} device={device} onReset={gap(k) !== undefined ? () => setGap(k, undefined) : undefined}>
           <Seg label={k === "columnsGap" ? t.gap : t.rowGap} value={spaces.includes(gap(k) ?? "") ? gap(k) : undefined} onChange={(v) => setGap(k, v)}
             options={spaces.map((s) => [s, s === "0" ? "0" : s.toUpperCase(), s] as [string, string, string])} />
           <UnitInput label={`${k === "columnsGap" ? t.gap : t.rowGap}: px`} value={gap(k) && !spaces.includes(gap(k)!) ? gap(k) : undefined} units={["px", "rem", "%"]} max={160} onChange={(v) => setGap(k, v)} />
         </Row>
       ))}
-      <Row label={t.valign}>
+      <Row k="verticalAlign" label={t.valign}>
         <Seg label={t.valign} value={valign} onChange={(v) => setAttrs({ verticalAlign: v === "top" ? undefined : v })}
           options={[["top", AlignStartHorizontal, t.top], ["center", AlignCenterHorizontal, t.middle], ["bottom", AlignEndHorizontal, t.bottom], ["stretch", StretchHorizontal, t.stretch]]} />
       </Row>
     </Section>
     <Section title={t.secMaxWidth} modified={!!rowMax} defaultOpen={!!rowMax}>
-      <Row label={t.rowMaxWidth} device={device} onReset={rowMax ? () => setRowMax(undefined) : undefined}>
+      <Row k="maxWidth" label={t.rowMaxWidth} device={device} onReset={rowMax ? () => setRowMax(undefined) : undefined}>
         <UnitInput label={t.rowMaxWidth} value={rowMax} units={["px", "rem", "%"]} max={1600} onChange={setRowMax} />
       </Row>
     </Section>
@@ -165,41 +165,41 @@ export function ColumnInspector({ attrs, setAttrs }: BlockEditProps) {
   return (
     <>
     <Section title={t.secFlex} defaultOpen>
-      <Row label={t.direction} device={device} onReset={field("direction") && device !== "base" ? () => setField("direction", undefined) : undefined}>
+      <Row k="direction" label={t.direction} device={device} onReset={field("direction") && device !== "base" ? () => setField("direction", undefined) : undefined}>
         <Seg label={t.direction} value={field("direction") ?? (device === "base" ? "column" : undefined)} onChange={(v) => setField("direction", v ?? "column")}
           options={[["column", ArrowDown, t.vertical], ["row", ArrowRight, t.horizontal], ["column-reverse", ArrowUp, t.verticalReverse], ["row-reverse", ArrowLeft, t.horizontalReverse]]} />
       </Row>
       {/* Căn theo trục: dọc → căn ngang là align, căn dọc là justify; ngang thì ngược lại */}
-      <Row label={t.halign} device={device} onReset={field(vertical ? "align" : "justify") ? () => setField(vertical ? "align" : "justify", undefined) : undefined}>
+      <Row k={vertical ? "align" : "justify"} label={t.halign} device={device} onReset={field(vertical ? "align" : "justify") ? () => setField(vertical ? "align" : "justify", undefined) : undefined}>
         <Seg label={t.halign} value={field(vertical ? "align" : "justify")} onChange={(v) => setField(vertical ? "align" : "justify", v)}
           options={vertical
             ? [["start", AlignStartHorizontal, t.left], ["center", AlignCenterHorizontal, t.center], ["end", AlignEndHorizontal, t.right], ["stretch", StretchHorizontal, t.fill]]
             : [["start", AlignStartHorizontal, t.left], ["center", AlignCenterHorizontal, t.center], ["end", AlignEndHorizontal, t.right], ...spread]} />
       </Row>
-      <Row label={t.valign} device={device} onReset={field(vertical ? "justify" : "align") ? () => setField(vertical ? "justify" : "align", undefined) : undefined}>
+      <Row k={vertical ? "justify" : "align"} label={t.valign} device={device} onReset={field(vertical ? "justify" : "align") ? () => setField(vertical ? "justify" : "align", undefined) : undefined}>
         <Seg label={t.valign} value={field(vertical ? "justify" : "align")} onChange={(v) => setField(vertical ? "justify" : "align", v)}
           options={vertical
             ? [["start", AlignStartHorizontal, t.top], ["center", AlignCenterHorizontal, t.middle], ["end", AlignEndHorizontal, t.bottom], ...spread]
             : [["start", AlignStartHorizontal, t.top], ["center", AlignCenterHorizontal, t.middle], ["end", AlignEndHorizontal, t.bottom], ["stretch", StretchHorizontal, t.fill]]} />
       </Row>
-      <Row label={t.innerGap} device={device} onReset={gap !== undefined ? () => setGap(undefined) : undefined}>
+      <Row k="gap" label={t.innerGap} device={device} onReset={gap !== undefined ? () => setGap(undefined) : undefined}>
         <Seg label={t.innerGap} value={spaces.includes(gap ?? "") ? gap : undefined} onChange={setGap}
           options={spaces.map((s) => [s, s === "0" ? "0" : s.toUpperCase(), s] as [string, string, string])} />
         <UnitInput label={`${t.innerGap}: px`} value={gap && !spaces.includes(gap) ? gap : undefined} units={["px", "rem", "em"]} max={160} onChange={setGap} />
       </Row>
-      <Row label={t.textAlign} device={device} onReset={resp("textAlign") ? () => setResp("textAlign", undefined) : undefined}>
+      <Row k="textAlign" label={t.textAlign} device={device} onReset={resp("textAlign") ? () => setResp("textAlign", undefined) : undefined}>
         <Seg label={t.textAlign} value={resp("textAlign")} onChange={(v) => setResp("textAlign", v)}
           options={[["left", AlignLeft, t.left], ["center", AlignCenter, t.center], ["right", AlignRight, t.right]]} />
       </Row>
     </Section>
     <Section title={t.secMaxWidth} modified={!!resp("maxWidth")} defaultOpen={!!resp("maxWidth")}>
-      <Row label={t.maxWidth} device={device} onReset={resp("maxWidth") ? () => setResp("maxWidth", undefined) : undefined}>
+      <Row k="maxWidth" label={t.maxWidth} device={device} onReset={resp("maxWidth") ? () => setResp("maxWidth", undefined) : undefined}>
         <UnitInput label={t.maxWidth} value={resp("maxWidth")} units={["px", "rem", "%"]} max={1600} onChange={(v) => setResp("maxWidth", v)} />
       </Row>
     </Section>
     {/* Thứ tự khi các cột xếp chồng trên điện thoại: đưa cột này lên đầu / xuống cuối mà không phải đổi thứ tự trong khung soạn */}
     <Section title={t.mobileOrder} modified={mobileOrder !== 0} defaultOpen={mobileOrder !== 0}>
-      <Row label={t.mobileOrder} onReset={mobileOrder !== 0 ? () => setMobileOrder(0) : undefined}>
+      <Row k="order" label={t.mobileOrder} onReset={mobileOrder !== 0 ? () => setMobileOrder(0) : undefined}>
         <Seg label={t.mobileOrder} value={String(mobileOrder)} onChange={(v) => setMobileOrder(Number(v))}
           options={[["0", ArrowDown, t.orderKeep], ["-1", ArrowUp, t.orderFirst], ["1", ArrowDown, t.orderLast]]} />
         <p className="ecx-field-help">{t.mobileOrderHelp}</p>
@@ -207,7 +207,7 @@ export function ColumnInspector({ attrs, setAttrs }: BlockEditProps) {
     </Section>
     {/* Liên kết phủ cả cột (cả cột thành một vùng bấm) */}
     <Section title={t.overlayLink} modified={!!href} defaultOpen={!!href}>
-      <Row label={t.linkUrl}>
+      <Row k="href" label={t.linkUrl}>
         <LinkField label={t.overlayLink} placeholder="https://… / /duong-dan" value={href} newTab={{ on: attrs.linkTarget === "_blank", onChange: (on) => setAttrs({ linkTarget: on ? "_blank" : undefined }) }} onChange={(v) => setAttrs({ href: v })} />
         {href && <>
           <p className="ecx-field-help">{t.overlayNote}</p>

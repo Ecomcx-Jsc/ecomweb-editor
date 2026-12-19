@@ -18,12 +18,12 @@ export function OverrideKeySection({ block, setAttrs }: { block: BNode; setAttrs
   const key = typeof block.attrs.overrideKey === "string" ? block.attrs.overrideKey : "";
   return (
     <Section title={t.allowTitle} defaultOpen={!!key}>
-      <label className="ek-check">
+      <label className="ek-check" data-ecx-key="overrideKey">
         <input type="checkbox" checked={!!key} onChange={(e) => setAttrs({ overrideKey: e.target.checked ? `o-${block.id.replace(/[^a-z0-9]/gi, "").toLowerCase().slice(-8)}` : undefined })} /> {t.allow}
       </label>
       <p className="ecx-muted">{t.allowHelp}</p>
       {key && (
-        <Field label={t.key}>
+        <Field data-ecx-key="overrideKey" label={t.key}>
           <TextInput value={key} aria-label={t.key} onChange={(e) => { const v = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40); if (OVERRIDE_KEY.test(v)) setAttrs({ overrideKey: v }); }} />
         </Field>
       )}
@@ -55,7 +55,7 @@ export function PatternOverridesSection({ block, setAttrs }: { block: BNode; set
         <div key={o.key} className="ecx-binding-row" data-override={o.key}>
           <span className="ecx-field-label">{registry.get(o.type)?.title ?? o.type}</span>
           {o.attrs.filter((a) => a in o.values || a === "content").map((attr) => (
-            <Field key={attr} label={ATTR_LABEL(t as unknown as Record<string, string>, attr)}>
+            <Field key={attr} data-ecx-key={`overrides.${o.key}.${attr}`} label={ATTR_LABEL(t as unknown as Record<string, string>, attr)}>
               <input className={cx("ek-input")} value={current[o.key]?.[attr] ?? ""} placeholder={o.values[attr] || t.followPattern} aria-label={`${o.key}: ${attr}`}
                 onChange={(e) => set(o.key, attr, e.target.value.slice(0, 2000))} />
             </Field>

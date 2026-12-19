@@ -131,7 +131,7 @@ export function ButtonLinkTool({ block, setAttrs }: BlockEditProps) {
       {(close) => (
         <form className="ecx-tool-form" onSubmit={(e) => { e.preventDefault(); if (!ok) return; setAttrs({ href: url.trim() || undefined }); close(); }}>
           <TextInput type="text" inputMode="url" autoFocus aria-label={labels.buttonLink} placeholder="https://…" aria-invalid={!ok} value={url} onChange={(e) => setUrl(e.target.value)} />
-          <Checkbox checked={block.attrs.target === "_blank"} onChange={(e) => setAttrs({ target: e.target.checked ? "_blank" : undefined })} label={labels.openNewTab} />
+          <Checkbox data-ecx-key="target" checked={block.attrs.target === "_blank"} onChange={(e) => setAttrs({ target: e.target.checked ? "_blank" : undefined })} label={labels.openNewTab} />
           <Button type="submit" disabled={!ok}>{labels.apply}</Button>
         </form>
       )}

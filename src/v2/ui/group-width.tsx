@@ -19,16 +19,16 @@ export function GroupWidthSection({ attrs, setAttrs }: { attrs: Record<string, u
   };
   return (
     <Section title={t.groupWidth} defaultOpen>
-      <Row label={t.blockWidth}>
+      <Row k="align" label={t.blockWidth}>
         <Seg label={t.blockWidth} value={align} onChange={(v) => setAttrs({ align: v === "wide" || v === "full" ? v : undefined })}
           options={[["content", t.bwContent, t.bwContent], ["wide", t.bwWide, t.bwWide], ["full", t.bwFull, t.bwFull]]} />
       </Row>
-      <Row label={t.contentWidth}>
+      <Row k="contentWidth" label={t.contentWidth}>
         <Seg<Mode> label={t.contentWidth} value={mode} onChange={setMode}
           options={[["fill", t.cwFill, t.cwFill], ["site", t.cwSite, t.cwSite], ["custom", t.cwCustom, t.cwCustom]]} />
       </Row>
       {custom && (
-        <Row label={t.cwValue} onReset={() => setAttrs({ contentWidth: undefined })}>
+        <Row k="contentWidth" label={t.cwValue} onReset={() => setAttrs({ contentWidth: undefined })}>
           <UnitInput label={t.cwValue} value={String(attrs.contentWidth)} max={1600} units={["px", "rem", "%"]} onChange={(v) => setAttrs({ contentWidth: v })} />
         </Row>
       )}
