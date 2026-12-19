@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import contentCss from "@ecomcx/ecomweb-content/style.css?url";
 import "../src/v2/editor.css";
-import { BlockEditor, ChangePreview, DocTitle, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
+import { BlockEditor, ChangePreview, DocTitle, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, AiKey, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
 import { defineBlock } from "@ecomcx/ecomweb-content";
 import { registerBindingSource } from "../src/v2/ui/bindings";
 
@@ -66,9 +66,11 @@ if (params.get("serverBlock")) registerBlock(defineBlock({ name: "acme/fact", ti
 // Khối của plugin viết cho bản 1.x (?plugin=1): defineBlock + registerBlock + panel
 if (params.get("plugin")) {
   registerBlock(defineBlock({ name: "acme/notice", title: "Thông báo Acme", keywords: "thong bao acme notice", content: "blocks", attributes: { level: { type: "string", enum: ["info", "warn"], default: "info", label: "Mức" } } }), {
+    variations: [{ name: "warn", title: "Cảnh báo", attrs: { level: "warn" } }],
     edit: ({ attrs, children }) => <div className={`acme-notice is-${attrs.level}`} style={{ border: "2px solid orange", padding: 8 }}><b>ACME {String(attrs.level)}</b>{children}</div>,
   });
   registerBindingSource({ name: "acme/product", label: "Sản phẩm Acme", fields: [{ value: "price", label: "Giá" }, { value: "stock", label: "Tồn kho" }], preview: async (args) => { await new Promise((r) => setTimeout(r, 20)); return args.field === "price" ? "199.000 ₫" : "12 cái"; } });
+  registerBlockPanel({ id: "acme/notice-p", title: "Acme thông báo", blocks: ["acme/notice"], component: ({ attrs, setAttrs }) => <AiKey name="acmeNote"><label>ghi chú <input data-testid="acme-note" value={String(attrs.acmeNote ?? "")} onChange={(e) => setAttrs({ acmeNote: e.target.value || undefined })} /></label></AiKey> });
   registerBlockPanel({ id: "acme/seo", title: "Acme SEO", blocks: ["heading"], component: ({ attrs, setAttrs }) => <label>noindex <input type="checkbox" checked={!!attrs.acmeNoindex} onChange={(e) => setAttrs({ acmeNoindex: e.target.checked || undefined })} /></label> });
 }
 

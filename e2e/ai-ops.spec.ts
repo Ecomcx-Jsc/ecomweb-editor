@@ -311,3 +311,29 @@ test("Inspector: ô hover.lift — con trỏ bấm thẻ Rê chuột, bật ô, 
   await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "false");
 });
+
+test("khối plugin: AI chèn + variation + ô plugin tự vẽ sáng đúng khoá; gắn dữ liệu hiện giá trị thật, hoàn tác được", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript((d) => { (window as any).__INJECT_DOC__ = d; }, DOC);
+  await page.goto("/?plugin=1");
+  const c = canvas(page);
+  await expect(c.locator("p", { hasText: "Bếp Cỏ mở cửa" }).first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => !!(window as any).__ecx?.ai);
+  const b0 = await blocks(page);
+  const r = await run(page, [
+    { op: "insert", index: 1, block: { type: "acme/notice", children: [{ type: "paragraph", text: "Lưu ý" }] } },
+  ]);
+  expect(r.applied).toBe(1);
+  const nid = (await blocks(page))[1].id;
+  const r2 = await run(page, [{ op: "variation", id: nid, name: "warn" }, { op: "set", id: nid, attrs: { acmeNote: "x" } }]);
+  expect(r2.applied).toBeGreaterThanOrEqual(1);
+  await expect(c.locator(".acme-notice.is-warn")).toBeVisible();
+  // gắn dữ liệu: tiêu đề ← nguồn plugin; khung soạn hiện giá trị thật, Inspector hiện nguồn
+  const h = b0[0].id;
+  await run(page, [{ op: "bind", id: h, attr: "content", source: "acme/product", args: { field: "price" } }]);
+  await expect(c.locator("h1[data-ecx-bound], h2[data-ecx-bound]").first()).toHaveText("199.000 ₫", { timeout: 5000 });
+  await expect(page.locator('.ecx-inspector [role="tab"][aria-selected="true"]').first()).toContainText(/Cài đặt|Settings/);
+  await expect(page.getByLabel("Nội dung: lấy từ")).toHaveValue("acme/product");
+  await page.evaluate(() => (window as any).__ecx.store.undo());
+  await expect(c.locator("[data-ecx-bound]")).toHaveCount(0);
+});

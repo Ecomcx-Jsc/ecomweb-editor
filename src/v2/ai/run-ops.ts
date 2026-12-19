@@ -449,7 +449,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const bindings = { ...prev, [o.attr]: { source: o.source, ...(o.args ? { args: o.args } : {}) } };
       setBlockAttrs(b.id, { bindings });
       attrsChange(b.id, b, ["bindings"], label, i);
-      return { ids: [b.id], kind: "attrs", keys: ["bindings"], tab: "advanced", before: { bindings: prev }, after: { bindings } };
+      return { ids: [b.id], kind: "attrs", keys: ["bindings"], tab: "settings", before: { bindings: prev }, after: { bindings } };
     },
   };
 

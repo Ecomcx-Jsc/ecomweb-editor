@@ -558,7 +558,7 @@ export function predictTab(op: AiOp): "settings" | "style" | "advanced" {
   switch (op.op) {
     case "style": return styleTabOf(Object.keys(op.parts));
     case "blockStyle": return "style";
-    case "bind": return "advanced";
+    case "bind": return "settings";
     case "set": return Object.keys(op.attrs).every((k) => k === "anchor" || k === "className") ? "advanced" : "settings";
     default: return "settings";
   }
