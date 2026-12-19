@@ -16,6 +16,14 @@ export interface StageCtx { store: EditorStore; ui: EditorUi; labels: V2Labels }
 
 const LAYER_ID = "ecx-ai-layer";
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
+/** Inspector dựng lại theo khối vừa chọn ở lượt sau (useDeferredValue): chờ tới khi đúng khối, tối đa ~600 ms. */
+async function inspectorOf(id: string) {
+  for (let i = 0; i < 36; i++) {
+    const e = document.querySelector(".ecx-inspector");
+    if (!e || e.getAttribute("data-ecx-block") === id) return;
+    await frames(1);
+  }
+}
 const frames = (n = 1) => new Promise<void>((r) => { const go = (k: number) => requestAnimationFrame(() => (k <= 1 ? r() : go(k - 1))); go(n); });
 
 export const prefersReducedMotion = (win: Window = window) => !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -417,6 +425,7 @@ export class AiStage implements AiFx {
     await frames(1);
     ui.openInspector?.();
     await frames(1);
+    await inspectorOf(id);
     const predicted = predictTab(op);
     ui.requestInspectorTab(predicted);
     await this.wait(180);
@@ -426,6 +435,7 @@ export class AiStage implements AiFx {
     if (!r) { setAi(el, null); return null; }
     const newId = r.ids[0];
     if (newId !== id) ui.selectBlock?.(newId);
+    await inspectorOf(newId);
     if (r.tab && r.tab !== predicted) ui.requestInspectorTab(r.tab);
     await frames(3);
     const key = (r.keys ?? []).find((k) => k !== "style") ?? r.keys?.[0] ?? "";

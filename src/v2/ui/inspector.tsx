@@ -4,7 +4,7 @@ import { DateTimeField } from "./date-time-field";
 import { VariationGrid } from "../canvas/variation-picker";
 import { CONTAINER_TAGS, CORE_BLOCK_STYLES, controlValue, optionValue } from "@ecomcx/ecomweb-content";
 import { Blocks, Info, LayoutPanelTop, Paintbrush, SlidersHorizontal } from "lucide-react";
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useDeferredValue, useId, useRef, useState, useSyncExternalStore } from "react";
 import { blockPanelsFor, onBlockPanelsChange, type BlockPanel } from "../../shared/panel-store";
 import { useEditor, useEditorState, useUiTick } from "../context";
 import type { BNode } from "../core/model";
@@ -43,7 +43,8 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   useUiTick();
   const t = useMsgs("controls");
   const tb = useMsgs("blocks") as unknown as Record<string, string>;
-  const sel = useEditorState((s) => s.selection);
+  // Chọn khối: canvas đổi ngay, Inspector dựng lại ở lượt sau (chia nhỏ, không chặn khung hình của cú bấm — Safari)
+  const sel = useDeferredValue(useEditorState((s) => s.selection));
   useEditorState((s) => s.revision);
   const [tab, setTab] = useState<"settings" | "style" | "advanced">("settings");
   // AI chỉnh thuộc tính: mở đúng tab (plan 72)
@@ -74,7 +75,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const bindable = type?.bindable ?? (CORE_BINDABLE[first.type] as string[] | undefined);
   const variants = [...(CORE_BLOCK_STYLES[first.type] ?? []).map((name) => ({ name, label: (t.blockStyle as Record<string, string>)[name] ?? name })), ...(blockStyles?.[first.type] ?? [])];
   return (
-    <div className="ecx-inspector">
+    <div className="ecx-inspector" data-ecx-block={first.id}>
       <div className="ecx-block-card">
         <Icon className="ecx-icon ecx-card-icon" />
         <strong>{nodes.length > 1 ? `${nodes.length} ${labels.blocks}` : (typeof first.attrs.customName === "string" && first.attrs.customName) || (type?.titleOf?.(first.attrs) ?? type?.title ?? first.type)}</strong>
