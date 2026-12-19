@@ -253,3 +253,47 @@ test("Inspector: ô màu chuyển màu từng bước, chỉ sáng đúng ô, co
   await pr;
   await expect(page.locator('.ecx-inspector [data-ecx-ai="hl"]')).toHaveCount(0);
 });
+
+/** Theo dõi ô đang sáng trong Inspector: khoá, số ô sáng tối đa và dãy giá trị của núm / công tắc (tới 900 ms sau khi bắt đầu chạy giá trị). */
+const watchHl = (page: Page, pick: "range" | "checkbox") => page.evaluate((kind) => new Promise<{ vals: Array<number | boolean>; keys: string[]; max: number }>((res) => {
+  const vals: Array<number | boolean> = [], keys = new Set<string>(); let max = 0, started = 0;
+  const f = () => {
+    const hl = document.querySelectorAll('.ecx-inspector [data-ecx-ai="hl"]');
+    max = Math.max(max, hl.length);
+    hl.forEach((h) => keys.add(h.getAttribute("data-ecx-key") ?? ""));
+    const i = document.querySelector<HTMLInputElement>(`.ecx-inspector [data-ecx-ai="hl"] input[type="${kind}"]`);
+    if (i) { started ||= performance.now(); const v = kind === "range" ? Number(i.value) : i.checked; if (vals[vals.length - 1] !== v) vals.push(v); }
+    if ((started && performance.now() - started > 900) || performance.now() > 12000) res({ vals, keys: [...keys], max }); else requestAnimationFrame(f);
+  };
+  f();
+}), pick);
+
+test("Inspector: thanh trượt chạy núm từng bước tới giá trị mới, chỉ sáng đúng ô", async ({ page }) => {
+  await openDoc(page);
+  const b0 = await blocks(page);
+  const seenP = watchHl(page, "range");
+  const pr = run(page, [{ op: "style", id: b0[1].id, parts: { transform: { rotate: 40 } } }]);
+  const seen = await seenP;
+  expect(seen.keys).toEqual(["transform.rotate"]);
+  expect(seen.max).toBe(1);
+  expect(seen.vals.length).toBeGreaterThan(3); // núm đi qua nhiều giá trị, không nhảy một phát
+  expect(seen.vals[seen.vals.length - 1]).toBe(40);
+  expect(seen.vals.some((v) => typeof v === "number" && v > 0 && v < 40)).toBe(true);
+  await pr;
+  await expect(page.locator('.ecx-inspector [data-ecx-ai="hl"]')).toHaveCount(0);
+  expect((await blocks(page))[1].attrs.style.transform.rotate).toBeTruthy();
+});
+
+test("Inspector: công tắc gạt từ tắt sang bật, chỉ sáng đúng ô", async ({ page }) => {
+  await openDoc(page);
+  const b0 = await blocks(page);
+  const seenP = watchHl(page, "checkbox");
+  const pr = run(page, [{ op: "style", id: b0[1].id, parts: { position: { type: "sticky", top: "0px" } } }]);
+  const seen = await seenP;
+  expect(seen.keys).toEqual(["position"]);
+  expect(seen.max).toBe(1);
+  expect(seen.vals).toEqual([true, false, true]); // công tắc về vị trí cũ (tắt) rồi gạt sang bật
+  await pr;
+  await expect(page.locator('.ecx-inspector [data-ecx-ai="hl"]')).toHaveCount(0);
+  await expect(page.locator('.ecx-inspector [data-ecx-key="position"] input[type="checkbox"]')).toBeChecked();
+});

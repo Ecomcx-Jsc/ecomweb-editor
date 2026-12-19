@@ -6,7 +6,7 @@ import { flatten } from "../core/ops";
 import { inlineNodes } from "../core/markdown";
 import { kindOf, type BNode } from "../core/model";
 import { pathGet } from "../ui/device-style";
-import type { AiApplied, AiFx, AiOp, AiSession } from "./run-ops";
+import { styleTabOf, type AiApplied, type AiFx, type AiOp, type AiSession } from "./run-ops";
 
 /**
  * Hiệu ứng "AI làm như người thật" (plan 72 · B): con trỏ AI là một lớp phủ riêng (position: fixed, chỉ transform) — không vẽ lại khung soạn.
@@ -444,7 +444,7 @@ export class AiStage implements AiFx {
     if (!field) {
       let opened = 0;
       for (const b of Array.from(document.querySelectorAll<HTMLElement>('.ecx-inspector .ecx-style-section-toggle[aria-expanded="false"]'))) {
-        if (++opened > 3) break;
+        if (++opened > 8) break;
         b.click(); await frames(2);
         field = this.findField(key, r.keys ?? []);
         if (field) break;
@@ -457,7 +457,9 @@ export class AiStage implements AiFx {
       const fr = field.getBoundingClientRect();
       await this.cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), this.speed);
       setAi(field, "hl");
-      const prev = r.before ? (key.includes(".") ? pathGet(r.before.style, key) : r.before[key]) : undefined;
+      const fk = field.getAttribute("data-ecx-key") ?? key;
+      let prev: unknown = r.before ? ("style" in r.before ? pathGet(r.before.style, fk) : r.before[key]) : undefined;
+      if (prev && typeof prev === "object" && "base" in prev) prev = (prev as { base: unknown }).base;
       const chip = this.mark("ecx-ai-chip", fr.left + 8, fr.bottom - 2);
       chip.textContent = `${labels.aiOpsBefore}: ${fmtValue(prev)}`;
       await this.stepValue(field, prev);
@@ -476,8 +478,10 @@ export class AiStage implements AiFx {
     const sw = field.querySelector<HTMLInputElement>('input[type="checkbox"]');
     const dot = field.querySelector<HTMLElement>(".ecx-color-dot");
     if (range) {
-      const to = Number(range.value), from = parseFloat(String(prev ?? "")), min = Number(range.min || 0), max = Number(range.max || 100);
-      if (!Number.isFinite(from) || from === to) return;
+      const to = Number(range.value), min = Number(range.min || 0), max = Number(range.max || 100);
+      // chưa có giá trị cũ: chạy từ giá trị mặc định (0 nằm trong khoảng, không thì đầu mút gần nhất)
+      const p0 = parseFloat(String(prev ?? "")), from = Number.isFinite(p0) ? p0 : Math.min(max, Math.max(min, 0));
+      if (from === to) return;
       const rr = range.getBoundingClientRect();
       const xOf = (v: number) => rr.left + 8 + ((v - min) / Math.max(1e-9, max - min)) * Math.max(0, rr.width - 16);
       this.cursor.grab(true);
@@ -529,10 +533,9 @@ export class AiStage implements AiFx {
   }
 }
 
-const SPACING = ["padding", "margin", "gap", "width", "maxWidth", "minHeight", "zIndex", "order", "customCss"];
 export function predictTab(op: AiOp): "settings" | "style" | "advanced" {
   switch (op.op) {
-    case "style": return Object.keys(op.parts).every((k) => SPACING.includes(k.split(".")[0])) ? "advanced" : "style";
+    case "style": return styleTabOf(Object.keys(op.parts));
     case "blockStyle": return "style";
     case "bind": return "advanced";
     case "set": return Object.keys(op.attrs).every((k) => k === "anchor" || k === "className") ? "advanced" : "settings";

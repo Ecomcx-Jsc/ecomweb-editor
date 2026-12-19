@@ -9,6 +9,10 @@ import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 
+/** Điều khiển nằm ở tab Kiểu dáng: chữ, màu, nền, viền (+ hover); còn lại (khoảng cách, bố cục, biến đổi, dính, chuyển động, ẩn hiện…) ở tab Nâng cao. Theo khoá đầu tiên. */
+const STYLE_TAB_HEADS = new Set(["fontFamily", "fontSize", "lineHeight", "letterSpacing", "fontWeight", "fontStyle", "textDecoration", "textTransform", "textAlign", "textShadow", "writingMode", "textGradient", "textIconColor", "textIconSize", "textIconGap", "textStrokeWidth", "textStrokeColor", "textBlend", "color", "link", "gradient", "background", "border", "radius", "shadow", "hover"]);
+export const styleTabOf = (keys: string[]): "style" | "advanced" => (STYLE_TAB_HEADS.has((keys[0] ?? "").split(".")[0]) ? "style" : "advanced");
+
 /**
  * Bộ chạy thao tác khối do AI đề xuất (plan 72). Mỗi op đi đúng đường người dùng đi: ops.ts + store.commit, kiểm theo registry
  * (cha / con, thuộc tính, supports, khoá). Op sai → bỏ + báo, op khác vẫn chạy. Cả đợt = MỘT bước hoàn tác.
@@ -337,7 +341,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const before = isObj(b.attrs.style) ? b.attrs.style : undefined;
       setBlockAttrs(b.id, { style: Object.keys(style).length ? style : undefined });
       attrsChange(b.id, b, ["style", ...keys], label, i);
-      return { ids: [b.id], kind: "attrs", keys: ["style", ...keys], tab: keys.every((k) => ["customCss", "padding", "margin", "gap", "width", "maxWidth", "minHeight", "zIndex", "order"].includes(k)) ? "advanced" : "style", before: { style: before }, after: { style }, warnings };
+      return { ids: [b.id], kind: "attrs", keys: ["style", ...keys], tab: styleTabOf(keys), before: { style: before }, after: { style }, warnings };
     },
     text(o, i, label) {
       const b = needBlock(o.id);
