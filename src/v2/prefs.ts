@@ -25,7 +25,7 @@ export interface EditorPrefs {
   mostUsedBlocks: boolean;
   /** Loại khối ẩn khỏi trình chèn (vẫn vẽ được nếu nội dung có sẵn). */
   hiddenBlockTypes: string[];
-  /** Soạn bằng khối hoặc sửa thẳng mã (JSON nội dung). */
+  /** Soạn bằng khối hoặc sửa thẳng mã (HTML nội dung). */
   mode: "visual" | "code";
   /** Khổ Máy tính: "Xem đúng như website" — vẽ ở bề rộng cửa sổ rồi thu cho vừa (bố cục giống website, chữ nhỏ hơn). */
   exactView: boolean;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import { applyTextProposal, diffWords } from "../src/v2/text/ai-diff";
-import { inlineNodes } from "../src/v2/ui/ai-markdown";
+import { inlineNodes } from "../src/v2/core/markdown";
 
 const link = { type: "link", attrs: { href: "/about", target: "_blank" } };
 const bold = { type: "bold" };

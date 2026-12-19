@@ -1,3 +1,4 @@
+import { markdownToNodes } from "./markdown";
 import { isSafeUrl, type RichMark, type RichNode } from "@ecomcx/ecomweb-content";
 import { cleanPastedHtml } from "../../shared/paste";
 import { blocksFromDoc, cloneBlock, docFromBlocks, fromRich, inlineLength, inlineText, makeBlock, splitInline, toRich, type BNode } from "./model";
@@ -262,7 +263,9 @@ export function blocksFromClipboard(data: DataTransfer): BNode[] {
   const html = data.getData("text/html");
   if (html) { const r = htmlToRich(html); if (r.length) return r.map(fromRich); }
   const text = data.getData("text/plain");
-  return text ? textToRich(text).map(fromRich) : [];
+  if (!text) return [];
+  const markdown = markdownToNodes(text, true);
+  return (markdown.length ? markdown : textToRich(text)).map(fromRich);
 }
 
 export const cloneAll = (nodes: BNode[]) => nodes.map(cloneBlock);

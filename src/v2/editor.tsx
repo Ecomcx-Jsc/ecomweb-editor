@@ -14,6 +14,7 @@ import type { EditorHost } from "./core/host";
 import { setPreviewRenderer } from "./ui/block-live-preview";
 import { previewDynamic } from "./core/block-examples";
 import { InserterPanel, InserterPopover } from "./ui/inserter";
+import { EditorShortcuts } from "./ui/editor-shortcuts";
 import { CommandPalette } from "./ui/command-palette";
 import { SectionAdder } from "./ui/section-adder";
 import { AiWrite } from "./ui/ai";
@@ -261,8 +262,6 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
       if (mod && ((e.shiftKey && e.key.toLowerCase() === "p") || (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !typing))) { e.preventDefault(); setPalette(true); }
-      // ⌘⇧⌥M: đổi soạn trực quan ↔ soạn mã
-      if (mod && e.shiftKey && e.altKey && e.code === "KeyM") { e.preventDefault(); ctx.prefs.set({ mode: ctx.prefs.get().mode === "code" ? "visual" : "code" }); }
     };
     document.addEventListener("keydown", onKey);
     const frameDoc = ctx.ui.canvasDoc;
@@ -274,7 +273,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
   const dirtyDocs = store.dirtyDocs();
   return (
     <div ref={(el) => { if (el) ensureKitStyles(el.ownerDocument); }} className={cx("ecx-editor", className, p.fullscreen && "is-fullscreen", p.distractionFree && "is-distraction-free", p.showIconLabels && "show-labels")}>
-      <div className="ecx-topbar" role="toolbar" aria-label={labels.editor}>
+      <div className="ecx-topbar" data-ecx-region="toolbar" tabIndex={-1} role="toolbar" aria-label={labels.editor}>
         <div className="ecx-topbar-start">
           {header}
           {!p.distractionFree && <ToolButton label={labels.addBlock} active={left === "inserter"} className="ecx-tool-primary" onClick={() => setLeft(left === "inserter" ? null : "inserter")}>{left === "inserter" ? <X className="ecx-icon" /> : <Plus className="ecx-icon" />}</ToolButton>}
@@ -292,9 +291,9 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
           {actions}
           <MoreMenu extra={menuExtra} />
           {(onSave || ctx.host.documents?.save) && (
-            <Button variant="primary" className="ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
+            <div data-ecx-region="save" role="group" aria-label={labels.save} tabIndex={-1}><Button variant="primary" className="ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
               {saving === "saving" ? labels.saving : dirty ? `${labels.save}${dirtyDocs.length > 1 ? ` (${dirtyDocs.length})` : ""}` : labels.saved}
-            </Button>
+            </Button></div>
           )}
         </div>
       </div>
@@ -305,9 +304,9 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       {error && <div className="ecx-notice is-error" role="alert">{error}</div>}
       {p.fixedToolbar && p.mode === "visual" && <div className="ecx-fixed-toolbar"><BlockToolbar placement="fixed" /></div>}
       <div className="ecx-body">
-        {left && !p.distractionFree && <aside className="ecx-left">{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (window.innerWidth <= 640) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
-        <main className="ecx-main">{canvasOverride ?? (p.mode === "code" ? <CodeEditor /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
-        {right && !p.distractionFree && <aside className="ecx-right" onKeyDown={(e) => { rovingKeys(e); numberKeys(e); }}><Inspector blockStyles={blockStyles} /></aside>}
+        {left && !p.distractionFree && <aside className="ecx-left" data-ecx-region="list" tabIndex={-1} aria-label={left === "list" ? labels.listView : labels.addBlock}>{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (window.innerWidth <= 640) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
+        <main className="ecx-main" data-ecx-region="canvas" tabIndex={-1} aria-label={labels.canvas}>{canvasOverride ?? (p.mode === "code" ? <CodeEditor header={canvasHeader} /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
+        {right && !p.distractionFree && <aside className="ecx-right" data-ecx-region="settings" tabIndex={-1} aria-label={labels.settings} onKeyDown={(e) => { rovingKeys(e); numberKeys(e); }}><Inspector blockStyles={blockStyles} /></aside>}
       </div>
       {p.showBreadcrumbs && !p.distractionFree && p.mode === "visual" && <Breadcrumbs />}
       <EditorOverlays />
@@ -386,6 +385,7 @@ export function EditorOverlays() {
       <AiWrite />
       <DropIndicator />
       <LiveRegion />
+      <EditorShortcuts />
     </>
   );
 }

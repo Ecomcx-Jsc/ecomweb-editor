@@ -11,6 +11,7 @@ export const shortcuts = {
   remove: "Delete block",
   around: "Insert before / after",
   move: "Move up / down",
+  regions: "Move between editor regions",
   toolbar: "Go to the block toolbar",
   marks: "Bold / italic / underline",
   link: "Link",

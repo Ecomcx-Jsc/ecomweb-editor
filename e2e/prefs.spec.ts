@@ -46,24 +46,22 @@ test.describe("tuỳ chọn trình soạn (menu ⋮)", () => {
     await expect(page.locator(".ecx-editor")).toHaveCSS("position", "fixed");
   });
 
-  test("soạn mã: sửa JSON áp vào khối; JSON hỏng thì báo lỗi và không ghi; ⌘⇧⌥M quay lại", async ({ page }) => {
+  test("soạn mã: sửa HTML giữ khối, mã hỏng thành khối HTML, phím tắt quay lại", async ({ page }) => {
     await open(page, "?doc=post");
     await menu(page, "Soạn mã");
     const code = page.getByLabel("Soạn mã", { exact: true });
     await expect(code).toBeVisible();
-    const json = await code.inputValue();
-    expect(json).toContain("Tiêu đề bài");
-    await code.fill(json.replace("Đoạn thứ hai.", "Sửa bằng mã"));
-    await code.blur();
-    expect(await texts(page)).toContain("paragraph:Sửa bằng mã");
-    await code.fill("{ hỏng");
-    await code.blur();
-    await expect(page.locator(".ecx-code-editor .ecx-notice.is-error")).toContainText("Nội dung không hợp lệ");
-    expect(await texts(page)).toContain("paragraph:Sửa bằng mã");
-    await code.fill(json);
-    await code.blur();
+    const html = await code.inputValue();
+    expect(html).toContain("<p>Đoạn thứ hai.</p>");
+    await code.fill(html.replace("Đoạn thứ hai.", "<strong>Sửa bằng mã</strong>"));
+    await expect.poll(() => texts(page)).toContain("paragraph:Sửa bằng mã");
+    await code.fill(html.replace("<p>Đoạn thứ hai.</p>", "<p>Giữ chữ dù thẻ bị hỏng"));
     await page.keyboard.press(`${mod}+Shift+Alt+KeyM`);
     await expect(canvas(page).locator(".ecx-canvas-root")).toBeVisible();
+    const blocks = (await state(page)).docs.root.blocks;
+    expect(blocks).toEqual(expect.arrayContaining([expect.objectContaining({
+      type: "customHtml", attrs: { html: expect.stringContaining("Giữ chữ dù thẻ bị hỏng") },
+    })]));
   });
 
   test("hộp Tuỳ chọn: ẩn khối khỏi thư viện và menu /; tuỳ chọn được nhớ sau khi tải lại", async ({ page }) => {
