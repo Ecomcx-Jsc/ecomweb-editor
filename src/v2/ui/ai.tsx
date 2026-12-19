@@ -6,7 +6,7 @@ import { AiGhostView } from "../canvas/ai-ghost";
 import { Button, Checkbox, Chip, Field, Row, Select, Spinner, Status, Surface, TextInput, Textarea } from "../../kit";
 export { AiGhostView };
 import { fromRich, inlineLength, inlineText, splitInline, type BNode } from "../core/model";
-import { inlineNodes, markdownToNodes } from "./ai-markdown";
+import { inlineNodes, markdownToNodes } from "../core/markdown";
 import { useMsgs } from "../i18n";
 import { Dropdown, MenuItem, ToolButton } from "./toolbar";
 import { createPortal } from "react-dom";

@@ -1,11 +1,11 @@
-import { normalizeContent } from "@ecomcx/ecomweb-content";
 import { Check, ChevronRight, Code2, Copy, Keyboard, MoreVertical, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { rovingKeys, tab0 } from "./roving";
 import { serializeBlocks } from "../core/clipboard";
 import { useEditor, useEditorState } from "../context";
 import { useMsgs } from "../i18n";
-import { blocksFromDoc, type BNode } from "../core/model";
+import type { BNode } from "../core/model";
+import { blocksFromCode, blocksToCode, sameCodeBlocks } from "../core/code";
 import { usePrefs, type EditorPrefs } from "../prefs";
 import { blockLabel } from "./list-view";
 import { Dropdown, MenuItem } from "./toolbar";
@@ -190,7 +190,7 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
   const rows: Array<[string, string]> = [
     [`${MOD}+Z / ${MOD}+⇧+Z`, t.undo], [`${MOD}+S`, t.save], ["/", t.insert], ["Enter / ⇧+Enter", t.split], ["Tab / ⇧+Tab", t.indent], ["Esc", t.esc],
     [`${MOD}+A ×2`, t.selectAll], [`${MOD}+⇧+D`, t.duplicate], ["⇧+⌥+Z", t.remove], [`${MOD}+⌥+T / Y`, t.around], [`${MOD}+⇧+⌥+T / Y`, t.move],
-    ["Alt+F10", t.toolbar], [`${MOD}+B / I / U`, t.marks], [`${MOD}+K`, t.link], [`${MOD}+E`, t.code], ["## · - · 1. · > · ``` · ---", t.markdown],
+    ["Alt+F10", t.toolbar], ["Ctrl+` / Ctrl+Shift+`", t.regions], [`${MOD}+B / I / U`, t.marks], [`${MOD}+K`, t.link], [`${MOD}+E`, t.code], ["## · - · 1. · > · ``` · ---", t.markdown],
   ];
   return (
     <Modal title={labels.shortcuts} onClose={onClose}>
@@ -199,32 +199,39 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
   );
 }
 
-/** Soạn mã: nội dung dạng JSON (định dạng lưu) — áp dụng khi rời ô / bấm nút; sai cấu trúc thì báo, không ghi. */
-export function CodeEditor() {
+/** Soạn HTML cả bài, dùng chú thích HTML để giữ kiểu và thuộc tính của khối. */
+export function CodeEditor({ header }: { header?: ReactNode }) {
   const { store, labels, prefs } = useEditor();
   const rootId = useEditorState((s) => s.rootId);
   const blocks = useEditorState((s) => s.docs[s.rootId].blocks);
-  const text = useMemo(() => JSON.stringify(JSON.parse(serializeBlocks(blocks).json), null, 2), [blocks]);
-  const [draft, setDraft] = useState(text);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setDraft(text); setError(null); }, [text]);
+  const [draft, setDraft] = useState(() => ({ text: blocksToCode(blocks), blocks }));
+  const text = draft.blocks === blocks ? draft.text : blocksToCode(blocks);
+  // Phân tích cả bài sau khi ngừng gõ (bài dài không khựng mỗi phím); rời ô / thoát / Ctrl+S thì áp ngay
+  const pending = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const apply = () => {
-    if (draft === text) return true;
-    try {
-      const parsed = JSON.parse(draft);
-      const { doc } = normalizeContent(Array.isArray(parsed) ? { type: "doc", content: parsed } : parsed);
-      const rich = doc.blocks.find((b) => b.type === "richtext")?.data as Parameters<typeof blocksFromDoc>[0];
-      store.commit(rootId, blocksFromDoc(rich));
-      setError(null);
-      return true;
-    } catch (e) { setError(`${labels.invalidCode}: ${(e as Error).message}`); return false; }
+    clearTimeout(timer.current);
+    const source = pending.current;
+    if (source === null) return;
+    pending.current = null;
+    const next = blocksFromCode(source);
+    if (!sameCodeBlocks(store.doc(rootId)!.blocks, next)) store.commit(rootId, next, { structural: false, merge: "code", caret: null });
+    setDraft({ text: source, blocks: store.doc(rootId)!.blocks });
   };
+  useEffect(() => () => apply(), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="ecx-code-editor">
       <div className="ecx-code-bar"><Code2 className="ecx-icon" /><span>{labels.codeEditorHint}</span><span className="ecx-flex" />
-        <Button onClick={() => { if (apply()) prefs.set({ mode: "visual" }); }}>{labels.exitCode}</Button></div>
-      {error && <div className="ecx-notice is-error" role="alert">{error}</div>}
-      <textarea className="ecx-code-input" aria-label={labels.codeEditor} spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={apply} />
+        <Button onClick={() => { apply(); prefs.set({ mode: "visual" }); }}>{labels.exitCode}</Button></div>
+      {header}
+      <textarea className="ecx-code-input" aria-label={labels.codeEditor} spellCheck={false} value={text} onBlur={apply}
+        onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") apply(); }}
+        onChange={(e) => {
+          pending.current = e.target.value;
+          setDraft({ text: e.target.value, blocks });
+          clearTimeout(timer.current);
+          timer.current = setTimeout(apply, 400);
+        }} />
     </div>
   );
 }

@@ -11,6 +11,7 @@ export const shortcuts = {
   remove: "Xoá khối",
   around: "Thêm khối phía trên / dưới",
   move: "Đưa khối lên / xuống",
+  regions: "Chuyển giữa các vùng của trình soạn",
   toolbar: "Lên thanh công cụ của khối",
   marks: "Đậm / nghiêng / gạch chân",
   link: "Liên kết",

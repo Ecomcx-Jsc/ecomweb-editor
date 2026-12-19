@@ -1,3 +1,4 @@
+import { markdownToNodes } from "../core/markdown";
 import { embedInfo, type RichNode } from "@ecomcx/ecomweb-content";
 import type { EditorView } from "prosemirror-view";
 import type { EditorContextValue } from "../context";
@@ -54,9 +55,18 @@ export function pasteIntoBlock(ctx: EditorContextValue, blockId: string, view: E
       return true;
     }
   }
-  if (text && /\n/.test(text)) {
-    const rich = textToRich(text);
-    if (rich.length > 1) { insertBlocksAtCaret(store, blockId, from, to, rich.map(fromRich)); return true; }
+  if (text) {
+    const markdown = markdownToNodes(text, true);
+    if (markdown.length === 1 && markdown[0].type === "paragraph") {
+      const doc = view.state.schema.nodeFromJSON({ type: "doc", content: markdown[0].content?.map((n) => toPm(view, n)) });
+      view.dispatch(view.state.tr.replaceWith(from, to, doc.content));
+      return true;
+    }
+    const rich = markdown.length ? markdown : textToRich(text);
+    if (markdown.length || rich.length > 1) {
+      insertBlocksAtCaret(store, blockId, from, to, rich.map(fromRich));
+      return true;
+    }
   }
   return false;
 }
