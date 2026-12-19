@@ -15,7 +15,7 @@ Trình soạn thảo nội dung dạng khối dựa trên [TipTap](https://tipta
 - Hộp nhập đặt cạnh chỗ soạn (liên kết, alt, chú thích, YouTube, shortcode) thay `window.prompt` — gói mở rộng dùng chung qua `askOf(editor)(…)`
 - Trợ năng: vùng soạn `role="textbox"` + `aria-multiline` + `aria-label` (prop `ariaLabel`), menu theo WAI-ARIA
 - Chữ giao diện tiếng Việt / tiếng Anh (hoặc tự dịch), CSS riêng đổi màu bằng biến
-- Plugin thêm khối: `defineBlock` + `registerBlock`
+- Plugin thêm khối: `defineBlock` + `registerBlock`. Khai `attributes` (mô tả, enum, min/max) để AI chèn + chỉnh được khối; bảng tự vẽ (`registerBlockPanel({ component })`) bọc mỗi ô bằng `<AiKey name="tenThuocTinh">…</AiKey>` để AI mở đúng ô và làm sáng ô đó
 - Lưu dạng JSON (khối) — hiển thị ra HTML bằng renderer của theme
 
 ## Nền tảng

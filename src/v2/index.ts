@@ -34,6 +34,7 @@ export { registerBindingSource, unregisterBindingSource, bindingSources, Binding
 export { storeAnimation as registerAnimation, dropAnimation as unregisterAnimation, pluginAnimations, type MotionEffect } from "../shared/animation-store";
 export { defineBlock, type BlockDefinition } from "@ecomcx/ecomweb-content";
 export { registerBlock, unregisterBlock, registeredBlocks, type RegisterBlockOptions } from "../shared/block-defs";
+export { AiKey } from "./ui/attr-form";
 export { registerBlockPanel, unregisterBlockPanel, blockPanels, registerBlockAction, unregisterBlockAction, onBlockReady, registerBlockAssets, type BlockPanel, type BlockPanelProps, type BlockAction, type BlockActionContext, type BlockReadyFn, type BlockAsset } from "../shared/panel-store";
 export { registerPattern, unregisterPattern, registeredPatterns, registerCorePatterns, patternNodes, PATTERN_CATEGORIES, type Pattern } from "../shared/patterns";
 export { viLabels, enLabels, labelsLegacy, type EditorLabels } from "../shared/labels";

@@ -27,6 +27,10 @@ export interface RegisterBlockOptions {
    * Không khai → khối chứa có đủ, khối khác có mọi nhóm trừ ảnh nền. [] = không có tab Kiểu dáng.
    */
   styleGroups?: string[];
+  /** Biến thể có sẵn (tên + thuộc tính đặt sẵn): người chọn ở thanh khối, AI chọn bằng op `variation`. */
+  variations?: Array<{ name: string; title: string; description?: string; attrs?: Record<string, unknown> }>;
+  /** Thuộc tính gắn được dữ liệu động (nút "Gắn dữ liệu" / op `bind`). */
+  bindable?: string[];
   /** Khối chứa khối khác: nội dung có sẵn khi chèn (mặc định một đoạn văn trống). */
   initialContent?(): Array<Record<string, unknown>>;
 }

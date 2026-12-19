@@ -122,6 +122,8 @@ export function syncPluginBlocks(registry: BlockTypeRegistry): () => void {
         icon: o.icon ?? Blocks,
         source: "plugin",
         templateOnly: o.templateOnly,
+        ...(o.variations ? { variations: o.variations.map((v) => ({ ...v, title: t(v.title) })) } : {}),
+        ...(o.bindable ? { bindable: o.bindable } : {}),
         ...(o.styleGroups ? { supports: { style: o.styleGroups.length ? o.styleGroups : false } } : {}),
         // Không có xem trước riêng: core tự sinh ô giữ chỗ từ thuộc tính (plugin cũ không sửa gì vẫn có)
         edit: o.edit ? wrapV1Edit(o.edit) : autoEdit(def, t, o.icon ?? Blocks),

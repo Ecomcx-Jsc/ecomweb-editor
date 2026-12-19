@@ -8,7 +8,7 @@ import { useDeferredValue, useId, useRef, useState, useSyncExternalStore } from 
 import { blockPanelsFor, onBlockPanelsChange, type BlockPanel } from "../../shared/panel-store";
 import { useEditor, useEditorState, useUiTick } from "../context";
 import type { BNode } from "../core/model";
-import { AttrForm, Field, attrName, cx } from "./attr-form";
+import { AiKey, AttrForm, Field, attrName, cx } from "./attr-form";
 import { BindingsPanel, CORE_BINDABLE } from "./bindings";
 import { OverrideKeySection, PatternOverridesSection } from "./pattern-overrides";
 import { StyleTab } from "./style-tab";
@@ -173,6 +173,11 @@ function ControlFields({ panel, attrs, setAttrs }: { panel: BlockPanel; attrs: R
     <>
       {Object.entries(panel.attributes ?? {}).map(([name, spec]) => {
         if (!("type" in spec)) return null;
+        return <AiKey key={name} name={name}>{one(name, spec)}</AiKey>;
+      })}
+    </>
+  );
+  function one(name: string, spec: Extract<NonNullable<BlockPanel["attributes"]>[string], { type: string }>) {
         const label = tr(spec.label) ?? name;
         const v = attrs[name];
         const set = (x: unknown) => setAttrs({ [name]: x === "" ? undefined : x });
@@ -205,7 +210,5 @@ function ControlFields({ panel, attrs, setAttrs }: { panel: BlockPanel; attrs: R
             <TextInput type="number" min={spec.min} max={spec.max} value={v ?? ""} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />
           </Field>
         );
-      })}
-    </>
-  );
+  }
 }

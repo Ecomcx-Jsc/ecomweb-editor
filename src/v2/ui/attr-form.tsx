@@ -42,6 +42,11 @@ export function controlOf(spec: BlockAttrSpec): NonNullable<BlockAttrSpec["contr
   }
 }
 
+/** Gắn khoá thuộc tính cho ô tự vẽ của plugin: AI tìm, sáng ô và chạy giá trị đúng ô này. `name` = tên thuộc tính (hoặc "a.b"). */
+export function AiKey({ name, children }: { name: string; children: ReactNode }) {
+  return <div data-ecx-key={name}>{children}</div>;
+}
+
 export function Field({ label, children, group, "data-ecx-key": ecxKey }: { label: string; children: ReactNode; group?: boolean; "data-ecx-key"?: string }) {
   // Nhiều nút (chọn phân đoạn): không bọc <label> — bấm vào chữ nhãn sẽ bấm luôn nút đầu tiên
   if (group) return <div className="ecx-field" role="group" aria-label={label} data-ecx-key={ecxKey}><span className="ecx-field-label">{label}</span>{children}</div>;

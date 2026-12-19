@@ -170,3 +170,53 @@ test("tín hiệu dừng + khối người vừa sửa bị bỏ op", async () =
   assert.equal(r2.skipped[0].reason, "bạn vừa sửa khối này");
   assert.equal(blk(store, "p1").attrs.anchor, undefined);
 });
+
+// Khối plugin: đăng ký qua registerBlock (đường plugin thật) → syncPluginBlocks → registry; AI làm y như khối lõi
+test("khối plugin: insert / set / style / variation / bind / move / wrap / remove + danh mục có khối", async () => {
+  const { registerBlock, unregisterBlock } = await import("../src/shared/block-defs");
+  const { defineBlock } = await import("@ecomcx/ecomweb-content");
+  const { syncPluginBlocks } = await import("../src/v2/blocks/compat");
+  const { registerBlockPanel, unregisterBlockPanel } = await import("../src/shared/panel-store");
+  registerBlock(defineBlock({ name: "acme/callout", title: "Callout", content: "blocks", attributes: { tone: { type: "string", enum: ["info", "warn"], default: "info" }, size: { type: "number", min: 1, max: 5, default: 2 }, label: { type: "string" } } } as never), {
+    variations: [{ name: "warn", title: "Cảnh báo", attrs: { tone: "warn" } }], bindable: ["label"], styleGroups: ["color", "spacing"],
+  });
+  registerBlockPanel({ id: "acme/callout-p", title: "Callout", blocks: ["acme/callout"], attributes: { size: { type: "number", min: 1, max: 5 } } });
+  const { store, registry, ctx } = setup();
+  const off = syncPluginBlocks(registry);
+  try {
+    const t = registry.get("acme/callout")!;
+    assert.ok(t && t.source === "plugin" && t.attributes?.tone && t.variations?.length, "danh mục có khối plugin");
+    const r = await runAiOps(ctx, [
+      { op: "insert", index: 1, block: { type: "acme/callout", attrs: { label: "Hi" }, children: [{ type: "paragraph", text: "bên trong" }] } },
+    ]);
+    assert.equal(r.applied, 1, JSON.stringify(r.skipped));
+    const id = store.getState().docs.root.blocks[1].id;
+    assert.equal(blk(store, id).content?.length, 1);
+    const r2 = await runAiOps(ctx, [
+      { op: "set", id, attrs: { size: 4, tone: "warn" } },
+      { op: "set", id, attrs: { tone: "loud" } },
+      { op: "style", id, parts: { "color.background": "#fee", padding: "12px" } },
+      { op: "variation", id, name: "warn" },
+      { op: "bind", id, attr: "label", source: "core/post", args: { field: "title" } },
+      { op: "move", ids: [id], index: 3 },
+      { op: "wrap", ids: [id], block: "group" },
+    ]);
+    assert.equal(r2.applied, 6, JSON.stringify(r2.skipped));
+    assert.equal(r2.skipped.length, 1);
+    assert.equal(blk(store, id).attrs.size, 4);
+    assert.equal((blk(store, id).attrs.style as any)["color"]?.background ?? (blk(store, id).attrs.style as any)["color.background"], "#fee");
+    assert.equal((blk(store, id).attrs.bindings as any).label.source, "core/post");
+    const r3 = await runAiOps(ctx, [{ op: "remove", ids: [id] }]);
+    assert.equal(r3.applied, 1);
+    assert.ok(!store.block(id));
+  } finally { off(); unregisterBlock("acme/callout"); unregisterBlockPanel("acme/callout-p"); }
+});
+
+test("bind: hoàn tác trả về như cũ; Inspector nhận nguồn qua bindings", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "bind", id: "h", attr: "content", source: "core/post", args: { field: "title" } }]);
+  assert.equal(r.applied, 1);
+  assert.equal((blk(store, "h").attrs.bindings as any).content.source, "core/post");
+  store.undo();
+  assert.equal(blk(store, "h").attrs.bindings, undefined);
+});
