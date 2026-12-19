@@ -141,9 +141,9 @@ test("Inspector mở đúng khối + đúng tab khi AI chỉnh thuộc tính", a
   await openDoc(page);
   const b0 = await blocks(page);
   const pr = run(page, [{ op: "style", id: b0[1].id, parts: { "color.background": "#eaf2f6" } }, { op: "set", id: b0[2].id, attrs: { anchor: "x" } }]);
-  await expect(page.locator('.ecx-inspector [role="tab"][aria-selected="true"]')).toContainText(/Kiểu dáng|Styles?/, { timeout: 5000 });
+  await expect(page.locator('.ecx-inspector [role="tab"][aria-selected="true"]').first()).toContainText(/Kiểu dáng|Styles?/, { timeout: 5000 });
   await expect(page.locator(".ecx-ai-chip")).toBeVisible({ timeout: 5000 });
-  await expect(page.locator('.ecx-inspector [role="tab"][aria-selected="true"]')).toContainText(/Nâng cao|Advanced/, { timeout: 6000 });
+  await expect(page.locator('.ecx-inspector [role="tab"][aria-selected="true"]').first()).toContainText(/Nâng cao|Advanced/, { timeout: 6000 });
   await pr;
   expect((await blocks(page))[1].attrs.style.color.background).toBe("#eaf2f6");
 });
@@ -191,3 +191,65 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     expect(max).toBeLessThan(50);
   });
 }
+
+test("xoá: vạch 'Đã xoá · Khôi phục' chiếm chỗ trong luồng, ở lại tới khi duyệt; Khôi phục mở lại khối", async ({ page }) => {
+  const c = await openDoc(page);
+  const b0 = await blocks(page);
+  const nextTop = () => c.locator("p", { hasText: "Thực đơn đổi mỗi tuần theo rau" }).first().evaluate((e) => e.getBoundingClientRect().top);
+  const before = await nextTop();
+  await run(page, [{ op: "remove", ids: [b0[2].id] }]);
+  const tomb = c.locator("[data-ecx-ai-tomb]");
+  await expect(tomb).toHaveCount(1);
+  await expect(tomb).toContainText(/Đã xoá|Deleted/);
+  await page.waitForTimeout(600);
+  // chiếm chỗ thật: khối dưới nằm ngay dưới vạch (không đè, không để khoảng trống)
+  const tb = await tomb.evaluate((e) => e.getBoundingClientRect());
+  expect(tb.height).toBeGreaterThan(20); expect(tb.height).toBeLessThan(60);
+  const gap = await c.locator("p", { hasText: "Nhận đặt bàn" }).count();
+  expect(gap).toBe(0);
+  const img = await c.locator("img").first().evaluate((e) => e.getBoundingClientRect().top);
+  expect(img - (tb.top + tb.height)).toBeLessThan(48);
+  expect(img).toBeGreaterThanOrEqual(tb.top + tb.height - 1);
+  expect(await nextTop()).toBeLessThan(before);
+  await page.waitForTimeout(3500);
+  await expect(tomb).toHaveCount(1); // không tự biến mất
+  await tomb.locator("button").click();
+  await expect(c.locator("p", { hasText: "Nhận đặt bàn" })).toHaveCount(1, { timeout: 3000 });
+  await expect(tomb).toHaveCount(0);
+  expect((await blocks(page)).map((b: any) => b.id)).toEqual(b0.map((b: any) => b.id));
+});
+
+test("xoá: vạch ở lại tới Giữ tất cả rồi biến mất; giảm chuyển động vẫn có vạch", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const c = await openDoc(page);
+  const b0 = await blocks(page);
+  await run(page, [{ op: "remove", ids: [b0[2].id] }]);
+  await expect(c.locator("[data-ecx-ai-tomb]")).toHaveCount(1);
+  await page.getByRole("button", { name: /Giữ tất cả|Keep all/ }).click();
+  await expect(c.locator("[data-ecx-ai-tomb]")).toHaveCount(0);
+  expect((await blocks(page)).length).toBe(b0.length - 1);
+});
+
+test("Inspector: ô màu chuyển màu từng bước, chỉ sáng đúng ô, con trỏ AI tới ô", async ({ page }) => {
+  await openDoc(page);
+  const b0 = await blocks(page);
+  const seenP = page.evaluate(() => new Promise<{ colors: string[]; keys: string[]; max: number }>((res) => {
+    const out = new Set<string>(), keys = new Set<string>(); let max = 0, started = 0;
+    const f = () => {
+      const hl = document.querySelectorAll('.ecx-inspector [data-ecx-ai="hl"]');
+      max = Math.max(max, hl.length);
+      hl.forEach((h) => keys.add(h.getAttribute("data-ecx-key") ?? ""));
+      const d = document.querySelector<HTMLElement>('.ecx-inspector [data-ecx-ai="hl"] .ecx-color-dot');
+      if (d) { started ||= performance.now(); out.add(getComputedStyle(d).backgroundColor); }
+      if ((started && performance.now() - started > 900) || performance.now() > 12000) res({ colors: [...out], keys: [...keys], max }); else requestAnimationFrame(f);
+    };
+    f();
+  }));
+  const pr = run(page, [{ op: "style", id: b0[1].id, parts: { "color.background": "#eaf2f6" } }]);
+  const seen = await seenP;
+  expect(seen.keys).toEqual(["color.background"]);
+  expect(seen.max).toBe(1);
+  expect(seen.colors.length).toBeGreaterThan(2);
+  await pr;
+  await expect(page.locator('.ecx-inspector [data-ecx-ai="hl"]')).toHaveCount(0);
+});
