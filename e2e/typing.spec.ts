@@ -101,6 +101,12 @@ test.describe("gõ chữ", () => {
 });
 
 test.describe("gõ tắt", () => {
+  // Chờ con trỏ thật sự nằm trong ô chữ trước khi gõ (gõ liền sau Enter / click có thể rơi vào lúc ô cũ chưa nhả focus)
+  const settled = async (c: ReturnType<typeof canvas>, empty = false) => {
+    const f = c.locator("[data-ecx-rich]:focus");
+    await expect(f).toHaveCount(1);
+    if (empty) await expect(f).toHaveText(/^\s*$/);
+  };
   const cases: Array<[string, string, unknown]> = [
     ["## ", "heading", ["heading"]],
     ["- ", "bulletList", [{ bulletList: [{ listItem: ["paragraph"] }] }]],
@@ -112,6 +118,7 @@ test.describe("gõ tắt", () => {
       const c = await open(page, "?doc=post");
       await clickEnd(c, "Đoạn thứ hai.");
       await page.keyboard.press("Enter");
+      await settled(c, true);
       await page.keyboard.type(typed);
       await page.keyboard.type("chữ");
       const sh = (await shape(page)) as unknown[];
@@ -124,6 +131,7 @@ test.describe("gõ tắt", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
     await page.keyboard.press("Enter");
+    await settled(c, true);
     await page.keyboard.type("```");
     await page.keyboard.type("const a = 1;");
     await page.keyboard.press("Enter");
@@ -139,6 +147,7 @@ test.describe("gõ tắt", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
     await page.keyboard.press("Enter");
+    await settled(c, true);
     await page.keyboard.type("---");
     await page.keyboard.press("Enter");
     expect(((await shape(page)) as unknown[]).slice(3)).toEqual(["spacer", "paragraph"]);
@@ -147,6 +156,7 @@ test.describe("gõ tắt", () => {
   test("**đậm** và *nghiêng* và `mã` khi gõ dấu đóng", async ({ page }) => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
+    await settled(c);
     await page.keyboard.type(" **đậm** *nghiêng* `mã`");
     const inline = (await state(page)).docs.root.blocks[2].inline;
     expect(inline).toEqual([
