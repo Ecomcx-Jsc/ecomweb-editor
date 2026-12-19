@@ -69,10 +69,18 @@ export function useMoveAnimation(doc: Document) {
       order = nextOrder;
       if (!changed || win.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       // DOM vẫn là bản cũ: đo vị trí cũ (bỏ phần đang trượt dở)
+      // Chỉ đo khối nằm gần khung nhìn (±1 màn hình): khối xa không ai thấy trượt — tài liệu dài không phải đo cả nghìn phần tử mỗi lần đổi chỗ
       const old = new Map<string, DOMRect>();
+      const vh = win.innerHeight;
+      let far: HTMLElement | null = null;
       for (const el of els()) {
-        for (const a of el.getAnimations?.() ?? []) if (a.id === "ecx-move") a.finish();
-        old.set(el.dataset.ecxBlock!, el.getBoundingClientRect());
+        if (far?.contains(el)) continue;
+        let r = el.getBoundingClientRect();
+        if (r.bottom < -vh || r.top > 2 * vh) { far = el; continue; }
+        let finished = false;
+        for (const a of el.getAnimations?.() ?? []) if (a.id === "ecx-move") { a.finish(); finished = true; }
+        if (finished) r = el.getBoundingClientRect();
+        old.set(el.dataset.ecxBlock!, r);
       }
       win.cancelAnimationFrame(raf);
       raf = win.requestAnimationFrame(() => {

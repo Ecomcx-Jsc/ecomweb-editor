@@ -205,6 +205,8 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
 
 /** Theme tự dàn bố cục trên chính phần tử nội dung (grid / flex: lưới breakout…) → không bọc thêm cột đọc, theme quyết bề rộng như trên website. */
 function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null }, declared: boolean) {
+  // Mỗi lần vẽ lại chỉ đo lại khi đầu vào của phép đo đổi (phần tử nội dung, khối đầu + class, theme/CSS qua MutationObserver) — không đo mỗi phím
+  const last = useRef<{ root: Element | null; first: Element | null; cls: string; declared: boolean; dirty: boolean }>({ root: null, first: null, cls: "", declared, dirty: true });
   useLayoutEffect(() => {
     const col = colRef.current, root = col?.querySelector<HTMLElement>(".ecx-canvas-root");
     if (!col || !root) return;
@@ -228,11 +230,15 @@ function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null },
       q.remove(); n.remove();
       col.toggleAttribute("data-ecx-quote-brand", neutral !== "rgba(0, 0, 0, 0)" && bc === neutral);
     };
-    const run = () => { check(); };
-    run();
-    const mo = new MutationObserver(() => { run(); });
+    const run = () => { last.current.dirty = false; check(); };
+    const st = last.current, first = root.firstElementChild;
+    if (st.dirty || st.root !== root || st.first !== first || st.cls !== (first?.className ?? "") || st.declared !== declared) {
+      st.root = root; st.first = first; st.cls = String(first?.className ?? ""); st.declared = declared;
+      run();
+    }
+    const mo = new MutationObserver(() => { last.current.dirty = true; run(); });
     mo.observe(doc.head, { childList: true, subtree: true, characterData: true });
-    const onLoad = () => { run(); };
+    const onLoad = () => { last.current.dirty = true; run(); };
     doc.addEventListener("load", onLoad, true);
     return () => { mo.disconnect(); doc.removeEventListener("load", onLoad, true); };
   });

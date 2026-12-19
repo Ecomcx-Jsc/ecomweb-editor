@@ -9,9 +9,9 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: { baseURL: `http://localhost:${process.env.PG_PORT ?? 5199}`, trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
   projects: [
-    { name: "chromium", testIgnore: /perf\.spec/, use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] } },
-    { name: "firefox", testIgnore: /perf\.spec/, use: { ...devices["Desktop Firefox"], viewport: { width: 1920, height: 1000 } } },
-    { name: "webkit", testIgnore: /perf\.spec/, use: { ...devices["Desktop Safari"], viewport: { width: 1920, height: 1000 } } },
+    { name: "chromium", testIgnore: /perf(500)?\.spec/, use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] } },
+    { name: "firefox", testIgnore: /perf(500)?\.spec/, use: { ...devices["Desktop Firefox"], viewport: { width: 1920, height: 1000 } } },
+    { name: "webkit", testIgnore: /perf(500)?\.spec/, use: { ...devices["Desktop Safari"], viewport: { width: 1920, height: 1000 } } },
     // Ma trận thiết bị (17/11): vỏ trình soạn phải dùng được ở mọi khổ — chỉ chạy devices.spec (bộ kiểm riêng cho khổ màn hình)
     { name: "phone-safari", testMatch: /devices\.spec/, use: { ...devices["iPhone 14"] } },
     { name: "phone-chrome", testMatch: /devices\.spec/, use: { ...devices["Pixel 7"] } },
@@ -21,7 +21,7 @@ export default defineConfig({
     { name: "full-hd", testMatch: /devices\.spec/, use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1080 } } },
     { name: "ultrawide", testMatch: /devices\.spec/, use: { ...devices["Desktop Chrome"], viewport: { width: 2560, height: 1080 } } },
     // Đo hiệu năng: chạy một mình sau khi các test khác xong (chạy chung thì tranh CPU, số đo sai)
-    { name: "perf", testMatch: /perf\.spec/, dependencies: ["chromium", "firefox", "webkit"], use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+    { name: "perf", testMatch: /perf(500)?\.spec/, dependencies: ["chromium", "firefox", "webkit"], use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],
   webServer: { command: "npx vite --config playground/vite.config.ts", url: `http://localhost:${process.env.PG_PORT ?? 5199}`, reuseExistingServer: true, timeout: 60_000 },
 });
