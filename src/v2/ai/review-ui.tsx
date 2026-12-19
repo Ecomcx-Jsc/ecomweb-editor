@@ -1,48 +1,96 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { findBlock } from "../core/ops";
 import { useEditor } from "../context";
-import { AiCursor } from "./fx";
-import { describeChange, discardChange, keepAll, keepChange, pruneChanges, undoAll } from "./review";
+import { AiCursor, prefersReducedMotion } from "./fx";
+import { discardChange, keepAll, keepChange, pruneChanges, undoAll } from "./review";
 import type { AiChange } from "./run-ops";
 
-const KIND_CLASS = { insert: "is-ins", move: "is-mov", attrs: "is-att", remove: "is-del" } as const;
-
-/** Duyệt C: dấu lề màu (thêm / di chuyển / thuộc tính / xoá), ô trước-sau + Giữ / Bỏ từng chỗ, thanh dưới. */
+/** Dấu "AI vừa sửa" kiểu D: viền xanh nổi 3 giây trên khối ngoài cùng vừa đổi + vạch trên rãnh cuộn phải (bấm nhảy tới) + thanh dưới. */
 export function AiReview() {
   const ctx = useEditor();
   const { ui, store, labels } = ctx;
   useSyncExternalStore(ui.subscribeAiReview, ui.getAiReviewVersion, ui.getAiReviewVersion);
   const session = ui.aiSession;
-  const [open, setOpen] = useState<string | null>(null);
   const [walk, setWalk] = useState<number | null>(null);
-  const refs = useRef(new Map<string, HTMLElement>());
+  const [flash, setFlash] = useState<{ id: string; n: number }>({ id: "", n: 0 });
+  const ringRefs = useRef(new Map<string, HTMLElement>());
+  const markRefs = useRef(new Map<string, HTMLElement>());
+  const railRef = useRef<HTMLDivElement | null>(null);
   const cursor = useRef<AiCursor | null>(null);
   const pending = session?.pending ?? [];
   const full = { store, registry: ctx.registry, ui };
 
-  // Dấu bám khối: một vòng rAF chỉ ghi transform (không vẽ lại React)
+  // Khối NGOÀI CÙNG vừa đổi (khối con nằm trong khối cũng vừa đổi thì gộp vào khối cha)
+  const outer = useMemo(() => {
+    const docs = store.getState().docs;
+    const ids = new Set(pending.map((c) => c.blockId));
+    const res = new Map<string, { id: string; changes: AiChange[] }>();
+    for (const c of pending) {
+      let id = c.blockId;
+      const blocks = docs[c.docId]?.blocks;
+      if (blocks && c.kind !== "remove") {
+        let cur = findBlock(blocks, id);
+        while (cur?.parent) { if (ids.has(cur.parent.id)) id = cur.parent.id; cur = findBlock(blocks, cur.parent.id); }
+      }
+      const g = res.get(id) ?? { id, changes: [] };
+      g.changes.push(c);
+      res.set(id, g);
+    }
+    return [...res.values()];
+  }, [pending, session?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Vị trí khối trong tài liệu khung soạn (toạ độ cuộn), khối xoá: sát khối kề. */
+  const docBox = (c: AiChange | { blockId: string; from?: AiChange["from"] }, id = c.blockId) => {
+    const doc = ui.canvasDoc, sc = doc?.scrollingElement;
+    if (!doc || !sc) return null;
+    const at = (bid: string) => { const e = ui.blockEl(bid); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top + sc.scrollTop, h: r.height, bottom: r.bottom + sc.scrollTop }; };
+    let b = at(id);
+    if (!b && c.from) { const p = c.from.prevId && at(c.from.prevId), n = c.from.nextId && at(c.from.nextId); b = p ? { top: p.bottom, h: 8, bottom: p.bottom + 8 } : n ? { top: n.top - 8, h: 8, bottom: n.top } : null; }
+    return b ? { ...b, total: Math.max(sc.scrollHeight, 1) } : null;
+  };
+
+  // Viền nổi + vạch trên rãnh cuộn: một vòng rAF chỉ ghi transform / kích thước (không vẽ lại React)
   useEffect(() => {
-    if (!session || !pending.length) return;
+    if (!session || !outer.length) return;
     let raf = 0;
     const tick = () => {
       const f = ui.canvasFrame?.getBoundingClientRect();
-      for (const c of session.pending) {
-        const el = refs.current.get(c.key);
-        if (!el || !f) continue;
-        let r = ui.blockRect(c.blockId);
-        if (!r && c.from) {
-          const prev = c.from.prevId && ui.blockRect(c.from.prevId), next = c.from.nextId && ui.blockRect(c.from.nextId);
-          r = prev ? new DOMRect(prev.left, prev.bottom, prev.width, 18) : next ? new DOMRect(next.left, next.top - 18, next.width, 18) : null;
+      if (f) {
+        const rail = railRef.current;
+        if (rail) { rail.style.transform = `translate3d(${f.right - 11}px,${f.top + 4}px,0)`; rail.style.height = `${Math.max(0, f.height - 8)}px`; }
+        const rows: Array<{ el: HTMLElement; top: number; bottom: number }> = [];
+        for (const g of outer) {
+          const ring = ringRefs.current.get(g.id);
+          const r = ui.blockRect(g.id);
+          if (ring) {
+            const vis = !!r && r.bottom > f.top && r.top < f.bottom;
+            ring.style.visibility = vis ? "visible" : "hidden";
+            if (r && vis) { ring.style.transform = `translate3d(${r.left}px,${r.top}px,0)`; ring.style.width = `${r.width}px`; ring.style.height = `${r.height}px`; }
+          }
+          const m = markRefs.current.get(g.id);
+          const box = docBox(g.changes[0], g.id);
+          if (m && box) { m.style.display = ""; m.style.visibility = ""; rows.push({ el: m, top: (box.top / box.total) * (f.height - 8), bottom: ((box.top + box.h) / box.total) * (f.height - 8) }); }
+          else if (m) m.style.display = "none";
         }
-        const visible = !!r && r.bottom > f.top && r.top < f.bottom;
-        el.style.visibility = visible ? "visible" : "hidden";
-        if (r && visible) el.style.transform = `translate3d(${Math.max(f.left + 4, r.left - 14)}px,${Math.max(f.top, r.top)}px,0)`;
-        if (r) el.style.height = `${Math.max(18, Math.min(r.height, f.bottom - Math.max(f.top, r.top)))}px`;
+        // khối liền nhau (cách nhau < 10px trên rãnh) gộp thành một vạch
+        rows.sort((a, b) => a.top - b.top);
+        let lead: (typeof rows)[number] | null = null;
+        for (const row of rows) {
+          if (lead && row.top - lead.bottom < 10) { lead.bottom = Math.max(lead.bottom, row.bottom); row.el.style.visibility = "hidden"; row.el.style.height = "0px"; lead.el.style.height = `${Math.max(10, lead.bottom - lead.top)}px`; }
+          else { lead = row; row.el.style.transform = `translate3d(0,${row.top}px,0)`; row.el.style.height = `${Math.max(10, row.bottom - row.top)}px`; }
+        }
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [session, pending.length, ui]);
+  }, [session, outer, ui]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Nhảy tới khối (vạch trên rãnh cuộn / xem từng chỗ) và cho viền sáng lại 3 giây. */
+  const jump = (id: string) => {
+    ui.blockEl(id)?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    setFlash((f) => ({ id, n: f.n + 1 }));
+  };
 
   // Người dùng hoàn tác (Ctrl+Z) / xoá tay → bỏ dấu của khối không còn
   useEffect(() => {
@@ -59,10 +107,10 @@ export function AiReview() {
     if (!list.length) { setWalk(null); return; }
     const i = Math.min(walk, list.length - 1);
     const ch = list[i];
-    setOpen(ch.key);
     cursor.current ??= new AiCursor(document, ui);
     void cursor.current.goTo(ch.blockId, 1);
     ui.selectBlock?.(ch.blockId);
+    setFlash((f) => ({ id: ch.blockId, n: f.n + 1 }));
     const key = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") { e.preventDefault(); setWalk((i + 1) % list.length); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setWalk((i - 1 + list.length) % list.length); }
@@ -86,41 +134,19 @@ export function AiReview() {
   useEffect(() => { if (session) session.restore = (c) => void discardChange(full, session, c); }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!session || !pending.length) return null;
-  const kindLabel = (k: AiChange["kind"]) => (k === "insert" ? labels.aiOpsAdded : k === "move" ? labels.aiOpsMoved : k === "attrs" ? labels.aiOpsAttrs : labels.aiOpsRemoved);
-  const openChange = pending.find((c) => c.key === open) ?? null;
-  const counts = { insert: 0, move: 0, attrs: 0, remove: 0 };
-  for (const c of pending) counts[c.kind]++;
   return (
     <div className="ecx-ai-review" data-ecx-ai-ui="">
-      {pending.map((c) => (
-        <div key={c.key} className="ecx-ai-mark-wrap" ref={(el) => { if (el) refs.current.set(c.key, el); else refs.current.delete(c.key); }}>
-          <button type="button" className={`ecx-ai-mark ${KIND_CLASS[c.kind]}`} data-ecx-ai-mark={c.kind} aria-label={labels.aiOpsMarker.replace("{kind}", kindLabel(c.kind))} aria-expanded={open === c.key}
-            onClick={() => setOpen(open === c.key ? null : c.key)} />
-          {open === c.key && openChange && (() => {
-            const d = describeChange(full, c);
-            return (
-              <div className="ecx-ai-card" role="dialog" aria-label={kindLabel(c.kind)}>
-                <div className="ecx-ai-card-cols">
-                  <div><b>{labels.aiOpsBefore}</b><pre>{d.before}</pre></div>
-                  <div><b>{labels.aiOpsAfter}</b><pre>{d.after}</pre></div>
-                </div>
-                <div className="ecx-ai-card-actions">
-                  <button type="button" data-act="discard" onClick={() => { setOpen(null); void discardChange(full, session, c); }}>{c.kind === "remove" ? labels.aiOpsRestore : labels.aiOpsDiscard}</button>
-                  <button type="button" data-act="keep" className="is-primary" onClick={() => { setOpen(null); keepChange(full, session, c); }}>{labels.aiOpsKeep}</button>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
+      {outer.map((g) => g.changes.some((c) => c.kind !== "remove") && (
+        <div key={`${g.id}:${flash.id === g.id ? flash.n : 0}`} className="ecx-ai-ring" aria-hidden="true" ref={(el) => { if (el) ringRefs.current.set(g.id, el); else ringRefs.current.delete(g.id); }} />
       ))}
+      <div className="ecx-ai-rail" ref={railRef}>
+        {outer.map((g) => (
+          <button key={g.id} type="button" className="ecx-ai-mark" data-ecx-ai-mark={g.changes[0].kind} aria-label={labels.aiOpsMarker.replace("{kind}", g.changes[0].label || labels.aiOpsAttrs)}
+            ref={(el) => { if (el) markRefs.current.set(g.id, el); else markRefs.current.delete(g.id); }} onClick={() => jump(g.id)} />
+        ))}
+      </div>
       <div className="ecx-ai-bar" role="region" aria-label={labels.aiOpsChanged.replace("{n}", String(pending.length))}>
         <b>{labels.aiOpsChanged.replace("{n}", String(pending.length))}</b>
-        <span className="ecx-ai-legend">
-          {counts.insert > 0 && <span><i className="is-ins" />{labels.aiOpsAdded}</span>}
-          {counts.move > 0 && <span><i className="is-mov" />{labels.aiOpsMoved}</span>}
-          {counts.attrs > 0 && <span><i className="is-att" />{labels.aiOpsAttrs}</span>}
-          {counts.remove > 0 && <span><i className="is-del" />{labels.aiOpsRemoved}</span>}
-        </span>
         {walk == null ? <button type="button" data-act="walk" onClick={() => setWalk(0)}>{labels.aiOpsWalk}</button> : (
           <span className="ecx-ai-walk">
             <button type="button" data-act="prev" aria-label={labels.aiOpsPrev} onClick={() => setWalk((walk - 1 + pending.length) % pending.length)}>←</button>

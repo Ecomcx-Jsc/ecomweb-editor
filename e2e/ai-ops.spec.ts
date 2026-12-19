@@ -78,18 +78,12 @@ test("duyệt: dấu lề, bỏ từng chỗ, hoàn tác tất cả, giữ tất
   await expect(page.locator(".ecx-ai-mark")).toHaveCount(4);
   await expect(page.locator(".ecx-ai-bar")).toContainText("4");
   for (const k of ["insert", "move", "attrs", "remove"]) await expect(page.locator(`[data-ecx-ai-mark="${k}"]`)).toHaveCount(1);
-  // Bỏ riêng chỗ thuộc tính
-  await page.locator('[data-ecx-ai-mark="attrs"]').click();
-  await expect(page.locator(".ecx-ai-card")).toContainText("level");
-  await page.locator('.ecx-ai-card [data-act="discard"]').click();
-  await expect.poll(async () => (await blocks(page)).find((b: any) => b.id === h).attrs.level).toBe(1);
-  await expect(page.locator(".ecx-ai-mark")).toHaveCount(3);
   // Xem từng chỗ
   await page.locator('[data-act="walk"]').click();
-  await expect(page.locator(".ecx-ai-card")).toBeVisible();
+  await expect(page.locator(".ecx-ai-ring").first()).toBeAttached();
   await page.keyboard.press("ArrowRight");
   await page.locator('[data-act="next"]').click();
-  // Hoàn tác tất cả (còn ba chỗ) → như cũ
+  // Hoàn tác tất cả → như cũ
   await page.locator('[data-act="undo-all"]').click();
   expect(JSON.stringify((await blocks(page)).map((b: any) => b.id))).toBe(JSON.stringify(b0.map((b: any) => b.id)));
   await expect(page.locator(".ecx-ai-bar")).toHaveCount(0);
@@ -225,7 +219,7 @@ test("xoá: vạch ở lại tới Giữ tất cả rồi biến mất; giảm c
   const b0 = await blocks(page);
   await run(page, [{ op: "remove", ids: [b0[2].id] }]);
   await expect(c.locator("[data-ecx-ai-tomb]")).toHaveCount(1);
-  await page.getByRole("button", { name: /Giữ tất cả|Keep all/ }).click();
+  await page.getByRole("button", { name: /Xong|Done/ }).click();
   await expect(c.locator("[data-ecx-ai-tomb]")).toHaveCount(0);
   expect((await blocks(page)).length).toBe(b0.length - 1);
 });
