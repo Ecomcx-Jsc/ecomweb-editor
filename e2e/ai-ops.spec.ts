@@ -297,3 +297,17 @@ test("Inspector: công tắc gạt từ tắt sang bật, chỉ sáng đúng ô"
   await expect(page.locator('.ecx-inspector [data-ecx-ai="hl"]')).toHaveCount(0);
   await expect(page.locator('.ecx-inspector [data-ecx-key="position"] input[type="checkbox"]')).toBeChecked();
 });
+
+test("Inspector: ô hover.lift — con trỏ bấm thẻ Rê chuột, bật ô, rồi trả về thẻ Thường", async ({ page }) => {
+  await openDoc(page);
+  const b0 = await blocks(page);
+  const seenP = watchHl(page, "checkbox");
+  const pr = run(page, [{ op: "style", id: b0[1].id, state: "hover", parts: { lift: true } }]);
+  const seen = await seenP;
+  expect(seen.keys).toEqual(["hover.lift"]);
+  await pr;
+  expect((await blocks(page))[1].attrs.style.hover.lift).toBeTruthy();
+  const tabs = page.locator('.ecx-inspector .ecx-state-tabs [role="tab"]');
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "false");
+});

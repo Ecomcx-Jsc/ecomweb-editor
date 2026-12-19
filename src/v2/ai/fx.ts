@@ -440,6 +440,7 @@ export class AiStage implements AiFx {
     await frames(3);
     const key = (r.keys ?? []).find((k) => k !== "style") ?? r.keys?.[0] ?? "";
     let field = this.findField(key, r.keys ?? []);
+    let restoreState: HTMLElement | null = null;
     // Ô nằm trong mục đang gập: mở từng mục như người dùng cho tới khi thấy ô
     if (!field) {
       let opened = 0;
@@ -448,6 +449,21 @@ export class AiStage implements AiFx {
         b.click(); await frames(2);
         field = this.findField(key, r.keys ?? []);
         if (field) break;
+      }
+    }
+    // Ô thuộc trạng thái Rê chuột: con trỏ bấm thẻ "Rê chuột" của mục chứa ô, chỉnh xong trả về thẻ cũ
+    if (!field && (r.keys ?? []).some((k) => k.startsWith("hover.") || k === "link.hover")) {
+      const root = document.querySelector(".ecx-inspector");
+      for (const tl of Array.from(root?.querySelectorAll<HTMLElement>(".ecx-state-tabs") ?? [])) {
+        const tabs = Array.from(tl.querySelectorAll<HTMLElement>('[role="tab"]'));
+        const cur = tabs.find((t) => t.getAttribute("aria-selected") === "true"), hov = tabs[1];
+        if (!hov || hov === cur) continue;
+        const tr = hov.getBoundingClientRect();
+        await this.cursor.fly(tr.left + tr.width / 2, tr.top + tr.height / 2, this.speed);
+        hov.click(); await frames(3);
+        field = this.findField(key, r.keys ?? []);
+        if (field) { restoreState = cur ?? null; break; }
+        cur?.click(); await frames(2);
       }
     }
     setAi(this.ui.blockEl(newId) ?? el, "fix");
@@ -467,6 +483,11 @@ export class AiStage implements AiFx {
       setAi(field, null);
       chip.remove();
     } else await this.wait(480);
+    if (restoreState?.isConnected) {
+      const rr = restoreState.getBoundingClientRect();
+      await this.cursor.fly(rr.left + rr.width / 2, rr.top + rr.height / 2, this.speed);
+      restoreState.click(); await frames(2);
+    }
     setAi(this.ui.blockEl(newId) ?? el, null);
     return r;
   }
