@@ -110,7 +110,7 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
   const labels = { vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: ct.linkSides, unlink: ct.unlinkSides };
   // Gạch chân: đặt được cả ở trạng thái rê chuột (liên kết "không gạch, rê mới gạch")
   const decoration = props.includes("typography") && (
-    <Row label={L.style_decoration} device={dev("textDecoration")} overrides={ov("textDecoration")} onReset={has("textDecoration") ? reset("textDecoration") : undefined}>
+    <Row k="textDecoration" label={L.style_decoration} device={dev("textDecoration")} overrides={ov("textDecoration")} onReset={has("textDecoration") ? reset("textDecoration") : undefined}>
       <Seg label={L.style_decoration} value={shown("textDecoration")} onChange={(v) => set("textDecoration", v)} options={[["none", "—", L.none], ["underline", "U̲", L.underlineText], ["line-through", "S̶", L.strikeText]]} />
     </Row>
   );
@@ -119,53 +119,53 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
       {hover && decoration}
       {p.includes("typography") && <>
         {decoration}
-        <Row label={t.fontSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
+        <Row k="fontSize" label={t.fontSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
           <Seg label={t.fontSize} value={get("fontSize")} onChange={(v) => set("fontSize", v)} options={sizes.map((v) => [v, v.toUpperCase(), v] as [string, string, string])} />
           <UnitInput label={t.fontSize} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
         </Row>
-        <Row label={t.weight} device={dev("fontWeight")} overrides={ov("fontWeight")} onReset={has("fontWeight") ? reset("fontWeight") : undefined}>
+        <Row k="fontWeight" label={t.weight} device={dev("fontWeight")} overrides={ov("fontWeight")} onReset={has("fontWeight") ? reset("fontWeight") : undefined}>
           <Seg label={t.weight} value={shown("fontWeight")} onChange={(v) => set("fontWeight", v)} options={WEIGHTS.map((w) => [w, w, w] as [string, string, string])} />
         </Row>
-        <Row label={t.align} device={dev("textAlign")} overrides={ov("textAlign")} onReset={has("textAlign") ? reset("textAlign") : undefined}>
+        <Row k="textAlign" label={t.align} device={dev("textAlign")} overrides={ov("textAlign")} onReset={has("textAlign") ? reset("textAlign") : undefined}>
           <Seg label={t.align} value={get("textAlign")} onChange={(v) => set("textAlign", v)} options={[["left", AlignLeft, t.left], ["center", AlignCenter, t.center], ["right", AlignRight, t.right]]} />
         </Row>
-        <Row label={L.style_lineHeight} device={dev("lineHeight")} overrides={ov("lineHeight")} onReset={has("lineHeight") ? reset("lineHeight") : undefined}>
+        <Row k="lineHeight" label={L.style_lineHeight} device={dev("lineHeight")} overrides={ov("lineHeight")} onReset={has("lineHeight") ? reset("lineHeight") : undefined}>
           <TextInput type="number" min={0.8} max={3} step={0.05} placeholder="1.5" aria-label={L.style_lineHeight} value={get("lineHeight") ?? ""} onChange={(e) => set("lineHeight", e.target.value === "" ? undefined : Number(e.target.value))} />
         </Row>
-        <Row label={L.style_transform} device={dev("textTransform")} overrides={ov("textTransform")} onReset={has("textTransform") ? reset("textTransform") : undefined}>
+        <Row k="textTransform" label={L.style_transform} device={dev("textTransform")} overrides={ov("textTransform")} onReset={has("textTransform") ? reset("textTransform") : undefined}>
           <Seg label={L.style_transform} value={shown("textTransform")} onChange={(v) => set("textTransform", v)} options={[["none", "—", L.none], ["uppercase", "AB", L.upper], ["lowercase", "ab", L.lower], ["capitalize", "Ab", L.capitalize]]} />
         </Row>
-        <Row label={L.style_fontFamily} device={dev("fontFamily")} overrides={ov("fontFamily")} onReset={has("fontFamily") ? reset("fontFamily") : undefined}>
+        <Row k="fontFamily" label={L.style_fontFamily} device={dev("fontFamily")} overrides={ov("fontFamily")} onReset={has("fontFamily") ? reset("fontFamily") : undefined}>
           <Select value={shown("fontFamily") ?? ""} aria-label={L.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
             <option value="">{L.default}</option>
             {fonts.map((f) => <option key={f} value={f}>{(L as unknown as Record<string, string>)[`font_${f}`] ?? f}</option>)}
           </Select>
         </Row>
-        <Row label={L.style_letterSpacing} device={dev("letterSpacing")} overrides={ov("letterSpacing")} onReset={has("letterSpacing") ? reset("letterSpacing") : undefined}>
+        <Row k="letterSpacing" label={L.style_letterSpacing} device={dev("letterSpacing")} overrides={ov("letterSpacing")} onReset={has("letterSpacing") ? reset("letterSpacing") : undefined}>
           <UnitInput label={L.style_letterSpacing} value={get("letterSpacing")} units={["px", "em"]} max={10} min={-10} onChange={(v) => set("letterSpacing", v)} />
         </Row>
       </>}
-      {p.includes("iconSize") && <Row label={t.iconSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
+      {p.includes("iconSize") && <Row k="fontSize" label={t.iconSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
         <UnitInput label={t.iconSize} value={get("fontSize")} units={["px", "rem", "em"]} max={160} onChange={(v) => set("fontSize", v)} />
       </Row>}
       {p.includes("color") && <ColorInput label={props.includes("iconSize") ? t.iconColor : t.color} value={shown("color.text")} overrides={ov("color.text")} onChange={(v) => set("color.text", v)} />}
-      {p.includes("color") && !hover && <Row label={t.textGradient} onReset={has("textGradient") ? reset("textGradient") : undefined}><GradientField value={shown("textGradient")} onChange={(v) => set("textGradient", v)} /></Row>}
+      {p.includes("color") && !hover && <Row k="textGradient" label={t.textGradient} onReset={has("textGradient") ? reset("textGradient") : undefined}><GradientField value={shown("textGradient")} onChange={(v) => set("textGradient", v)} /></Row>}
       {p.includes("background") && <ColorInput label={t.background} value={shown("color.background")} overrides={ov("color.background")} onChange={(v) => set("color.background", v)} />}
-      {p.includes("background") && !hover && <Row label={t.gradient} onReset={has("gradient") ? reset("gradient") : undefined}><GradientField value={shown("gradient")} onChange={(v) => set("gradient", v)} /></Row>}
+      {p.includes("background") && !hover && <Row k="gradient" label={t.gradient} onReset={has("gradient") ? reset("gradient") : undefined}><GradientField value={shown("gradient")} onChange={(v) => set("gradient", v)} /></Row>}
       {p.includes("border") && <>
         <FourInput label={t.borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={shown("border.width")} device={dev("border.width")} overrides={ov("border.width")} units={["px"]} max={20} onReset={has("border.width") ? reset("border.width") : undefined} onChange={(v) => setMany([["border.width", v], ...(v && !effectiveValue(rawOf("border.style"), device) ? [["border.style", "solid"] as [string, unknown]] : [])])} />
-        <Row label={L.style_borderStyle} device={dev("border.style")} overrides={ov("border.style")} onReset={has("border.style") ? reset("border.style") : undefined}>
+        <Row k="border.style" label={L.style_borderStyle} device={dev("border.style")} overrides={ov("border.style")} onReset={has("border.style") ? reset("border.style") : undefined}>
           <Seg label={L.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)} options={[["solid", "—", L.border_solid], ["dashed", "- -", L.border_dashed], ["dotted", "···", L.border_dotted]]} />
         </Row>
         <ColorInput label={t.borderColor} value={shown("border.color")} overrides={ov("border.color")} onChange={(v) => set("border.color", v)} />
       </>}
       {p.includes("radius") && <FourInput label={t.radius} corners keys={["topLeft", "topRight", "bottomRight", "bottomLeft"]} keyLabels={{ topLeft: ct.cornerTopLeft, topRight: ct.cornerTopRight, bottomRight: ct.cornerBottomRight, bottomLeft: ct.cornerBottomLeft }} value={shown("radius")} device={dev("radius")} overrides={ov("radius")} units={["px", "%", "rem"]} max={80} onReset={has("radius") ? reset("radius") : undefined} onChange={(v) => set("radius", v)} />}
-      {p.includes("shadow") && <Row label={t.shadow} device={dev("shadow")} overrides={ov("shadow")} onReset={has("shadow") ? reset("shadow") : undefined}>
+      {p.includes("shadow") && <Row k="shadow" label={t.shadow} device={dev("shadow")} overrides={ov("shadow")} onReset={has("shadow") ? reset("shadow") : undefined}>
         <Seg label={t.shadow} value={shown("shadow")} onChange={(v) => set("shadow", v)} options={[["none", "0", t.none], ...SHADOWS.map((s) => [s, s.toUpperCase(), s] as [string, string, string])]} />
       </Row>}
       {p.includes("size") && <>
-        <Row label={t.width} device={dev("width")} overrides={ov("width")} onReset={has("width") ? reset("width") : undefined}><UnitInput label={t.width} value={get("width")} units={["px", "%", "rem"]} max={600} onChange={(v) => set("width", v)} /></Row>
-        <Row label={t.height} device={dev("minHeight")} overrides={ov("minHeight")} onReset={has("minHeight") ? reset("minHeight") : undefined}><UnitInput label={t.height} value={get("minHeight")} units={["px", "rem"]} max={600} onChange={(v) => set("minHeight", v)} /></Row>
+        <Row k="width" label={t.width} device={dev("width")} overrides={ov("width")} onReset={has("width") ? reset("width") : undefined}><UnitInput label={t.width} value={get("width")} units={["px", "%", "rem"]} max={600} onChange={(v) => set("width", v)} /></Row>
+        <Row k="minHeight" label={t.height} device={dev("minHeight")} overrides={ov("minHeight")} onReset={has("minHeight") ? reset("minHeight") : undefined}><UnitInput label={t.height} value={get("minHeight")} units={["px", "rem"]} max={600} onChange={(v) => set("minHeight", v)} /></Row>
       </>}
       {p.includes("padding") && <SpacingControl kind="padding" device={device} overrides={overridesOf(rawOf("padding"), device)} label={t.padding} steps={spaces} value={get("padding")} onChange={(v) => set("padding", v)} onReset={has("padding") ? reset("padding") : undefined} labels={labels} vizTarget={target} />}
       {p.includes("margin") && <SpacingControl kind="margin" device={device} overrides={overridesOf(rawOf("margin"), device)} label={t.margin} steps={spaces} value={get("margin")} onChange={(v) => set("margin", v)} onReset={has("margin") ? reset("margin") : undefined} labels={labels} vizTarget={target} />}

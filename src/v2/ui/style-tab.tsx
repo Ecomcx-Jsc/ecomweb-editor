@@ -183,7 +183,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
   const { store: hvStore, ui: hvUi } = useEditor();
   const hvId = hvStore.currentIds[hvStore.currentIds.length - 1] ?? null;
   const fxOk = groups.has("effects") || ["gradient", "shadow", "aspectRatio", "position"].some((k) => style[k] !== undefined);
-  const colorAt = (k: string, label: string) => dim(k, <ColorInput label={label} value={shown(k)} overrides={RESPONSIVE.has(k) ? overridesOf(rawOf(k), device) : undefined} onChange={(v) => set(k, v)} />);
+  const colorAt = (k: string, label: string) => <div key={k} data-ecx-key={k}>{dim(k, <ColorInput label={label} value={shown(k)} overrides={RESPONSIVE.has(k) ? overridesOf(rawOf(k), device) : undefined} onChange={(v) => set(k, v)} />)}</div>;
   const shadows = ["sm", "md", "lg", "xl", ...Object.keys(presets?.shadows ?? {}).filter((x) => !["sm", "md", "lg", "xl"].includes(x))];
   const shadowSelect = (value: string | undefined, onPick: (v: string | undefined) => void, label: string, none = true) => (
     <Select aria-label={label} value={value ?? ""} onChange={(e) => onPick(e.target.value || undefined)}>
@@ -276,8 +276,8 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
       {!parts && lead}
 
       {show("spacing", SPACING) && <Section title={t.style_spacing} modified={has(SPACING)} onReset={() => reset(SPACING)}>
-        {allow("padding") && <SpacingControl kind="padding" device={device} overrides={overridesOf(style.padding, device)} onReset={has(["padding"]) ? () => reset(["padding"]) : undefined} label={t.style_padding} steps={spaces} value={get("padding")} inherited={inherited("padding")} onChange={(v) => set("padding", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} />}
-        {allow("margin") && <SpacingControl kind="margin" device={device} overrides={overridesOf(style.margin, device)} onReset={has(["margin"]) ? () => reset(["margin"]) : undefined} label={t.style_margin} steps={spaces} value={get("margin")} inherited={inherited("margin")} onChange={(v) => set("margin", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} />}
+        {allow("padding") && <div data-ecx-key="padding"><SpacingControl kind="padding" device={device} overrides={overridesOf(style.padding, device)} onReset={has(["padding"]) ? () => reset(["padding"]) : undefined} label={t.style_padding} steps={spaces} value={get("padding")} inherited={inherited("padding")} onChange={(v) => set("padding", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} /></div>}
+        {allow("margin") && <div data-ecx-key="margin"><SpacingControl kind="margin" device={device} overrides={overridesOf(style.margin, device)} onReset={has(["margin"]) ? () => reset(["margin"]) : undefined} label={t.style_margin} steps={spaces} value={get("margin")} inherited={inherited("margin")} onChange={(v) => set("margin", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} /></div>}
       </Section>}
 
       {/* Cấu trúc: kích thước khối (rộng, rộng tối đa, cao tối thiểu, tỉ lệ khung), khe giữa khối con */}

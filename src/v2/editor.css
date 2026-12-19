@@ -849,11 +849,8 @@ body.is-dragging .ecx-section-adder { display: none; }
 @keyframes ecx-ai-ping { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
 .ecx-ai-chip { position: absolute; left: 0; top: 0; background: #fdf4e3; color: #a86a00; border: 1px solid #f0d9a8; border-radius: 6px; font: 600 11px/1 var(--ecx-ui-font, system-ui); padding: 4px 7px; white-space: nowrap; animation: ecx-ai-pop .2s ease-out; }
 @keyframes ecx-ai-pop { from { opacity: 0; transform: translateY(4px); } }
-.ecx-ai-delbar { position: absolute; left: 0; top: 0; height: 30px; box-sizing: border-box; border: 1px dashed #e6b2ad; background: #fbeceb; border-radius: 6px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font: 12px/1 var(--ecx-ui-font, system-ui); color: #b3261e; pointer-events: auto; }
-.ecx-ai-delbar i { position: absolute; left: 0; top: 0; right: 0; background: #b3261e; opacity: .0; transform-origin: top; border-radius: 6px; pointer-events: none; }
-.ecx-ai-delbar span { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ecx-ai-delbar button { position: relative; margin-left: auto; border: 0; background: none; color: #b3261e; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .ecx-inspector [data-ecx-ai="hl"] { background: #fdf4e3; border-radius: 9px; box-shadow: 0 0 0 2px #f0d9a8; transition: background-color .25s; }
+.ecx-inspector [data-ecx-ai="hl"] .ecx-switch, .ecx-inspector [data-ecx-ai="hl"] .ecx-switch::after { transition-duration: .45s; transition-timing-function: ease-out; }
 .ecx-inspector [data-ecx-ai="hl"] * { transition: background-color .45s, width .45s, left .45s, box-shadow .3s; }
 .ecx-ai-pause { position: fixed; z-index: 61; left: 50%; bottom: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: #18212b; color: #fff; border-radius: 12px; padding: 8px 10px 8px 14px; font: 13px/1.3 var(--ecx-ui-font, system-ui); box-shadow: 0 14px 34px rgb(16 24 40 / 25%); max-width: calc(100vw - 16px); flex-wrap: wrap; animation: ecx-ai-pop .2s ease-out; }
 .ecx-ai-pause button, .ecx-ai-bar button, .ecx-ai-card button { border: 1px solid #3a4754; background: #2a3642; color: #fff; border-radius: 8px; padding: 5px 11px; font: inherit; cursor: pointer; }

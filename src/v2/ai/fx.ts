@@ -42,7 +42,7 @@ export class AiCursor {
     this.el.style.opacity = "0";
     layer.appendChild(this.el);
   }
-  private place(x: number, y: number) { this.x = x; this.y = y; this.el.style.transform = `translate3d(${x}px,${y}px,0)`; }
+  place(x: number, y: number) { this.x = x; this.y = y; this.el.style.transform = `translate3d(${x}px,${y}px,0)`; }
   show() {
     if (!this.placed) {
       const f = this.ui.canvasFrame?.getBoundingClientRect();
@@ -382,21 +382,10 @@ export class AiStage implements AiFx {
     const snippet = (els[0]?.textContent ?? "").trim().slice(0, 40);
     const r = run();
     if (!r) { els.forEach((e) => setAi(e, null)); return null; }
-    if (rect) {
-      const l = this.c.labels;
-      const bar = this.mark("ecx-ai-delbar", rect.left, rect.top, rect.width);
-      bar.setAttribute("data-ecx-ai-ui", "");
-      bar.innerHTML = `<i></i><span></span><button type="button"></button>`;
-      (bar.querySelector("span") as HTMLElement).textContent = `${l.aiOpsDeleted}${snippet ? `: “${snippet}${snippet.length >= 40 ? "…" : ""}”` : ""}`;
-      const restore = bar.querySelector("button") as HTMLElement;
-      restore.textContent = l.aiOpsRestore;
-      restore.addEventListener("click", () => { const ch = this.session?.changes.find((x) => x.kind === "remove" && x.blockId === op.ids[0]); if (ch) this.session?.restore?.(ch); bar.remove(); });
-      const tint = bar.querySelector("i") as HTMLElement;
-      tint.style.height = `${Math.max(30, rect.height)}px`;
-      tint.animate?.([{ transform: "scaleY(1)", opacity: 0.7 }, { transform: `scaleY(${30 / Math.max(30, rect.height)})`, opacity: 0.0 }], { duration: 260 * this.speed + 30, easing: "ease-in", fill: "forwards", });
-      bar.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: "backwards" });
-      window.setTimeout(() => bar.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).finished.then(() => bar.remove(), () => bar.remove()), 2600);
-    }
+    // Vạch "Đã xoá" do canvas vẽ trong luồng (AiTombView) từ phiên duyệt; ở lại tới khi giữ / bỏ / lưu
+    if (rect) this.c.ui.aiTombHeights.set(op.ids[0], rect.height);
+    this.session?.emit();
+    this.c.ui.reviewChanged();
     await this.wait(300);
     return r;
   }
@@ -423,8 +412,11 @@ export class AiStage implements AiFx {
     const id = (op as { id?: string }).id!;
     const el = await this.cursor.goTo(id, this.speed);
     setAi(el, "focus");
+    // Tách từng bước ra từng khung: chọn khối → mở Inspector → đổi tab (dựng cả bảng trong một khung có thể > 50 ms)
     ui.selectBlock?.(id);
+    await frames(1);
     ui.openInspector?.();
+    await frames(1);
     const predicted = predictTab(op);
     ui.requestInspectorTab(predicted);
     await this.wait(180);
@@ -437,7 +429,17 @@ export class AiStage implements AiFx {
     if (r.tab && r.tab !== predicted) ui.requestInspectorTab(r.tab);
     await frames(3);
     const key = (r.keys ?? []).find((k) => k !== "style") ?? r.keys?.[0] ?? "";
-    const field = this.findField(key, r.keys ?? []);
+    let field = this.findField(key, r.keys ?? []);
+    // Ô nằm trong mục đang gập: mở từng mục như người dùng cho tới khi thấy ô
+    if (!field) {
+      let opened = 0;
+      for (const b of Array.from(document.querySelectorAll<HTMLElement>('.ecx-inspector .ecx-style-section-toggle[aria-expanded="false"]'))) {
+        if (++opened > 3) break;
+        b.click(); await frames(2);
+        field = this.findField(key, r.keys ?? []);
+        if (field) break;
+      }
+    }
     setAi(this.ui.blockEl(newId) ?? el, "fix");
     if (field) {
       field.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
@@ -448,12 +450,55 @@ export class AiStage implements AiFx {
       const prev = r.before ? (key.includes(".") ? pathGet(r.before.style, key) : r.before[key]) : undefined;
       const chip = this.mark("ecx-ai-chip", fr.left + 8, fr.bottom - 2);
       chip.textContent = `${labels.aiOpsBefore}: ${fmtValue(prev)}`;
-      await this.wait(650);
+      await this.stepValue(field, prev);
+      await this.wait(450);
       setAi(field, null);
       chip.remove();
     } else await this.wait(480);
     setAi(this.ui.blockEl(newId) ?? el, null);
     return r;
+  }
+
+  /** Giá trị chạy như người chỉnh (≈450 ms, ease-out): ô màu chuyển màu, thanh trượt chạy núm, công tắc gạt; con trỏ đi theo núm. */
+  private async stepValue(field: HTMLElement, prev: unknown) {
+    const D = 450, ease = (t: number) => 1 - Math.pow(1 - t, 3);
+    const range = field.querySelector<HTMLInputElement>('input[type="range"]');
+    const sw = field.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    const dot = field.querySelector<HTMLElement>(".ecx-color-dot");
+    if (range) {
+      const to = Number(range.value), from = parseFloat(String(prev ?? "")), min = Number(range.min || 0), max = Number(range.max || 100);
+      if (!Number.isFinite(from) || from === to) return;
+      const rr = range.getBoundingClientRect();
+      const xOf = (v: number) => rr.left + 8 + ((v - min) / Math.max(1e-9, max - min)) * Math.max(0, rr.width - 16);
+      this.cursor.grab(true);
+      await this.cursor.fly(xOf(from), rr.top + rr.height / 2, this.speed);
+      const t0 = performance.now();
+      await new Promise<void>((res) => {
+        const step = (now: number) => {
+          const t = Math.min(1, (now - t0) / D), v = from + (to - from) * ease(t);
+          range.value = String(v);
+          this.cursor.place(xOf(v), rr.top + rr.height / 2);
+          if (t < 1) requestAnimationFrame(step); else { range.value = String(to); res(); }
+        };
+        requestAnimationFrame(step);
+      });
+      this.cursor.grab(false);
+    } else if (sw) {
+      const to = sw.checked;
+      const from = typeof prev === "boolean" ? prev : !to;
+      if (from === to) return;
+      const r = sw.getBoundingClientRect();
+      await this.cursor.fly(r.left + r.width / 2, r.top + r.height / 2, this.speed);
+      sw.style.transition = "none"; sw.checked = from; void sw.offsetWidth; sw.style.transition = "";
+      await frames(2);
+      sw.checked = to;
+      await this.wait(D);
+    } else if (dot) {
+      const to = getComputedStyle(dot).backgroundColor;
+      const p = typeof prev === "string" && CSS.supports("color", prev) ? prev : "transparent";
+      dot.animate?.([{ backgroundColor: p }, { backgroundColor: to }], { duration: D, easing: "ease-out" });
+      await this.wait(D);
+    }
   }
 
   private findField(key: string, keys: string[]): HTMLElement | null {
@@ -462,10 +507,9 @@ export class AiStage implements AiFx {
     for (const k of [key, ...keys, key.split(".")[0]]) {
       if (!k) continue;
       const w = root.querySelector<HTMLElement>(`[data-ecx-key="${CSS.escape(k)}"]`);
-      const f = (w?.firstElementChild as HTMLElement | null) ?? w;
-      if (f) return f;
+      if (w) return w;
     }
-    return root.querySelector<HTMLElement>(".ecx-panel");
+    return null;
   }
 }
 
