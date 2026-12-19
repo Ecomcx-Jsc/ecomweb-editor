@@ -135,6 +135,7 @@ export const v2 = {
   aiCustom: "Other request…",
   aiCustomPrompt: "What should the AI do with this text?",
   aiWorking: "AI is writing…",
+  aiThinking: "AI is thinking… {n}s",
   aiNote: "Check before using — AI can be wrong. You can still undo after replacing (⌘Z).",
   aiReplace: "Replace",
   aiInsertBelow: "Insert below",

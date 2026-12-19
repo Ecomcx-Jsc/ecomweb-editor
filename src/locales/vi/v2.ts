@@ -135,6 +135,7 @@ export const v2 = {
   aiCustom: "Yêu cầu khác…",
   aiCustomPrompt: "Bạn muốn AI làm gì với đoạn này?",
   aiWorking: "AI đang viết…",
+  aiThinking: "AI đang suy nghĩ… {n}s",
   aiNote: "Kiểm tra lại trước khi dùng — AI có thể sai. Thay thế xong vẫn hoàn tác được (⌘Z).",
   aiReplace: "Thay thế",
   aiInsertBelow: "Chèn bên dưới",

@@ -12,6 +12,7 @@ import { Dropdown, MenuItem, ToolButton } from "./toolbar";
 import { createPortal } from "react-dom";
 import { applyTextProposal } from "../text/ai-diff";
 import { showAiDiff } from "../text/ai-decoration";
+import { aiWaitText } from "./ai-wait";
 import { reserveSpace } from "./ai-reserve";
 import { sameInline } from "../text/rich-schema";
 import { richViews, syncSelection } from "../text/rich-text";
@@ -106,6 +107,13 @@ export function AiWrite() {
   const [structured, setStructured] = useState(true);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!waiting) return;
+    setSeconds(0);
+    const started = Date.now(), timer = setInterval(() => setSeconds((Date.now() - started) / 1000), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   const last = useRef<AiTextRequest | undefined>(undefined);
@@ -366,7 +374,7 @@ ${followText}` : "";
         </form>
       )}
       {(proposal || waiting || error) && <Row stack>
-        {waiting && <Status busy>{labels.aiWorking}</Status>}
+        {waiting && <Status busy>{aiWaitText(labels, seconds, !!proposal)}</Status>}
         {error && <Status tone="error" className="ecx-ai-error">{error}</Status>}
         {stale && <Status tone="error" className="ecx-ai-error">{labels.aiStale}</Status>}
         {proposal?.diff && !stale && !waiting && <Status><span data-ecx-ai-result>{labels.aiReviewText}</span></Status>}
