@@ -58,7 +58,7 @@ export class AiCursor {
   fly(x: number, y: number, speed = 1, instant = false): Promise<void> {
     this.show();
     const d = Math.hypot(x - this.x, y - this.y);
-    const dur = instant ? 0 : clamp(250 + d * 0.35, 250, 450) * clamp(speed, 0.45, 1);
+    const dur = instant ? 0 : clamp(250 + d * 0.35, 250, 450) * clamp(speed, 0.2, 1);
     if (!dur || d < 2) { this.place(x, y); return Promise.resolve(); }
     const sx = this.x, sy = this.y, mx = (sx + x) / 2 + (y - sy) * 0.18, my = (sy + y) / 2 - (x - sx) * 0.18;
     const t0 = performance.now();
@@ -224,7 +224,14 @@ export class AiStage implements AiFx {
   }
 
   // ----------------------------------------------------------------- một op
-  async perform(op: AiOp, _i: number, _n: number, apply: () => AiApplied | null): Promise<AiApplied | null> {
+  async perform(op: AiOp, _i: number, n: number, apply: () => AiApplied | null): Promise<AiApplied | null> {
+    const t0 = performance.now();
+    try { return await this.performOne(op, apply); } finally {
+      // Tự nhanh dần: op nào quá ngân sách (8 s / số op) thì các op sau gấp hơn; nhanh hơn thì nới lại
+      if (!this.reduced && !this.paused) this.speed = clamp(this.speed * clamp((8000 / Math.max(1, n)) / Math.max(1, performance.now() - t0), 0.6, 1.15), 0.12, 1);
+    }
+  }
+  private async performOne(op: AiOp, apply: () => AiApplied | null): Promise<AiApplied | null> {
     const run = () => { this.applying = true; try { return apply(); } finally { this.applying = false; } };
     try {
       if (this.reduced) {
@@ -250,8 +257,8 @@ export class AiStage implements AiFx {
     await frames(2);
     const els = ids.map((id) => this.ui.blockEl(id));
     els.forEach((e) => setAi(e, "flash"));
-    await new Promise((r) => setTimeout(r, 650));
-    els.forEach((e) => { if (e?.getAttribute("data-ecx-ai") === "flash") setAi(e, null); });
+    // Không chặn op kế: viền chỉ nháy 1 lần rồi tự tắt
+    window.setTimeout(() => els.forEach((e) => { if (e?.getAttribute("data-ecx-ai") === "flash") setAi(e, null); }), 650);
   }
 
   private async blockAppears(id: string) {
