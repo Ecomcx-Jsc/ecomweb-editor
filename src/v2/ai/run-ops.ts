@@ -1,0 +1,554 @@
+import { isSafeUrl, normalizeStyle, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
+import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
+import { cloneBlock, kindOf, makeBlock, type BNode } from "../core/model";
+import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, topLevelOrdered } from "../core/ops";
+import { canContain } from "../core/structure";
+import { inlineNodes } from "../core/markdown";
+import type { EditorStore } from "../core/store";
+import type { BlockTypeRegistry } from "../core/registry";
+import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
+import { bindingSources, CORE_BINDABLE } from "../core/bindings";
+
+/**
+ * Bộ chạy thao tác khối do AI đề xuất (plan 72). Mỗi op đi đúng đường người dùng đi: ops.ts + store.commit, kiểm theo registry
+ * (cha / con, thuộc tính, supports, khoá). Op sai → bỏ + báo, op khác vẫn chạy. Cả đợt = MỘT bước hoàn tác.
+ */
+export interface AiBlockSpec { type: string; attrs?: Record<string, unknown>; text?: string; children?: AiBlockSpec[] }
+type Base = { label?: string };
+export type AiOp = Base & (
+  | { op: "insert"; parent?: string | null; index?: number; block: AiBlockSpec }
+  | { op: "move"; ids: string[]; parent?: string | null; index: number }
+  | { op: "remove"; ids: string[] }
+  | { op: "set"; id: string; attrs: Record<string, unknown> }
+  | { op: "style"; id: string; device?: "base" | "desktop" | "tablet" | "mobile"; state?: "normal" | "hover"; parts: Record<string, unknown> }
+  | { op: "text"; id: string; markdown: string }
+  | { op: "wrap"; ids: string[]; block: "columns" | "group"; attrs?: Record<string, unknown> }
+  | { op: "duplicate"; id: string }
+  | { op: "transform"; id: string; to: string }
+  | { op: "variation"; id: string; name: string }
+  | { op: "blockStyle"; id: string; name: string }
+  | { op: "layout"; id: string; name: string }
+  | { op: "bind"; id: string; attr: string; source: string; args?: Record<string, string | number | boolean> }
+);
+export const AI_OP_NAMES = ["insert", "move", "remove", "set", "style", "text", "wrap", "duplicate", "transform", "variation", "blockStyle", "layout", "bind"] as const;
+export const AI_MAX_OPS = 30;
+/** Thuộc tính chung mọi khối (không cần khai trong attributes). */
+const COMMON_ATTRS = ["anchor", "className", "blockStyle", "align"];
+
+export type AiChangeKind = "insert" | "move" | "attrs" | "remove";
+export interface AiChange {
+  key: string;
+  kind: AiChangeKind;
+  /** Khối bị đổi (khối xoá: khối cũ). */
+  blockId: string;
+  docId: string;
+  label: string;
+  opIndex: number;
+  /** Bản chụp khối trước khi đổi (attrs / xoá). */
+  before?: BNode;
+  /** Vị trí gốc (di chuyển / xoá). */
+  from?: { parentId: string | null; index: number; prevId: string | null; nextId: string | null };
+  /** Tên các thuộc tính đổi (để mở đúng ô / tab). */
+  keys: string[];
+  status: "pending" | "kept" | "discarded";
+}
+
+export interface AiStepEvent { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string }
+export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[] }
+export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false }
+export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any }
+
+/** Kết quả áp một op (cho hiệu ứng). */
+export interface AiApplied {
+  ids: string[];
+  kind: AiChangeKind;
+  /** Khối chữ vừa chèn / sửa: chữ đầy đủ để chạy chữ. */
+  typeText?: boolean;
+  keys?: string[];
+  tab?: "settings" | "style" | "advanced";
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+  /** Khối đã xoá: rect cần để vẽ vạch. */
+  removed?: BNode[];
+  parentId?: string | null;
+  index?: number;
+  warnings?: string[];
+}
+/** Hiệu ứng bao quanh từng op. `apply` chỉ gọi một lần; trả null = op bị bỏ. */
+export interface AiFx {
+  begin?(total: number): void;
+  perform(op: AiOp, index: number, total: number, apply: () => AiApplied | null, ctx: { store: EditorStore }): Promise<AiApplied | null>;
+  /** Cổng tạm dừng: chờ người dùng chọn tiếp / dừng. */
+  gate?(): Promise<"go" | "stop">;
+  /** Khối người vừa sửa (bỏ op nhắm tới). */
+  touched?(): ReadonlySet<string>;
+  end?(): void;
+}
+
+/** Danh sách khối người dùng vừa sửa trong lúc AI chạy. */
+export class AiSession {
+  changes: AiChange[] = [];
+  private listeners = new Set<() => void>();
+  mark = 0;
+  skipped: AiRunResult["skipped"] = [];
+  subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
+  emit() { this.version++; this.listeners.forEach((l) => l()); }
+  version = 0;
+  get pending() { return this.changes.filter((c) => c.status === "pending"); }
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Kiểm một giá trị theo lược đồ thuộc tính; trả [giá trị chuẩn] hoặc chuỗi lỗi. */
+export function checkAttr(spec: BlockAttrSpec, v: unknown): { value: unknown } | { error: string } {
+  if (v === null || v === undefined || v === "") return { value: undefined };
+  switch (spec.type) {
+    case "boolean": { if (typeof v === "boolean") return { value: v }; if (v === "true" || v === "false") return { value: v === "true" }; return { error: "cần true/false" }; }
+    case "number": case "integer": {
+      const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+      if (!Number.isFinite(n)) return { error: "cần là số" };
+      let x = spec.type === "integer" ? Math.round(n) : n;
+      if (spec.min != null) x = Math.max(spec.min, x);
+      if (spec.max != null) x = Math.min(spec.max, x);
+      if (spec.enum && !spec.enum.includes(x)) return { error: "ngoài danh sách cho phép" };
+      return { value: x };
+    }
+    case "url": if (typeof v !== "string" || (v && !isSafeUrl(v))) return { error: "địa chỉ không an toàn" }; return { value: v };
+    case "json": return { value: v };
+    default: {
+      if (typeof v !== "string" && typeof v !== "number") return { error: "cần là chữ" };
+      const s = String(v);
+      if (spec.enum && !spec.enum.includes(s)) return { error: `chỉ nhận: ${spec.enum.join(", ")}` };
+      if (spec.pattern) { try { if (!new RegExp(spec.pattern).test(s)) return { error: "không đúng định dạng" }; } catch { /* mẫu hỏng: bỏ qua */ } }
+      return { value: s };
+    }
+  }
+}
+
+const inlineOf = (md: string): RichNode[] => inlineNodes(md.replace(/\s*\n+\s*/g, " ").trim());
+
+export function createRunner(ctx: AiRunContext, session = new AiSession()) {
+  const { store, registry } = ctx;
+  let seq = 0;
+  const err = (reason: string): never => { throw new Error(reason); };
+
+  const docOf = (id: string) => { const loc = store.locate(id); return loc ?? err("không tìm thấy khối"); };
+  const editable = (id: string, structural: boolean) => {
+    const loc = docOf(id);
+    if (store.modeOf(id) === "disabled") err("khối không sửa được");
+    if (structural && store.isContentOnly(id)) err("khối chỉ cho sửa chữ");
+    return loc;
+  };
+  const commit = (docId: string, blocks: BNode[], structural = true) => store.commit(docId, blocks, { structural: structural ? undefined : false, select: undefined });
+
+  const record = (c: Omit<AiChange, "key" | "status" | "keys"> & { keys?: string[] }, opIndex: number) => {
+    const key = `${c.kind}:${c.blockId}`;
+    const hit = session.changes.find((x) => x.key === key && x.status === "pending");
+    if (hit) { hit.keys = [...new Set([...hit.keys, ...(c.keys ?? [])])]; hit.label = c.label || hit.label; return hit; }
+    const ch: AiChange = { ...c, key, keys: c.keys ?? [], status: "pending", opIndex };
+    // Khối do AI vừa chèn rồi sửa tiếp: vẫn là "thêm", không thêm dấu "thuộc tính"
+    if (c.kind === "attrs" && session.changes.some((x) => x.kind === "insert" && x.blockId === c.blockId && x.status === "pending")) return null;
+    session.changes.push(ch);
+    return ch;
+  };
+
+  const typeOf = (b: BNode) => registry.get(b.type);
+  const attrSpecs = (b: BNode) => registry.get(b.type)?.attributes;
+
+  /** Dựng khối từ mô tả (đệ quy), kiểm cha / con + thuộc tính. */
+  const build = (spec: AiBlockSpec, parentType: string | null, warnings: string[]): BNode => {
+    if (!isObj(spec) || typeof spec.type !== "string") err("thiếu loại khối");
+    const t = registry.get(spec.type);
+    if (!t) err(`khối "${spec.type}" không có`);
+    if (t!.hidden && !canContain(parentType, spec.type)) err(`khối "${spec.type}" không đặt được ở đây`);
+    if (!canContain(parentType, spec.type)) err(`khối "${spec.type}" không đặt được trong "${parentType ?? "trang"}"`);
+    const attrs = cleanAttrs(spec.type, spec.attrs ?? {}, warnings);
+    let node = registry.create(spec.type, attrs);
+    node = { ...node, attrs: { ...node.attrs, ...attrs } };
+    const kind = kindOf(spec.type);
+    if (kind === "text" && typeof spec.text === "string") node = { ...node, inline: inlineOf(spec.text) };
+    if (spec.children?.length && (kind === "container")) {
+      node = { ...node, content: spec.children.map((c) => build(c, spec.type, warnings)) };
+    }
+    return node;
+  };
+
+  /** Lọc thuộc tính theo lược đồ của loại khối; khoá sai bỏ + cảnh báo. */
+  const cleanAttrs = (type: string, input: Record<string, unknown>, warnings: string[]) => {
+    const specs = registry.get(type)?.attributes;
+    const out: Record<string, unknown> = {};
+    if (!isObj(input)) return out;
+    for (const [k, v] of Object.entries(input)) {
+      if (k === "style" || k === "bindings" || k === "lock" || k === "templateLock") { warnings.push(`${type}.${k}: dùng op riêng`); continue; }
+      const spec = specs?.[k];
+      if (!spec) {
+        if (COMMON_ATTRS.includes(k) && typeof v === "string") { out[k] = v; continue; }
+        warnings.push(`${type}.${k}: thuộc tính không có`); continue;
+      }
+      const r = checkAttr(spec, v);
+      if ("error" in r) { warnings.push(`${type}.${k}: ${r.error}`); continue; }
+      out[k] = r.value;
+    }
+    return out;
+  };
+
+  const siblingsInfo = (id: string) => {
+    const loc = docOf(id);
+    const list = loc.parent ? loc.parent.content! : store.getState().docs[loc.docId].blocks;
+    return { parentId: loc.parent?.id ?? null, index: loc.index, prevId: list[loc.index - 1]?.id ?? null, nextId: list[loc.index + 1]?.id ?? null };
+  };
+
+  const tabOf = (keys: string[]): "settings" | "style" | "advanced" =>
+    keys.every((k) => ["anchor", "className"].includes(k)) ? "advanced" : "settings";
+
+  const setBlockAttrs = (id: string, patch: Record<string, unknown>) => {
+    const loc = editable(id, true);
+    const next = { ...loc.block.attrs };
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
+    commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, id, (b) => ({ ...b, attrs: next })), false);
+  };
+
+  const attrsChange = (id: string, before: BNode, keys: string[], label: string, opIndex: number) => {
+    const loc = docOf(id);
+    record({ kind: "attrs", blockId: id, docId: loc.docId, label, opIndex, before, keys }, opIndex);
+  };
+
+  const needBlock = (id: unknown): BNode => (typeof id === "string" ? docOf(id).block : err("thiếu id khối"));
+
+  // ---------------------------------------------------------------- từng loại op
+  const handlers: Record<string, (o: any, i: number, label: string) => AiApplied> = {
+    insert(o, i, label) {
+      const warnings: string[] = [];
+      const parentId: string | null = o.parent ?? null;
+      let docId = store.activeDocId;
+      let parentType: string | null = null;
+      if (parentId) {
+        const p = docOf(parentId); docId = p.docId; parentType = p.block.type;
+        if (store.modeOf(parentId) === "disabled") err("khối cha không sửa được");
+      } else if (store.getState().docs[docId].mode === "disabled") err("tài liệu không sửa được");
+      if (!store.canInsertInto(parentId)) err("khối cha đang khoá");
+      const list = parentId ? store.block(parentId)!.content ?? [] : store.getState().docs[docId].blocks;
+      const index = Math.max(0, Math.min(Number.isInteger(o.index) ? o.index : list.length, list.length));
+      const node = build(o.block, parentType, warnings);
+      const doc = store.getState().docs[docId];
+      commit(docId, insertBlocks(doc.blocks, parentId, index, [node]));
+      record({ kind: "insert", blockId: node.id, docId, label, opIndex: i }, i);
+      return { ids: [node.id], kind: "insert", typeText: kindOf(node.type) === "text" && !!node.inline?.length, parentId, index, warnings };
+    },
+    move(o, i, label) {
+      const ids: string[] = Array.isArray(o.ids) ? o.ids : err("thiếu ids");
+      if (!ids.length) err("thiếu ids");
+      const first = docOf(ids[0]);
+      const parentId: string | null = o.parent ?? null;
+      let docId = first.docId;
+      if (parentId) {
+        const p = docOf(parentId);
+        if (p.docId !== first.docId) err("không chuyển giữa các tài liệu");
+        if (!canContain(p.block.type, first.block.type) || !ids.every((id) => canContain(p.block.type, docOf(id).block.type))) err("khối con không hợp lệ với khối cha");
+      } else if (!ids.every((id) => canContain(null, docOf(id).block.type))) err("khối không đặt được ở cấp trang");
+      for (const id of ids) if (!store.canMove(id)) err("khối bị khoá di chuyển");
+      const leaving = ids.some((id) => (docOf(id).parent?.id ?? null) !== parentId);
+      if (leaving && (!store.canInsertInto(parentId) || !ids.every((id) => store.canRemove(id)))) err("khối bị khoá");
+      const doc = store.getState().docs[docId];
+      const ordered = topLevelOrdered(doc.blocks, ids);
+      const infos = ordered.map((id) => ({ id, ...siblingsInfo(id) }));
+      const next = moveBlocks(doc.blocks, ordered, parentId, Number.isInteger(o.index) ? o.index : 0);
+      if (next === doc.blocks) err("không di chuyển được");
+      commit(docId, next);
+      for (const f of infos) record({ kind: "move", blockId: f.id, docId, label, opIndex: i, from: { parentId: f.parentId, index: f.index, prevId: f.prevId, nextId: f.nextId } }, i);
+      const at = siblingsInfo(ordered[0]);
+      return { ids: ordered, kind: "move", parentId, index: at.index };
+    },
+    remove(o, i, label) {
+      const ids: string[] = Array.isArray(o.ids) ? o.ids : err("thiếu ids");
+      if (!ids.length) err("thiếu ids");
+      const first = docOf(ids[0]);
+      for (const id of ids) { docOf(id); if (!store.canRemove(id)) err("khối bị khoá xoá"); if (store.modeOf(id) === "disabled") err("khối không sửa được"); }
+      const doc = store.getState().docs[first.docId];
+      const ordered = topLevelOrdered(doc.blocks, ids);
+      const removed = ordered.map((id) => ({ id, node: docOf(id).block, ...siblingsInfo(id) }));
+      commit(first.docId, removeBlocks(doc.blocks, ordered));
+      for (const r of removed) {
+        // Khối do AI chèn trong đợt này rồi xoá: không để lại dấu
+        const ins = session.changes.findIndex((x) => x.kind === "insert" && x.blockId === r.id && x.status === "pending");
+        if (ins >= 0) { session.changes.splice(ins, 1); continue; }
+        session.changes = session.changes.filter((x) => !(x.blockId === r.id && x.status === "pending" && x.kind !== "remove"));
+        record({ kind: "remove", blockId: r.id, docId: first.docId, label, opIndex: i, before: r.node, from: { parentId: r.parentId, index: r.index, prevId: r.prevId, nextId: r.nextId } }, i);
+      }
+      return { ids: ordered, kind: "remove", removed: removed.map((r) => r.node), parentId: removed[0].parentId, index: removed[0].index };
+    },
+    set(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, true);
+      if (!isObj(o.attrs)) err("thiếu attrs");
+      const warnings: string[] = [];
+      const patch = cleanAttrs(b.type, o.attrs, warnings);
+      const keys = Object.keys(patch);
+      if (!keys.length) err(warnings.join("; ") || "không có thuộc tính hợp lệ");
+      const before = { ...b.attrs };
+      setBlockAttrs(b.id, Object.fromEntries(keys.map((k) => [k, patch[k]])));
+      attrsChange(b.id, b, keys, label, i);
+      return { ids: [b.id], kind: "attrs", keys, tab: tabOf(keys), before: Object.fromEntries(keys.map((k) => [k, before[k]])), after: patch, warnings };
+    },
+    style(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, true);
+      const t = typeOf(b);
+      if (t?.supports?.style === false) err("khối không có Kiểu dáng");
+      if (!isObj(o.parts)) err("thiếu parts");
+      const device = o.device === "tablet" || o.device === "mobile" ? o.device : "base";
+      const hover = o.state === "hover";
+      // parts: khoá có dấu chấm ("color.background") hoặc nhóm lồng một cấp ({color:{background}})
+      const flat: Array<[string, unknown]> = [];
+      for (const [k, v] of Object.entries(o.parts)) {
+        if (["color", "border", "link", "hover"].includes(k) && isObj(v) && !("base" in v || "tablet" in v || "mobile" in v)) {
+          for (const [s, sv] of Object.entries(v)) flat.push([`${k}.${s}`, sv]);
+        } else flat.push([k, v]);
+      }
+      const warnings: string[] = [];
+      let style: Record<string, unknown> = isObj(b.attrs.style) ? { ...b.attrs.style } : {};
+      const keys: string[] = [];
+      for (const [k0, v] of flat) {
+        const k = hover && !k0.startsWith("hover.") ? `hover.${k0}` : k0;
+        if (k === "customCss") {
+          const css = typeof v === "string" ? v : "";
+          const rep = scopeCustomCss(css, ".x");
+          for (const d of rep.dropped) warnings.push(`customCss: ${d}`);
+          if (css && !rep.css) { warnings.push("customCss: bị lọc hết"); continue; }
+          style = pathSet(style, k, css || undefined) ?? {};
+          keys.push(k);
+          continue;
+        }
+        const resp = RESPONSIVE.has(k);
+        if (device !== "base" && !resp) { warnings.push(`${k}: dùng chung mọi khổ, không đặt theo khổ`); continue; }
+        const probe = pathSet({}, k, v);
+        const norm = v == null || v === "" ? probe : normalizeStyle(probe as never);
+        if (v != null && v !== "" && !pathGet(norm, k)) { warnings.push(`${k}: giá trị không hợp lệ`); continue; }
+        // Giá trị đã chuẩn hoá (vd màu / cỡ) thay giá trị thô
+        let clean = v == null || v === "" ? undefined : pathGet(norm, k);
+        // Giá trị chuẩn hoá của ô theo khổ có dạng {base}: lấy phần giá trị
+        if (resp && isObj(clean) && "base" in clean && Object.keys(clean).length === 1) clean = clean.base;
+        style = pathSet(style, k, resp ? withDevice(pathGet(style, k), device, clean as never) : clean) ?? {};
+        keys.push(k);
+      }
+      if (!keys.length) err(warnings.join("; ") || "không có giá trị hợp lệ");
+      const before = isObj(b.attrs.style) ? b.attrs.style : undefined;
+      setBlockAttrs(b.id, { style: Object.keys(style).length ? style : undefined });
+      attrsChange(b.id, b, ["style", ...keys], label, i);
+      return { ids: [b.id], kind: "attrs", keys: ["style", ...keys], tab: keys.every((k) => ["customCss", "padding", "margin", "gap", "width", "maxWidth", "minHeight", "zIndex", "order"].includes(k)) ? "advanced" : "style", before: { style: before }, after: { style }, warnings };
+    },
+    text(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, false);
+      if (kindOf(b.type) !== "text") err("khối không phải khối chữ");
+      if (typeof o.markdown !== "string") err("thiếu markdown");
+      const inline = inlineOf(o.markdown);
+      const loc = docOf(b.id);
+      commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, b.id, (x) => ({ ...x, inline })), false);
+      attrsChange(b.id, b, ["text"], label, i);
+      return { ids: [b.id], kind: "attrs", typeText: true, keys: ["text"], after: { text: o.markdown } };
+    },
+    wrap(o, i, label) {
+      const ids: string[] = Array.isArray(o.ids) ? o.ids : err("thiếu ids");
+      if (!ids.length) err("thiếu ids");
+      if (o.block !== "columns" && o.block !== "group") err("chỉ bọc bằng columns hoặc group");
+      const loc = docOf(ids[0]);
+      const doc = store.getState().docs[loc.docId];
+      const ordered = topLevelOrdered(doc.blocks, ids);
+      const first = docOf(ordered[0]);
+      const parentType = first.parent?.type ?? null;
+      if (!canContain(parentType, o.block)) err("không bọc được ở đây");
+      for (const id of ordered) { if (!store.canMove(id) || !store.canRemove(id)) err("khối bị khoá"); if (store.modeOf(id) === "disabled") err("khối không sửa được"); }
+      if (!store.canInsertInto(first.parent?.id ?? null)) err("khối cha đang khoá");
+      const warnings: string[] = [];
+      const attrs = cleanAttrs(o.block, o.attrs ?? {}, warnings);
+      const nodes = ordered.map((id) => docOf(id).block);
+      let wrapper: BNode;
+      if (o.block === "columns") {
+        const n = Math.min(nodes.length, 6);
+        const cols: BNode[] = Array.from({ length: n }, () => makeBlock("column", {}, []));
+        nodes.forEach((nd, k) => { const c = cols[Math.min(k, n - 1)]; cols[Math.min(k, n - 1)] = { ...c, content: [...(c.content ?? []), nd] }; });
+        wrapper = makeBlock("columns", attrs, cols);
+      } else wrapper = makeBlock("group", attrs, nodes);
+      commit(loc.docId, insertBlocks(removeBlocks(doc.blocks, ordered), first.parent?.id ?? null, first.index, [wrapper]));
+      record({ kind: "insert", blockId: wrapper.id, docId: loc.docId, label, opIndex: i }, i);
+      return { ids: [wrapper.id], kind: "insert", parentId: first.parent?.id ?? null, index: first.index, warnings };
+    },
+    duplicate(o, i, label) {
+      const b = needBlock(o.id);
+      const loc = docOf(b.id);
+      if (store.modeOf(b.id) === "disabled" || !store.canInsertInto(loc.parent?.id ?? null)) err("không nhân bản được");
+      const copy = cloneBlock(b);
+      const doc = store.getState().docs[loc.docId];
+      commit(loc.docId, insertBlocks(doc.blocks, loc.parent?.id ?? null, loc.index + 1, [copy]));
+      record({ kind: "insert", blockId: copy.id, docId: loc.docId, label, opIndex: i }, i);
+      return { ids: [copy.id], kind: "insert", parentId: loc.parent?.id ?? null, index: loc.index + 1 };
+    },
+    transform(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, true);
+      const t = typeOf(b);
+      const tr = t?.transforms?.find((x) => x.to === o.to);
+      if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được`);
+      const out = tr!.convert([b]);
+      if (!out?.length) err("không đổi được");
+      const loc = docOf(b.id);
+      const parentType = loc.parent?.type ?? null;
+      if (!out!.every((n) => canContain(parentType, n.type))) err("khối mới không hợp lệ ở đây");
+      commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, b.id, () => out!));
+      attrsChange(out![0].id, b, ["type"], label, i);
+      // Khối mới có thể mang id mới: chuyển dấu theo
+      return { ids: [out![0].id], kind: "attrs", keys: ["type"], tab: "settings" };
+    },
+    variation(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, true);
+      const v = typeOf(b)?.variations?.find((x) => x.name === o.name);
+      if (!v?.attrs) err(`biến thể "${o.name}" không có`);
+      const keys = Object.keys(v!.attrs!);
+      const before = { ...b.attrs };
+      setBlockAttrs(b.id, v!.attrs!);
+      attrsChange(b.id, b, keys, label, i);
+      return { ids: [b.id], kind: "attrs", keys, tab: "settings", before: Object.fromEntries(keys.map((k) => [k, before[k]])), after: v!.attrs };
+    },
+    blockStyle(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, true);
+      if (typeOf(b)?.supports?.blockStyle === false) err("khối không có kiểu khối");
+      if (typeof o.name !== "string" || !/^[\w-]{1,40}$/.test(o.name)) err("tên kiểu khối sai");
+      const before = b.attrs.blockStyle;
+      setBlockAttrs(b.id, { blockStyle: o.name === "default" ? undefined : o.name });
+      attrsChange(b.id, b, ["blockStyle"], label, i);
+      return { ids: [b.id], kind: "attrs", keys: ["blockStyle"], tab: "style", before: { blockStyle: before }, after: { blockStyle: o.name } };
+    },
+    layout(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, true);
+      const l = typeOf(b)?.layouts?.find((x) => x.id === o.name);
+      if (!l) err(`bố cục "${o.name}" không có`);
+      const keys = Object.keys(l!.attrs);
+      const before = { ...b.attrs };
+      setBlockAttrs(b.id, l!.attrs);
+      attrsChange(b.id, b, keys, label, i);
+      return { ids: [b.id], kind: "attrs", keys, tab: "settings", before: Object.fromEntries(keys.map((k) => [k, before[k]])), after: l!.attrs };
+    },
+    bind(o, i, label) {
+      const b = needBlock(o.id);
+      editable(b.id, true);
+      const t = typeOf(b);
+      const bindable = (t?.bindable ?? CORE_BINDABLE[b.type] ?? []) as readonly string[];
+      if (typeof o.attr !== "string" || !bindable.includes(o.attr)) err(`"${o.attr}" không gắn dữ liệu được`);
+      if (!bindingSources().some((s) => s.name === o.source)) err(`nguồn dữ liệu "${o.source}" không có`);
+      const prev = (b.attrs.bindings as Record<string, unknown> | undefined) ?? {};
+      const bindings = { ...prev, [o.attr]: { source: o.source, ...(o.args ? { args: o.args } : {}) } };
+      setBlockAttrs(b.id, { bindings });
+      attrsChange(b.id, b, ["bindings"], label, i);
+      return { ids: [b.id], kind: "attrs", keys: ["bindings"], tab: "advanced", before: { bindings: prev }, after: { bindings } };
+    },
+  };
+
+  const normalize = (raw: unknown): AiOp | null => {
+    if (!isObj(raw)) return null;
+    const name = (raw.op ?? raw.type ?? raw.kind) as string;
+    if (!AI_OP_NAMES.includes(name as never)) return null;
+    const o: Record<string, unknown> = { ...raw, op: name };
+    if (!Array.isArray(o.ids) && typeof o.id === "string" && (name === "move" || name === "remove" || name === "wrap")) o.ids = [o.id];
+    return o as unknown as AiOp;
+  };
+
+  /** Áp một op; ném lỗi (lý do) khi sai. */
+  const apply = (op: AiOp, index: number): AiApplied => {
+    const label = op.label ?? op.op;
+    return handlers[op.op](op, index, label);
+  };
+
+  return { session, apply, normalize };
+}
+
+/** Khôi phục một thay đổi (Bỏ từng chỗ). Trả false nếu không làm được. */
+export function revertChange(ctx: AiRunContext, ch: AiChange): boolean {
+  const { store } = ctx;
+  const doc = store.getState().docs[ch.docId];
+  if (!doc) return false;
+  let blocks = doc.blocks;
+  if (ch.kind === "insert") {
+    if (!findBlock(blocks, ch.blockId)) return true;
+    blocks = removeBlocks(blocks, [ch.blockId]);
+  } else if (ch.kind === "move" && ch.from) {
+    if (!findBlock(blocks, ch.blockId)) return false;
+    const dest = placeFrom(blocks, ch.from);
+    blocks = moveBlocks(blocks, [ch.blockId], dest.parentId, dest.index);
+  } else if (ch.kind === "remove" && ch.before && ch.from) {
+    if (findBlock(blocks, ch.blockId)) return true;
+    const dest = placeFrom(blocks, ch.from);
+    blocks = insertBlocks(blocks, dest.parentId, dest.index, [ch.before]);
+  } else if (ch.kind === "attrs" && ch.before) {
+    if (!findBlock(blocks, ch.blockId)) return false;
+    const before = ch.before;
+    blocks = mapBlock(blocks, ch.blockId, (b) => ({ ...b, type: before.type, attrs: before.attrs, ...(before.inline ? { inline: before.inline } : {}) }));
+  } else return false;
+  store.commit(ch.docId, blocks);
+  return true;
+}
+
+function placeFrom(blocks: BNode[], from: NonNullable<AiChange["from"]>): { parentId: string | null; index: number } {
+  if (from.prevId) {
+    const p = findBlock(blocks, from.prevId);
+    if (p) return { parentId: p.parent?.id ?? null, index: p.index + 1 };
+  }
+  if (from.nextId) {
+    const n = findBlock(blocks, from.nextId);
+    if (n) return { parentId: n.parent?.id ?? null, index: n.index };
+  }
+  const parent = from.parentId ? findBlock(blocks, from.parentId) : null;
+  if (from.parentId && !parent) return { parentId: null, index: blocks.length };
+  const len = (parent ? parent.block.content ?? [] : blocks).length;
+  return { parentId: from.parentId, index: Math.min(from.index, len) };
+}
+
+/** Đã đổi loại: đổi id khối → dấu lề theo id mới. */
+export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOptions = {}, session = new AiSession()): Promise<AiRunResult & { session: AiSession }> {
+  const { store } = ctx;
+  const runner = createRunner(ctx, session);
+  const warnings: string[] = [];
+  const list = (Array.isArray(ops) ? ops : []).slice(0, AI_MAX_OPS);
+  if (Array.isArray(ops) && ops.length > AI_MAX_OPS) warnings.push(`chỉ chạy ${AI_MAX_OPS} thao tác đầu`);
+  const fx = opts.fx || undefined;
+  const total = list.length;
+  store.breakMerge();
+  const mark = store.historyMark();
+  session.mark = mark;
+  let applied = 0, aborted = false;
+  fx?.begin?.(total);
+  try {
+    for (let i = 0; i < total; i++) {
+      if (opts.signal?.aborted) { aborted = true; break; }
+      if (fx?.gate && (await fx.gate()) === "stop") { aborted = true; break; }
+      const op = runner.normalize(list[i]);
+      const label = (isObj(list[i]) && typeof (list[i] as { label?: unknown }).label === "string" ? (list[i] as { label: string }).label : op?.op) ?? "?";
+      const skip = (reason: string) => { session.skipped.push({ index: i, label, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
+      if (!op) { skip("thao tác không hợp lệ"); continue; }
+      // Khối người dùng vừa sửa: bỏ op nhắm tới
+      const touched = fx?.touched?.();
+      if (touched?.size) {
+        const targets = [(op as { id?: string }).id, ...(((op as { ids?: string[] }).ids) ?? []), (op as { parent?: string | null }).parent].filter((x): x is string => typeof x === "string");
+        if (targets.some((t) => touched.has(t))) { skip("bạn vừa sửa khối này"); continue; }
+      }
+      opts.onStep?.({ index: i, total, label, status: "doing" });
+      try {
+        let res: AiApplied | null;
+        const run = () => runner.apply(op, i);
+        res = fx ? await fx.perform(op, i, total, () => { try { return run(); } catch (e) { throw e; } }, { store }) : run();
+        if (res) { applied++; if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`)); opts.onStep?.({ index: i, total, label, status: "done" }); }
+        else skip("bỏ qua");
+      } catch (e) {
+        skip((e as Error).message || "lỗi");
+      }
+    }
+  } finally {
+    fx?.end?.();
+    store.collapseHistory(mark);
+    session.emit();
+  }
+  return { applied, skipped: session.skipped, changes: session.changes, aborted, warnings, session };
+}

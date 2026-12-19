@@ -286,6 +286,18 @@ export class EditorStore {
     this.redoStack = [];
   }
 
+  /** Đánh dấu điểm trong lịch sử, rồi gộp mọi bước từ đó thành một (cả đợt AI = một lần hoàn tác). */
+  historyMark() { return this.undoStack.length; }
+  collapseHistory(mark: number) {
+    const m = Math.min(mark, this.undoStack.length);
+    if (this.undoStack.length - m < 2) { const only = this.undoStack[m]; if (only) only.key = undefined; return; }
+    const group = this.undoStack.splice(m);
+    const first = group[0];
+    for (const e of group.slice(1)) this.mergeInto(first, e);
+    first.key = undefined;
+    this.undoStack.push(first);
+  }
+
   /** Ngắt gộp: lần sửa sau thành một bước hoàn tác mới (vd sau khi di chuyển con trỏ). */
   breakMerge() { const last = this.undoStack[this.undoStack.length - 1]; if (last) last.key = undefined; }
 

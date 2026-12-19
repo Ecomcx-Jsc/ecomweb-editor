@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { inlineText, makeBlock, type BNode } from "../src/v2/core/model";
+import { flatten } from "../src/v2/core/ops";
+import { EditorStore } from "../src/v2/core/store";
+import { BlockTypeRegistry } from "../src/v2/core/registry";
+import { registerCoreBlocks } from "../src/v2/blocks";
+import { labelsV2 } from "../src/v2/labels";
+import { registerCoreBindingSources } from "../src/v2/core/bindings";
+import { revertChange, runAiOps } from "../src/v2/ai/run-ops";
+
+const P = (text: string, id?: string) => { const b = makeBlock("paragraph", {}, text); return id ? { ...b, id } : b; };
+const setup = () => {
+  const registry = new BlockTypeRegistry();
+  registerCoreBlocks(registry, labelsV2("vi"));
+  registerCoreBindingSources("vi");
+  const store = new EditorStore({ blocks: [{ ...makeBlock("heading", { level: 1 }, "Tiêu đề"), id: "h" }, P("Một", "p1"), P("Hai", "p2"), { ...makeBlock("image", { src: "/a.png", alt: "a" }), id: "img" }] });
+  return { store, registry, ctx: { store, registry } };
+};
+const ids = (s: EditorStore) => s.getState().docs.root.blocks.map((b) => b.id);
+const blk = (s: EditorStore, id: string) => s.block(id)!;
+
+test("insert: chèn đoạn có chữ markdown ở đúng chỗ", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "insert", index: 2, block: { type: "paragraph", text: "Xin **chào**" } }]);
+  assert.equal(r.applied, 1);
+  const b = store.getState().docs.root.blocks[2];
+  assert.equal(b.type, "paragraph");
+  assert.equal(inlineText(b.inline!), "Xin chào");
+  assert.equal(r.changes[0].kind, "insert");
+});
+
+test("move: đưa ảnh lên dưới tiêu đề; remove; duplicate", async () => {
+  const { store, ctx } = setup();
+  await runAiOps(ctx, [{ op: "move", ids: ["img"], index: 1 }]);
+  assert.deepEqual(ids(store), ["h", "img", "p1", "p2"]);
+  await runAiOps(ctx, [{ op: "remove", ids: ["p2"] }]);
+  assert.deepEqual(ids(store), ["h", "img", "p1"]);
+  const r = await runAiOps(ctx, [{ op: "duplicate", id: "p1" }]);
+  assert.equal(store.getState().docs.root.blocks.length, 4);
+  assert.equal(r.changes[0].kind, "insert");
+});
+
+test("set: thuộc tính theo lược đồ; sai kiểu / enum / khoá lạ bị bỏ + báo", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [
+    { op: "set", id: "h", attrs: { level: 3 } },
+    { op: "set", id: "h", attrs: { level: "abc" } },
+    { op: "set", id: "h", attrs: { textAlign: "diagonal" } },
+    { op: "set", id: "h", attrs: { khongCo: 1 } },
+    { op: "set", id: "nope", attrs: { level: 2 } },
+  ]);
+  assert.equal(r.applied, 1);
+  assert.equal(r.skipped.length, 4);
+  assert.equal(blk(store, "h").attrs.level, 3);
+  const r2 = await runAiOps(ctx, [{ op: "set", id: "h", attrs: { level: 99 } }]);
+  assert.equal(blk(store, "h").attrs.level, 6, "kẹp trong min/max");
+  assert.equal(r2.applied, 1);
+});
+
+test("style: theo thiết bị, rê chuột, customCss lọc như người gõ", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [
+    { op: "style", id: "p1", parts: { "color.background": "#f6efe6", padding: "24px" } },
+    { op: "style", id: "p1", device: "mobile", parts: { padding: "8px" } },
+    { op: "style", id: "p1", state: "hover", parts: { "color.text": "#ff0000" } },
+    { op: "style", id: "p1", parts: { customCss: "selector{ letter-spacing: .05em } selector{ position: fixed }" } },
+    { op: "style", id: "p1", parts: { padding: "<b>" } },
+    { op: "style", id: "p1", device: "tablet", parts: { customCss: "x{}" } },
+  ]);
+  const st = blk(store, "p1").attrs.style as any;
+  assert.equal(st.color.background, "#f6efe6");
+  assert.deepEqual(st.padding, { base: "24px", mobile: "8px" });
+  assert.equal(st.hover.color.text, "#ff0000");
+  assert.ok(String(st.customCss).includes("letter-spacing"));
+  assert.ok(r.warnings.some((w) => w.includes("customCss")), "phần bị lọc báo lại");
+  assert.equal(r.skipped.length, 2);
+});
+
+test("text: thay chữ khối chữ; khối không phải chữ bị bỏ", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "text", id: "p1", markdown: "Mới *nghiêng*" }, { op: "text", id: "img", markdown: "x" }]);
+  assert.equal(inlineText(blk(store, "p1").inline!), "Mới nghiêng");
+  assert.equal(r.applied, 1);
+  assert.equal(r.skipped.length, 1);
+});
+
+test("wrap: bọc vào nhóm / cột; khối sai cha bị bỏ", async () => {
+  const { store, ctx } = setup();
+  await runAiOps(ctx, [{ op: "wrap", ids: ["p1", "p2"], block: "columns" }]);
+  const cols = store.getState().docs.root.blocks[1];
+  assert.equal(cols.type, "columns");
+  assert.equal(cols.content!.length, 2);
+  assert.equal(cols.content![0].type, "column");
+  const r = await runAiOps(ctx, [{ op: "insert", parent: cols.id, index: 0, block: { type: "paragraph", text: "sai" } }, { op: "wrap", ids: ["h"], block: "table" as never }]);
+  assert.equal(r.applied, 0, "đoạn không phải con trực tiếp của columns; wrap table không có");
+});
+
+test("transform / variation / blockStyle / layout / bind", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [
+    { op: "transform", id: "p1", to: "heading" },
+    { op: "variation", id: "h", name: "h3" },
+    { op: "blockStyle", id: "p2", name: "lead" },
+    { op: "bind", id: "h", attr: "content", source: "core/post" , args: { field: "title" } },
+    { op: "bind", id: "h", attr: "khongCo", source: "core/post" },
+    { op: "layout", id: "h", name: "khong-co" },
+  ]);
+  assert.equal(store.getState().docs.root.blocks[1].type, "heading");
+  assert.equal(blk(store, "h").attrs.level, 3);
+  assert.equal(blk(store, "p2").attrs.blockStyle, "lead");
+  assert.deepEqual((blk(store, "h").attrs.bindings as any).content, { source: "core/post", args: { field: "title" } });
+  assert.equal(r.skipped.length, 2);
+});
+
+test("khoá: khối khoá di chuyển / xoá và vùng chỉ-nội-dung bị từ chối", async () => {
+  const { store, ctx } = setup();
+  store.commit("root", store.getState().docs.root.blocks.map((b) => (b.id === "p1" ? { ...b, attrs: { ...b.attrs, lock: { move: true, remove: true } } } : b)));
+  const r = await runAiOps(ctx, [{ op: "move", ids: ["p1"], index: 0 }, { op: "remove", ids: ["p1"] }]);
+  assert.equal(r.applied, 0);
+  assert.equal(r.skipped.length, 2);
+});
+
+test("cả đợt là MỘT bước hoàn tác; quá 30 op chỉ chạy 30", async () => {
+  const { store, ctx } = setup();
+  const before = store.getState().docs.root.blocks;
+  const ops = Array.from({ length: 35 }, (_, i) => ({ op: "insert", index: i, block: { type: "paragraph", text: `n${i}` } }));
+  const r = await runAiOps(ctx, ops);
+  assert.equal(r.applied, 30);
+  assert.equal(store.getState().docs.root.blocks.length, 34);
+  store.undo();
+  assert.equal(store.getState().docs.root.blocks, before, "một lần Ctrl+Z bỏ cả đợt");
+  store.redo();
+  assert.equal(store.getState().docs.root.blocks.length, 34);
+});
+
+test("giữ / bỏ từng chỗ: mỗi loại thay đổi quay về đúng như cũ", async () => {
+  const { store, ctx } = setup();
+  const before = store.getState().docs.root.blocks;
+  const r = await runAiOps(ctx, [
+    { op: "move", ids: ["img"], index: 1 },
+    { op: "insert", index: 3, block: { type: "paragraph", text: "mới" } },
+    { op: "set", id: "h", attrs: { level: 4 } },
+    { op: "remove", ids: ["p2"] },
+  ]);
+  assert.deepEqual(r.changes.map((c) => c.kind).sort(), ["attrs", "insert", "move", "remove"]);
+  // Bỏ riêng chỗ chèn: các chỗ khác còn
+  const ins = r.changes.find((c) => c.kind === "insert")!;
+  assert.ok(revertChange(ctx, ins));
+  assert.equal(flatten(store.getState().docs.root.blocks).some((b) => b.id === ins.blockId), false);
+  assert.equal(blk(store, "h").attrs.level, 4);
+  // Bỏ hết (ngược thứ tự) → đúng bản gốc
+  for (const c of [...r.changes].reverse()) if (c !== ins) assert.ok(revertChange(ctx, c), c.kind);
+  assert.deepEqual(JSON.stringify(store.getState().docs.root.blocks), JSON.stringify(before));
+});
+
+test("tín hiệu dừng + khối người vừa sửa bị bỏ op", async () => {
+  const { store, ctx } = setup();
+  const ac = new AbortController();
+  const seen: string[] = [];
+  const r = await runAiOps(ctx, [{ op: "set", id: "h", attrs: { level: 2 } }, { op: "set", id: "h", attrs: { level: 3 } }, { op: "set", id: "h", attrs: { level: 4 } }], {
+    signal: ac.signal, onStep: (e) => { seen.push(e.status); if (e.status === "done") ac.abort(); },
+  });
+  assert.equal(r.aborted, true);
+  assert.equal(r.applied, 1);
+  const r2 = await runAiOps(ctx, [{ op: "set", id: "p1", attrs: { anchor: "a" } }, { op: "set", id: "p2", attrs: { anchor: "b" } }], {
+    fx: { perform: async (_o, _i, _t, apply) => apply(), touched: () => new Set(["p1"]) },
+  });
+  assert.equal(r2.applied, 1);
+  assert.equal(r2.skipped[0].reason, "bạn vừa sửa khối này");
+  assert.equal(blk(store, "p1").attrs.anchor, undefined);
+});
