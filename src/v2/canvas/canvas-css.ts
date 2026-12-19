@@ -21,6 +21,9 @@ export const CANVAS_CSS = BUTTON_ICON_FX_CSS + String.raw`
 [data-ecx-ai="fix"], [data-ecx-ai="hl"] { outline: 2px solid #e0a82e; outline-offset: 4px; border-radius: 4px; }
 [data-ecx-ai="del"] { outline: 2px solid #e6b2ad; outline-offset: 4px; border-radius: 4px; background: rgb(179 38 30 / 7%); }
 [data-ecx-ai="del"] :is(p, h1, h2, h3, h4, h5, h6, li, span, a) { text-decoration: line-through; }
+.ecx-ai-tomb { height: 30px; box-sizing: border-box; border: 1px dashed #e6b2ad; background: #fbeceb; border-radius: 6px; display: flex; align-items: center; gap: 8px; padding: 0 10px; margin: 0 0 16px; font: 12px/1 system-ui, sans-serif; color: #b3261e; overflow: hidden; user-select: none; }
+.ecx-ai-tomb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ecx-ai-tomb button { margin-left: auto; border: 0; background: none; color: #b3261e; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 [data-ecx-ai="lift"] { scale: 1.02; position: relative; z-index: 5; box-shadow: 0 14px 34px rgb(16 24 40 / 18%); background: Canvas; border-radius: 6px; }
 [data-ecx-ai="building"] { outline: 1.5px dashed color-mix(in srgb, var(--ecx-ui, #1a597b) 55%, transparent); outline-offset: 5px; }
 [data-ecx-ai="skel"] { position: relative; }

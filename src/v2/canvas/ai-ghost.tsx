@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import type { AiChange } from "../ai/run-ops";
 import { isSafeUrl, type RichNode } from "@ecomcx/ecomweb-content";
 import { useEditor, type AiGhost } from "../context";
 
@@ -42,6 +43,27 @@ export function AiGhostView({ ghost }: { ghost: AiGhost }) {
     <div ref={ref} className="ecx-ai-ghost" data-ecx-ai-ghost="" data-ecx-ai-result="" data-writing={ghost.writing ? "" : undefined}
       contentEditable={false} inert aria-label={labels.aiWrite} aria-busy={ghost.writing}>
       <NodesView nodes={ghost.nodes} />
+    </div>
+  );
+}
+
+/** Vạch "Đã xoá · Khôi phục": chiếm chỗ thật trong luồng (khối dưới trượt lên vừa tới vạch) cho tới khi giữ / bỏ / lưu. */
+export function AiTombView({ change }: { change: AiChange }) {
+  const { ui, labels } = useEditor();
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const h = ui.aiTombHeights.get(change.blockId);
+    ui.aiTombHeights.delete(change.blockId);
+    if (!el || !h || h <= 30 || !el.animate || (el.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches)) return;
+    el.animate([{ height: `${h}px`, opacity: 0.5 }, { height: "30px", opacity: 1 }], { duration: 260, easing: "ease-in" });
+  }, [ui, change.blockId]);
+  const b = change.before as { inline?: Array<{ text?: string }> } | undefined;
+  const snippet = (b?.inline ?? []).map((n) => n.text ?? "").join("").trim().slice(0, 40);
+  return (
+    <div ref={ref} className="ecx-ai-tomb" data-ecx-ai-tomb={change.blockId} data-ecx-ui="" contentEditable={false}>
+      <span>{labels.aiOpsDeleted}{snippet ? `: “${snippet}${snippet.length >= 40 ? "…" : ""}”` : ""}</span>
+      <button type="button" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }} onClick={(e) => { e.preventDefault(); e.stopPropagation(); ui.aiSession?.restore?.(change); }}>{labels.aiOpsRestore}</button>
     </div>
   );
 }

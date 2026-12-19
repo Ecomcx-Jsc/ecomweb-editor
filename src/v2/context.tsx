@@ -79,6 +79,8 @@ export class EditorUi {
   requestInspectorTab(tab: "settings" | "style" | "advanced") { this.tabRequest = { tab, n: (this.tabRequest?.n ?? 0) + 1 }; this.bump(); }
   /** Đợt thay đổi của AI đang chờ duyệt (dấu lề + thanh dưới). */
   aiSession: AiSession | null = null;
+  /** Cao của khối vừa bị AI xoá (vạch "Đã xoá" co từ đó xuống 30px). */
+  aiTombHeights = new Map<string, number>();
   private reviewListeners = new Set<() => void>();
   subscribeAiReview = (l: () => void) => { this.reviewListeners.add(l); return () => { this.reviewListeners.delete(l); }; };
   getAiReviewVersion = () => (this.aiSession ? this.aiSession.version + 1 : 0);

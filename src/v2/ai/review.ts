@@ -28,7 +28,12 @@ export async function discardChange(ctx: Ctx, session: AiSession, ch: AiChange, 
     ch.status = "discarded";
     session.changes = session.changes.filter((x) => x !== ch);
     if (animate && !reduced && ch.kind === "remove") {
-      requestAnimationFrame(() => ctx.ui.blockEl(ch.blockId)?.animate?.([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }));
+      // Hiệu ứng ngược của xoá: vạch 30px mở ra thành khối (cao dần, mờ → rõ)
+      requestAnimationFrame(() => {
+        const e = ctx.ui.blockEl(ch.blockId);
+        const h = e?.getBoundingClientRect().height ?? 0;
+        if (e && h > 30) e.animate?.([{ maxHeight: "30px", opacity: 0.2, overflow: "hidden" }, { maxHeight: `${h}px`, opacity: 1, overflow: "hidden" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" });
+      });
     }
   }
   window.setTimeout(() => html?.removeAttribute("data-ecx-ai-run"), 300);

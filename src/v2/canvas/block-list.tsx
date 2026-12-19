@@ -3,7 +3,8 @@ import { blockControls } from "../../shared/panel-store";
 import { createPortal } from "react-dom";
 import { Component, createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { DocScopeProvider, LoopPostContext, useDocScope, useEditor, useEditorState, useUiTick, type AiGhost } from "../context";
-import { AiGhostView } from "./ai-ghost";
+import { AiGhostView, AiTombView } from "./ai-ghost";
+import type { AiChange } from "../ai/run-ops";
 import { ServerBlock } from "./server-block";
 import { VariationChooser } from "./variation-picker";
 import { startDrag } from "./dnd";
@@ -158,6 +159,24 @@ function useAiGhost(docId: string, parentId: string | null): AiGhost | null {
   return useSyncExternalStore(ui.subscribeAiGhost, pick, pick);
 }
 
+/** Vạch "Đã xoá" của các khối AI vừa xoá khỏi đúng danh sách này (còn chờ giữ / bỏ). */
+function useAiTombs(docId: string, parentId: string | null): AiChange[] {
+  const { ui } = useEditor();
+  const v = useSyncExternalStore(ui.subscribeAiReview, ui.getAiReviewVersion, ui.getAiReviewVersion);
+  return useMemo(() => (ui.aiSession?.pending ?? []).filter((c) => c.kind === "remove" && c.docId === docId && (c.from?.parentId ?? null) === parentId), [ui, docId, parentId, v]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+function withTombs(elements: ReactElement[], list: readonly BNode[], tombs: AiChange[]): ReactElement[] {
+  if (!tombs.length) return elements;
+  const out = [...elements];
+  const at = tombs.map((c, n) => {
+    const prev = c.from?.prevId ? list.findIndex((b) => b.id === c.from!.prevId) : -1;
+    return { c, n, pos: c.from?.prevId ? (prev >= 0 ? prev + 1 : Math.min(c.from?.index ?? out.length, out.length)) : 0 };
+  }).sort((a, b) => b.pos - a.pos || b.n - a.n);
+  for (const t of at) out.splice(t.pos, 0, <AiTombView key={`ecx-ai-tomb-${t.c.blockId}`} change={t.c} />);
+  return out;
+}
+
 /** Đặt bản AI vào danh sách: thay khối nó sẽ thay (đoạn trống, lệnh /ai) hoặc chen vào đúng vị trí sẽ chèn. */
 function withGhost(elements: ReactElement[], list: readonly BNode[], ghost: AiGhost | null): ReactElement[] {
   if (!ghost) return elements;
@@ -194,7 +213,7 @@ export function InnerBlocks({ parent, appender = "auto" }: { parent: BNode; appe
   const kids = parent.content ?? [];
   const { store } = useEditor();
   const showAppender = appender === "auto" && scope.mode === "default" && !kids.length && store.canInsertInto(parent.id);
-  const elements = withGhost(useBlockElements(kids), kids, useAiGhost(scope.docId, parent.id));
+  const elements = withTombs(withGhost(useBlockElements(kids), kids, useAiGhost(scope.docId, parent.id)), kids, useAiTombs(scope.docId, parent.id));
   return (
     <>
       {elements}
@@ -305,7 +324,8 @@ export function DocBlocks({ docId }: { docId: string }) {
   const doc = useEditorState(useCallback((s) => s.docs[docId], [docId]));
   const decoration = useContext(SectionDecoration);
   const ghost = useAiGhost(docId, null);
-  const elements = withGhost(useBlockElements(doc?.blocks ?? []), doc?.blocks ?? [], ghost);
+  const tombs = useAiTombs(docId, null);
+  const elements = withTombs(withGhost(useBlockElements(doc?.blocks ?? []), doc?.blocks ?? [], ghost), doc?.blocks ?? [], tombs);
   if (!doc) return null;
   if (!doc.blocks.length && !ghost) {
     if (doc.mode !== "default") return null;
@@ -317,7 +337,7 @@ export function DocBlocks({ docId }: { docId: string }) {
       </p>
     );
   }
-  if (decoration?.rootId === docId && !ghost) return <>{elements.map((el, index) => <Fragment key={el.key}>{decoration.decorate(doc.blocks[index].id, el)}</Fragment>)}</>;
+  if (decoration?.rootId === docId && !ghost && !tombs.length) return <>{elements.map((el, index) => <Fragment key={el.key}>{decoration.decorate(doc.blocks[index].id, el)}</Fragment>)}</>;
   return <>{elements}</>;
 }
 
