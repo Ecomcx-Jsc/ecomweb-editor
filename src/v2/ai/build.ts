@@ -126,7 +126,8 @@ export async function buildSection(ctx: AiRunContext & { ui: EditorUi }, spec: A
     return { applied, skipped, changes: session.changes, aborted, warnings, session, root };
   } finally {
     ui.canvasDoc?.querySelectorAll("[data-ecx-ai]").forEach((e: Element) => e.removeAttribute("data-ecx-ai"));
-    if (!opts.fx) ui.canvasDoc?.documentElement.removeAttribute("data-ecx-ai-run");
+    // Dựng section không đi qua AiStage.begin/end: luôn gỡ cờ chạy (đợt sửa sau tự kiểm tự đặt / gỡ cờ riêng)
+    ui.canvasDoc?.documentElement.removeAttribute("data-ecx-ai-run");
     cursor?.hide();
     window.setTimeout(() => cursor?.remove(), 600);
     store.collapseHistory(mark);

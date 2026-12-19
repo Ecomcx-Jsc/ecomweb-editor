@@ -84,6 +84,8 @@ export interface AiFx {
   perform(op: AiOp, index: number, total: number, apply: () => AiApplied | null, ctx: { store: EditorStore }): Promise<AiApplied | null>;
   /** Cổng tạm dừng: chờ người dùng chọn tiếp / dừng. */
   gate?(): Promise<"go" | "stop">;
+  /** Chat nhận tin tạm dừng / chạy tiếp (pill "AI tạm dừng"). */
+  onPausedChange?: ((paused: boolean) => void) | null;
   /** Khối người vừa sửa (bỏ op nhắm tới). */
   touched?(): ReadonlySet<string>;
   end?(): void;
@@ -462,13 +464,29 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     return o as unknown as AiOp;
   };
 
+  /** Kiểm trước khi diễn hiệu ứng: đích còn đó, được sửa; chèn thì dựng thử cây khối. Ném lỗi (lý do) khi chắc chắn sẽ hỏng. */
+  const preflight = (op: AiOp) => {
+    const o = op as unknown as Record<string, any>;
+    if (op.op === "insert") {
+      const parentId: string | null = o.parent ?? null;
+      const p = parentId ? docOf(parentId) : null;
+      if (parentId && store.modeOf(parentId) === "disabled") err("khối cha không sửa được");
+      if (!store.canInsertInto(parentId)) err("khối cha đang khoá");
+      build(o.block, p?.block.type ?? null, []);
+      return;
+    }
+    const ids: unknown[] = Array.isArray(o.ids) ? o.ids : typeof o.id === "string" ? [o.id] : [];
+    for (const id of ids) if (typeof id !== "string" || !store.locate(id)) err("không tìm thấy khối");
+    if (typeof o.parent === "string" && !store.locate(o.parent)) err("không tìm thấy khối cha");
+  };
+
   /** Áp một op; ném lỗi (lý do) khi sai. */
   const apply = (op: AiOp, index: number): AiApplied => {
     const label = op.label ?? op.op;
     return handlers[op.op](op, index, label);
   };
 
-  return { session, apply, normalize, buildNode: (spec: AiBlockSpec, parentId: string | null, warnings: string[]) => build(spec, parentId ? (store.block(parentId)?.type ?? null) : null, warnings) };
+  return { session, apply, normalize, preflight, buildNode: (spec: AiBlockSpec, parentId: string | null, warnings: string[]) => build(spec, parentId ? (store.block(parentId)?.type ?? null) : null, warnings) };
 }
 
 /** Khôi phục một thay đổi (Bỏ từng chỗ). Trả false nếu không làm được. */
@@ -526,6 +544,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   if (!session.changes.length) session.mark = mark;
   let applied = 0, aborted = false;
   fx?.begin?.(total, session);
+  let current = { index: 0, label: "" };
+  if (fx) fx.onPausedChange = (paused) => opts.onStep?.({ index: current.index, total, label: current.label, status: paused ? "paused" : "doing" });
   try {
     for (let i = 0; i < total; i++) {
       if (opts.signal?.aborted) { aborted = true; break; }
@@ -540,6 +560,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         const targets = [(op as { id?: string }).id, ...(((op as { ids?: string[] }).ids) ?? []), (op as { parent?: string | null }).parent].filter((x): x is string => typeof x === "string");
         if (targets.some((t) => touched.has(t))) { skip("bạn vừa sửa khối này"); continue; }
       }
+      // Op chắc chắn lỗi: báo ngay, không diễn hiệu ứng (con trỏ bay tới rồi chẳng đổi gì)
+      try { runner.preflight(op); } catch (e) { skip((e as Error).message || "lỗi"); continue; }
+      current = { index: i, label };
       opts.onStep?.({ index: i, total, label, status: "doing" });
       try {
         let res: AiApplied | null;
@@ -552,6 +575,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       }
     }
   } finally {
+    if (fx) fx.onPausedChange = null;
     fx?.end?.();
     store.collapseHistory(mark);
     session.emit();

@@ -67,13 +67,34 @@ export function undoAll(ctx: Ctx, session: AiSession) {
 }
 
 /** Bỏ dấu của khối không còn (người dùng hoàn tác / xoá tay). */
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const ka = Object.keys(a as object), kb = Object.keys(b as object);
+  return ka.length === kb.length && ka.every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+};
+
+/** Sau hoàn tác thủ công: thuộc tính / vị trí đã về đúng như trước khi AI đổi → không còn gì để duyệt. */
+function revertedByUser(blocks: Parameters<typeof findBlock>[0], c: AiChange, here: NonNullable<ReturnType<typeof findBlock>>) {
+  if (c.kind === "attrs" && c.before) {
+    const cur = here.block;
+    return cur.type === c.before.type && same(cur.attrs, c.before.attrs) && (!c.keys.includes("text") || same(cur.inline, c.before.inline));
+  }
+  if (c.kind === "move" && c.from) {
+    const list = here.parent ? here.parent.content ?? [] : blocks;
+    return (here.parent?.id ?? null) === c.from.parentId && (list[here.index - 1]?.id ?? null) === c.from.prevId && (list[here.index + 1]?.id ?? null) === c.from.nextId;
+  }
+  return false;
+}
+
 export function pruneChanges(ctx: Ctx, session: AiSession) {
   const docs = ctx.store.getState().docs;
   const before = session.changes.length;
   session.changes = session.changes.filter((c) => {
     if (c.status !== "pending") return false;
     const here = docs[c.docId] && findBlock(docs[c.docId].blocks, c.blockId);
-    return c.kind === "remove" ? !here : !!here;
+    if (c.kind === "remove") return !here;
+    return !!here && !revertedByUser(docs[c.docId].blocks, c, here);
   });
   if (session.changes.length !== before) settle(session, ctx.ui);
 }

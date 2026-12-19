@@ -20,10 +20,13 @@ const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 async function inspectorOf(id: string) {
   for (let i = 0; i < 36; i++) {
     const e = document.querySelector(".ecx-inspector");
-    if (!e || e.getAttribute("data-ecx-block") === id) return;
+    // Chưa có bảng (ứng dụng đang mở tab chứa nó) → chờ tiếp; không có sau ~600 ms → thôi, op vẫn áp
+    if (e && e.getAttribute("data-ecx-block") === id) return;
     await frames(1);
   }
 }
+/** Màn hẹp: bảng Thuộc tính che khung soạn → mở nó làm bố cục nhảy (CLS); chỉ cuộn tới khối và nháy viền. */
+const roomForInspector = (ui: EditorUi) => (ui.canvasFrame?.getBoundingClientRect().width ?? window.innerWidth) >= 600 && window.innerWidth >= 900;
 const frames = (n = 1) => new Promise<void>((r) => { const go = (k: number) => requestAnimationFrame(() => (k <= 1 ? r() : go(k - 1))); go(n); });
 
 export const prefersReducedMotion = (win: Window = window) => !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -138,6 +141,8 @@ export class AiStage implements AiFx {
   private touchedIds = new Set<string>();
   private cleanups: Array<() => void> = [];
   private pill: HTMLElement | null = null;
+  /** runAiOps gán: chat biết đang tạm dừng / chạy tiếp (không còn quay "Bước 1/2…" khi pill hiện). */
+  onPausedChange: ((paused: boolean) => void) | null = null;
   session: AiSession | null = null;
   constructor(private c: StageCtx) {
     this.reduced = prefersReducedMotion();
@@ -215,8 +220,9 @@ export class AiStage implements AiFx {
     pill.addEventListener("click", (e) => { const a = (e.target as HTMLElement).getAttribute("data-act"); if (a === "go") this.resume(); else if (a === "stop") this.stop(); });
     document.body.appendChild(pill);
     this.pill = pill;
+    this.onPausedChange?.(true);
   }
-  resume() { this.paused = false; this.pill?.remove(); this.pill = null; this.waiters.splice(0).forEach((w) => w()); this.gateWait?.("go"); this.gateWait = null; }
+  resume() { if (this.paused) this.onPausedChange?.(false); this.paused = false; this.pill?.remove(); this.pill = null; this.waiters.splice(0).forEach((w) => w()); this.gateWait?.("go"); this.gateWait = null; }
   stop() { this.stopped = true; this.resume(); }
   get isPaused() { return this.paused; }
   private async alive() { while (this.paused && !this.stopped) await new Promise<void>((r) => this.waiters.push(r)); }
@@ -421,13 +427,12 @@ export class AiStage implements AiFx {
     const el = await this.cursor.goTo(id, this.speed);
     setAi(el, "focus");
     // Tách từng bước ra từng khung: chọn khối → mở Inspector → đổi tab (dựng cả bảng trong một khung có thể > 50 ms)
-    ui.selectBlock?.(id);
+    const panel = roomForInspector(ui);
+    if (!store.currentIds.includes(id) || store.currentIds.length !== 1) ui.selectBlock?.(id);
     await frames(1);
-    ui.openInspector?.();
-    await frames(1);
-    await inspectorOf(id);
+    if (panel) { ui.openInspector?.(); await frames(1); await inspectorOf(id); }
     const predicted = predictTab(op);
-    ui.requestInspectorTab(predicted);
+    if (panel) ui.requestInspectorTab(predicted);
     await this.wait(180);
     const before = store.block(id);
     void before;
@@ -435,14 +440,16 @@ export class AiStage implements AiFx {
     if (!r) { setAi(el, null); return null; }
     const newId = r.ids[0];
     if (newId !== id) ui.selectBlock?.(newId);
-    await inspectorOf(newId);
-    if (r.tab && r.tab !== predicted) ui.requestInspectorTab(r.tab);
+    if (panel) {
+      await inspectorOf(newId);
+      if (r.tab && r.tab !== predicted) ui.requestInspectorTab(r.tab);
+    }
     await frames(3);
     const key = (r.keys ?? []).find((k) => k !== "style") ?? r.keys?.[0] ?? "";
-    let field = this.findField(key, r.keys ?? []);
+    let field = panel ? this.findField(key, r.keys ?? []) : null;
     let restoreState: HTMLElement | null = null;
     // Ô nằm trong mục đang gập: mở từng mục như người dùng cho tới khi thấy ô
-    if (!field) {
+    if (!field && panel) {
       let opened = 0;
       for (const b of Array.from(document.querySelectorAll<HTMLElement>('.ecx-inspector .ecx-style-section-toggle[aria-expanded="false"]'))) {
         if (++opened > 8) break;
@@ -452,7 +459,7 @@ export class AiStage implements AiFx {
       }
     }
     // Ô thuộc trạng thái Rê chuột: con trỏ bấm thẻ "Rê chuột" của mục chứa ô, chỉnh xong trả về thẻ cũ
-    if (!field && (r.keys ?? []).some((k) => k.startsWith("hover.") || k === "link.hover")) {
+    if (!field && panel && (r.keys ?? []).some((k) => k.startsWith("hover.") || k === "link.hover")) {
       const root = document.querySelector(".ecx-inspector");
       for (const tl of Array.from(root?.querySelectorAll<HTMLElement>(".ecx-state-tabs") ?? [])) {
         const tabs = Array.from(tl.querySelectorAll<HTMLElement>('[role="tab"]'));
