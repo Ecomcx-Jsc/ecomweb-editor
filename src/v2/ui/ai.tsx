@@ -12,6 +12,7 @@ import { Dropdown, MenuItem, ToolButton } from "./toolbar";
 import { createPortal } from "react-dom";
 import { applyTextProposal } from "../text/ai-diff";
 import { showAiDiff } from "../text/ai-decoration";
+import { reserveSpace } from "./ai-reserve";
 import { sameInline } from "../text/rich-schema";
 import { richViews, syncSelection } from "../text/rich-text";
 import type { V2Labels } from "../labels";
@@ -110,6 +111,7 @@ export function AiWrite() {
   const last = useRef<AiTextRequest | undefined>(undefined);
   const lastFollow = useRef("");
   const panel = useRef<HTMLDivElement>(null);
+  const reserve = useRef<HTMLElement | null>(null); // khối cần chừa chỗ (đặt lúc vẽ)
   /** Chữ AI đã stream về của lượt đang chạy (Dừng giữa chừng thì giữ lại phần này). */
   const partial = useRef<{ source: Source; text: string } | null>(null);
   useSyncExternalStore(ui.subscribeAiGhost, () => ui.aiGhostVersion);
@@ -295,8 +297,15 @@ ${followText}` : "";
     close();
   }
 
+  // Hộp nổi nằm trên chữ: chừa chỗ để không đè đoạn kế tiếp (đo lại mỗi lần vẽ, trả margin cũ khi đóng / đổi chỗ)
+  useLayoutEffect(() => {
+    const r = reserve.current, h = panel.current?.offsetHeight;
+    if (!r || !h) return;
+    return reserveSpace(r, h + 10, "bottom");
+  });
+
   const doc = ui.canvasDoc;
-  if (!target || !host.ai || !doc) return null;
+  if (!target || !host.ai || !doc) { reserve.current = null; return null; }
   const writing = target.kind === "write";
   const list = writing ? siblings(target.at) : [];
   const following = writing && !target.at.blockId ? list[target.at.index]?.id : undefined;
@@ -309,6 +318,7 @@ ${followText}` : "";
   const width = Math.max(0, Math.min(440, (doc.documentElement.clientWidth || 440) - 24));
   const left = Math.max(12, Math.min(box?.left ?? 12, doc.documentElement.clientWidth - width - 12));
   const top = (!ghostEl && (following || !anchor) ? box?.top ?? 0 : box?.bottom ?? 0) + (doc.defaultView?.scrollY ?? 0) + (anchor ? (ghostEl ? 10 : 5) : 44);
+  reserve.current = anchor && (ghostEl || !following) ? anchor : null; // hộp dưới khối: chừa chỗ phía dưới (hộp chèn trước khối kế thì không — margin đẩy luôn hộp)
   const toneLabel: Record<Tone, string> = { auto: t.aiwToneAuto, friendly: t.aiwToneFriendly, pro: t.aiwTonePro, sell: t.aiwToneSell };
   const lenLabel: Record<Length, string> = { short: t.aiwLenShort, medium: t.aiwLenMedium, long: t.aiwLenLong };
   function send() {
