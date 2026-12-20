@@ -58,6 +58,9 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   const consider = (b: BNode, inSelection: boolean) => {
     if (detail.includes(b)) return;
     if (inSelection || selected.has(b.id) || msg.includes(fold(b.id))) { detail.unshift(b); return; }
+    // Khối được gọi bằng chữ của nó ("nút Đặt bàn", "đoạn Hẹn gặp lại")
+    const own = fold(kindOf(b.type) === "text" ? plain(b) : String(b.attrs.text ?? b.attrs.heading ?? b.attrs.title ?? "")).trim();
+    if (own.length >= 4 && own.length <= 80 && msg.includes(own.slice(0, 40))) { detail.unshift(b); return; }
     if (wantType(b)) { const n = typeCount.get(b.type) ?? 0; if (n < 2) { typeCount.set(b.type, n + 1); detail.push(b); } }
   };
   const flags = (b: BNode) => {

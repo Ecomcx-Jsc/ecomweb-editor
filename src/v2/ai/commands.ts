@@ -213,7 +213,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   const block = (id: unknown, what = "khối"): BNode => (typeof id === "string" && id ? k.docOf(id).block : err(`thiếu id ${what}`));
 
   /** Vị trí chèn: after / before (id khối), parent + index, to: "start" | "end". */
-  const place = (o: any): { parent: string | null; index: number } => {
+  const place = (o0: any): { parent: string | null; index: number } => {
+    // Cách nói khác của mô hình: {position:"after", id|target|anchor} / {position:"end"}
+    const anchor = o0.target ?? o0.anchor ?? o0.id;
+    const o = o0.position === "after" && !o0.after ? { ...o0, after: anchor } : o0.position === "before" && !o0.before ? { ...o0, before: anchor }
+      : (o0.position === "start" || o0.position === "end") && !o0.to ? { ...o0, to: o0.position } : o0;
     if (typeof o.after === "string" && o.after) { const l = k.docOf(o.after); return { parent: l.parent?.id ?? null, index: l.index + 1 }; }
     if (typeof o.before === "string" && o.before) { const l = k.docOf(o.before); return { parent: l.parent?.id ?? null, index: l.index }; }
     const parent = typeof o.parent === "string" && o.parent ? o.parent : null;
@@ -696,6 +700,6 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
 /** Id các khối lệnh nhắm tới (để bỏ lệnh khi người dùng vừa sửa khối đó, và kiểm trước). */
 export function commandTargets(o: Record<string, unknown>): string[] {
-  return ["id", "table", "list", "after", "before", "parent", "cell"].map((key) => o[key]).concat(Array.isArray(o.ids) ? o.ids : [])
+  return ["id", "table", "list", "after", "before", "parent", "cell", "target", "anchor"].map((key) => o[key]).concat(Array.isArray(o.ids) ? o.ids : [])
     .filter((x): x is string => typeof x === "string" && !!x && x !== "last" && x !== "start" && x !== "end" && x !== "header");
 }
