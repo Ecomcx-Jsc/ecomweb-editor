@@ -234,3 +234,33 @@ test("set: ô theo khổ của khối (resp) nhận { mobile } — không làm m
   const bad = await runAiOps(ctx, [{ op: "set", id: "tb", attrs: { tableHeaderColor: { watch: "#ff0000" } } }]);
   assert.equal(bad.applied, 0);
 });
+
+test("mọi khối × mọi ô Kiểu dáng lõi: giá trị mẫu theo kiểu/enum nhận được; ô theo khổ nhận { base, tablet, mobile } — lệch với coreControlsFor là đỏ", async () => {
+  const { coreControlsFor } = await import("@ecomcx/ecomweb-content");
+  const { registry } = setup();
+  let checked = 0, perDevice = 0;
+  for (const type of registry.all().map((t) => t.name)) {
+    for (const [key, c] of Object.entries(coreControlsFor(type)) as Array<[string, any]>) {
+      const first = Array.isArray(c.options) ? (typeof c.options[0] === "string" ? c.options[0] : c.options[0]?.value) : undefined;
+      const sample: unknown = c.type === "enum" ? first : c.type === "boolean" ? true : c.type === "number" ? (c.min ?? 1) : c.type === "color" ? "#123456" : c.type === "length" ? "10px" : undefined;
+      if (sample === undefined) continue;
+      const s = setup();
+      const node = { ...makeBlock(type, {}), id: "x" };
+      s.store.commit("root", [node, ...s.store.getState().docs.root.blocks]);
+      if (!s.store.block("x")) continue; // khối chỉ đặt được trong khối cha (vd mục danh sách)
+      const forms: unknown[] = [sample];
+      if (c.responsive) { forms.push({ base: sample, tablet: sample, mobile: sample }); perDevice++; }
+      for (const value of forms) {
+        const r = await runAiOps(s.ctx, [{ op: "set", id: "x", attrs: { [key]: value } }]);
+        assert.equal(r.applied, 1, `${type}.${key} ${JSON.stringify(value)}: ${JSON.stringify(r.skipped)} ${r.warnings.join("; ")}`);
+        assert.deepEqual(r.warnings, [], `${type}.${key}`);
+        checked++;
+      }
+      if (!c.responsive) {
+        const r = await runAiOps(s.ctx, [{ op: "set", id: "x", attrs: { [key]: { tablet: sample } } }]);
+        assert.equal(r.applied, 0, `${type}.${key} is not per-device but accepted {tablet}`);
+      }
+    }
+  }
+  assert.ok(checked > 150 && perDevice > 20, `matrix too small: ${checked}/${perDevice}`);
+});
