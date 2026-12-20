@@ -154,7 +154,7 @@ export const hints = {
   "table.density.label": "Độ thoáng ô",
   "table.density.opt.compact": "Chặt",
   "table.density.opt.normal": "Vừa",
-  "table.density.opt.roomy": "Thoáng",
+  "table.density.opt.roomy": "Rộng",
   "table.stickyHead.label": "Ghim hàng tiêu đề khi cuộn dọc",
   "table.stickyHead.help": "Bảng dài cuộn trong khung cao 70% màn hình, hàng tiêu đề đứng yên",
   "table.caption.label": "Chú thích bảng",

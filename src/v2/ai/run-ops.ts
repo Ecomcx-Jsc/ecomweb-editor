@@ -63,7 +63,7 @@ export interface AiStepEvent { index: number; total: number; label: string; stat
 export interface AiOpResult { index: number; ok: boolean; reason?: string; note?: string; warnings?: string[]; ids?: string[] }
 export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[]; results?: AiOpResult[] }
 export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false }
-export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string> }
+export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string>; /** Lưu khối thành mẫu (như menu khối → Tạo mẫu: mở hộp đặt tên của ứng dụng). */ createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null> }
 
 /** Kết quả áp một op (cho hiệu ứng). */
 export interface AiApplied {
@@ -241,26 +241,32 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
 
   const needBlock = (id: unknown): BNode => (typeof id === "string" ? docOf(id).block : err("thiếu id khối"));
 
+  const insert = (o: any, i: number, label: string, pattern?: BNode[]): AiApplied => {
+    const warnings: string[] = [];
+    const parentId: string | null = o.parent ?? null;
+    let docId = store.activeDocId;
+    let parentType: string | null = null;
+    if (parentId) {
+      const p = docOf(parentId); docId = p.docId; parentType = p.block.type;
+      if (store.modeOf(parentId) === "disabled") err("khối cha không sửa được");
+    } else if (store.getState().docs[docId].mode === "disabled") err("tài liệu không sửa được");
+    if (!store.canInsertInto(parentId)) err("khối chứa đang khoá: không cho thêm khối vào");
+    const list = parentId ? store.block(parentId)!.content ?? [] : store.getState().docs[docId].blocks;
+    const index = Math.max(0, Math.min(Number.isInteger(o.index) ? o.index : list.length, list.length));
+    const checkPattern = (node: BNode, parent: string | null): boolean => !!registry.get(node.type)
+      && canContain(parent, node.type) && (node.content ?? []).every((child) => checkPattern(child, node.type));
+    if (pattern && !pattern.every((node) => checkPattern(node, parentType))) err("mẫu có khối không khả dụng tại vị trí này");
+    const nodes = pattern ?? [build(o.block, parentType, warnings)];
+    const doc = store.getState().docs[docId];
+    commit(docId, insertBlocks(doc.blocks, parentId, index, nodes));
+    for (const node of nodes) record({ kind: "insert", blockId: node.id, docId, label, opIndex: i }, i);
+    return { ids: nodes.map((node) => node.id), kind: "insert", typeText: !pattern && kindOf(nodes[0].type) === "text" && !!nodes[0].inline?.length, parentId, index, warnings };
+  };
+
   // ---------------------------------------------------------------- từng loại op
   const handlers: Record<string, (o: any, i: number, label: string) => AiApplied> = {
-    insert(o, i, label) {
-      const warnings: string[] = [];
-      const parentId: string | null = o.parent ?? null;
-      let docId = store.activeDocId;
-      let parentType: string | null = null;
-      if (parentId) {
-        const p = docOf(parentId); docId = p.docId; parentType = p.block.type;
-        if (store.modeOf(parentId) === "disabled") err("khối cha không sửa được");
-      } else if (store.getState().docs[docId].mode === "disabled") err("tài liệu không sửa được");
-      if (!store.canInsertInto(parentId)) err("khối chứa đang khoá: không cho thêm khối vào");
-      const list = parentId ? store.block(parentId)!.content ?? [] : store.getState().docs[docId].blocks;
-      const index = Math.max(0, Math.min(Number.isInteger(o.index) ? o.index : list.length, list.length));
-      const node = build(o.block, parentType, warnings);
-      const doc = store.getState().docs[docId];
-      commit(docId, insertBlocks(doc.blocks, parentId, index, [node]));
-      record({ kind: "insert", blockId: node.id, docId, label, opIndex: i }, i);
-      return { ids: [node.id], kind: "insert", typeText: kindOf(node.type) === "text" && !!node.inline?.length, parentId, index, warnings };
-    },
+    insert(o, i, label) { return insert(o, i, label); },
+    insertPattern(o, i, label) { return insert(o, i, label, o.nodes); },
     move(o, i, label) {
       const ids: string[] = Array.isArray(o.ids) ? o.ids : err("thiếu ids");
       if (!ids.length) err("thiếu ids");
@@ -400,6 +406,18 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       record({ kind: "insert", blockId: wrapper.id, docId: loc.docId, label, opIndex: i }, i);
       return { ids: [wrapper.id], kind: "insert", parentId: first.parent?.id ?? null, index: first.index, warnings };
     },
+    unwrap(o, i, label) {
+      const b = needBlock(o.id);
+      const { docId, parent } = editable(b.id, true);
+      if (b.type !== "group" || !b.content) err("chỉ bỏ nhóm được với khối nhóm");
+      if (!store.canRemove(b.id) || !store.canInsertInto(parent?.id ?? null)
+        || !b.content!.every((child) => store.canMove(child.id) && canContain(parent?.type ?? null, child.type))) err("nhóm hoặc khối bên trong đang khoá");
+      const from = siblingsInfo(b.id);
+      store.unwrap(b.id);
+      if (store.block(b.id)) err("không bỏ nhóm được");
+      record({ kind: "remove", blockId: b.id, docId, label, opIndex: i, from, before: b, keys: ["unwrap"] }, i);
+      return { ids: b.content!.map((child) => child.id), kind: "remove", removed: [b], parentId: from.parentId, index: from.index };
+    },
     duplicate(o, i, label) {
       const b = needBlock(o.id);
       const loc = docOf(b.id);
@@ -478,6 +496,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     store, registry, err, docOf, editable, attrsChange, ops: handlers,
     lang: String(ctx.labels?.lang ?? "vi"),
     brand: ctx.colors ?? {},
+    createPattern: ctx.createPattern,
   };
   Object.assign(handlers, commandHandlers(kit as never));
 
@@ -512,7 +531,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
 
   /** Áp một op; ném lỗi (lý do) khi sai. */
   const apply = (op: AiOp, index: number): AiApplied => {
-    const label = op.label ?? op.op;
+    const label = op.label ?? (ctx.labels?.lang === "en" ? "Edit block" : "Chỉnh sửa khối");
     return handlers[op.op](op, index, label);
   };
 
@@ -535,7 +554,15 @@ export function revertChange(ctx: AiRunContext, ch: AiChange): boolean {
   } else if (ch.kind === "remove" && ch.before && ch.from) {
     if (findBlock(blocks, ch.blockId)) return true;
     const dest = placeFrom(blocks, ch.from);
-    blocks = insertBlocks(blocks, dest.parentId, dest.index, [ch.before]);
+    if (ch.keys.includes("unwrap")) {
+      const children = (ch.before.content ?? []).map((child) => findBlock(blocks, child.id));
+      const parentId = ch.from.parentId;
+      if (children.some((child) => !child || (child.parent?.id ?? null) !== parentId)) return false;
+      const index = children[0]?.index ?? dest.index;
+      if (children.some((child, offset) => child?.index !== index + offset)) return false;
+      blocks = removeBlocks(blocks, children.map((child) => child!.block.id));
+      blocks = insertBlocks(blocks, parentId, index, [{ ...ch.before, content: children.map((child) => child!.block) }]);
+    } else blocks = insertBlocks(blocks, dest.parentId, dest.index, [ch.before]);
   } else if (ch.kind === "attrs" && ch.before) {
     if (!findBlock(blocks, ch.blockId)) return false;
     const before = ch.before;
@@ -583,7 +610,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       if (opts.signal?.aborted) { aborted = true; break; }
       if (fx?.gate && (await fx.gate()) === "stop") { aborted = true; break; }
       const op = runner.normalize(list[i]);
-      const label = (isObj(list[i]) && typeof (list[i] as { label?: unknown }).label === "string" ? (list[i] as { label: string }).label : op?.op) ?? "?";
+      const label = (isObj(list[i]) && typeof (list[i] as { label?: unknown }).label === "string" ? (list[i] as { label: string }).label : undefined) || (ctx.labels?.lang === "en" ? "Edit block" : "Chỉnh sửa khối");
       const skip = (reason: string) => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
       if (!op) { skip("thao tác không hợp lệ"); continue; }
       // Khối người dùng vừa sửa: bỏ op nhắm tới

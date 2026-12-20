@@ -3,6 +3,7 @@ import { kindOf } from "../core/model";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { aiControls, aiStyleFields } from "./commands";
+import { blockActionsFor } from "../../shared/panel-store";
 
 /**
  * Dàn bài cho AI (plan 78): đủ thông tin, ít chữ. Mỗi khối một dòng (id, loại, chữ ngắn); bảng = lưới chữ đánh số dòng,
@@ -142,7 +143,8 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     out.push(`  set now: ${set.length ? set.join("; ") : "(defaults)"}`);
     if (controls.length)
       out.push(`  own controls (label=key:kind, *=per device): ${controls.map((c) => `${c.label}${c.state === "hover" ? " (hover)" : ""}=${c.key}:${c.kind}${c.kind === "enum" && c.options ? `[${c.options.slice(0, 12).join("|")}]` : ""}${c.perDevice ? "*" : ""}`).join("; ")}`);
-    out.push(`  ${t?.supports?.style === false ? "no common style fields" : "common style fields: yes"}`);
+    out.push(`  ${t?.supports?.style === false ? "no common style fields" : "common style fields: yes"}`);    const actions = blockActionsFor([b.type]);
+    if (actions.length) out.push(`  menu actions (block.action): ${actions.map((a) => `${a.label}=${a.id}`).join("; ")}`);
   }
   out.push(`COMMON STYLE FIELDS (label=key, *=per device, ^=hover): ${aiStyleFields(lang).map((f) => `${f.label}=${f.key}${f.perDevice ? "*" : ""}${f.hover ? "^" : ""}`).join("; ")}`);
   let text = out.join("\n");

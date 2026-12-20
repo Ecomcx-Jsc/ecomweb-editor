@@ -110,7 +110,8 @@ export function EditorProvider({ store: given, value, kind, title, host = {}, la
   // API cho ứng dụng: AI thao tác khối / dựng section (plan 72). Đợt sau gộp vào đợt chưa duyệt: dấu lề chung một thanh.
   // Màu của website (tên → mã) để lệnh AI hiểu "màu thương hiệu" như ô chọn màu
   const brand = Object.fromEntries(Object.entries(((host.presets as { colors?: Record<string, unknown> } | undefined)?.colors ?? {})).filter(([, v]) => typeof v === "string")) as Record<string, string>;
-  const aiCtx = { store, registry, ui, labels: allLabels, colors: brand };
+  const aiCtx = { store, registry, ui, labels: allLabels, colors: brand,
+    createPattern: host.createPattern ? (blocks: BNode[]) => host.createPattern!(contentFromBlocks(blocks)) : undefined };
   const newSession = () => { const s = ui.aiSession ?? new AiSession(); s.skipped = []; return s; };
   ui.runAiOps = async (ops: unknown[], opts: AiRunOptions = {}) => {
     const session = newSession();

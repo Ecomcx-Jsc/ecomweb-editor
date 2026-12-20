@@ -8,6 +8,7 @@ import { registerCoreBlocks } from "../src/v2/blocks";
 import { labelsV2 } from "../src/v2/labels";
 import { registerCoreBindingSources } from "../src/v2/core/bindings";
 import { revertChange, runAiOps, type AiRunResult } from "../src/v2/ai/run-ops";
+import { registerPattern, unregisterPattern } from "../src/shared/patterns";
 import { aiOutline } from "../src/v2/ai/outline";
 
 /**
@@ -202,4 +203,183 @@ test("mục 8: doc.write viết lại thân bài, giữ ảnh/bảng/nút; phầ
   ok(r2);
   assert.equal(store.getState().docs.root.blocks.at(-1)!.type, "paragraph");
   assert.match(r2.results![0].note!, /phần mới/);
+});
+
+test("định dạng đoạn chữ giữ nguyên các chữ và định dạng khác", async () => {
+  const fx = setup();
+  fx.store.setInline("p1", [
+    { type: "text", text: "quán ", marks: [{ type: "italic" }] },
+    { type: "text", text: "Mây", marks: [{ type: "textStyle", attrs: { size: "lg" } }] },
+    { type: "text", text: " hôm nay" },
+  ]);
+  const run = await runAiOps(fx.ctx, [{ op: "mark.apply", id: "p1", find: "quán Mây",
+    marks: { color: "#008000", bold: true, link: "/menu" } }]);
+  assert.equal(run.applied, 1, JSON.stringify(run.results));
+  const inline = fx.store.block("p1")!.inline!;
+  assert.equal(inlineText(inline), "quán Mây hôm nay");
+  assert.ok(inline[0].marks?.some((mark) => mark.type === "italic"));
+  assert.deepEqual(inline[1].marks?.find((mark) => mark.type === "textStyle")?.attrs, { size: "lg", color: "#008000" });
+  assert.ok(inline[1].marks?.some((mark) => mark.type === "link" && mark.attrs?.href === "/menu"));
+  assert.equal(inline.at(-1)?.marks?.length ?? 0, 0);
+  assert.equal(revertChange(fx.ctx, run.changes[0]), true);
+  assert.equal(inlineText(fx.store.block("p1")!.inline!), "quán Mây hôm nay");
+});
+
+test("định dạng theo giá, giữ tiêu đề, giá bằng ngưỡng và cấu trúc", async () => {
+  const fx = setup();
+  const before = fx.store.block("t")!;
+  const run = await runAiOps(fx.ctx, [
+    { op: "table.mark", table: "t", column: "Giá", rules: [
+      { op: "lt", value: 32000, marks: { color: "#cc0000" } },
+      { op: "gt", value: 32000, marks: { color: "#008000" } },
+    ] },
+    { op: "table.mark", table: "t", column: "Món", marks: { bold: true } },
+  ]);
+  assert.equal(run.applied, 2, JSON.stringify(run.results));
+  const marks = (id: string) => fx.store.block(id)!.inline?.[0]?.marks;
+  assert.equal(marks("c11p")?.[0]?.attrs?.color, "#cc0000");
+  assert.equal(marks("c21p")?.[0]?.attrs?.color, "#008000");
+  assert.equal(marks("c31p")?.length ?? 0, 0);
+  assert.equal(marks("h1cp")?.length ?? 0, 0);
+  assert.equal(marks("c10p")?.[0]?.type, "bold");
+  const ids = (table: BNode) => table.content?.map((row) => row.content?.map((cell) => cell.id));
+  assert.deepEqual(ids(fx.store.block("t")!), ids(before));
+});
+
+test("thêm cột chưa có dữ liệu và đổi tên cột hiện có trong một lượt", async () => {
+  const fx = setup();
+  const run = await runAiOps(fx.ctx, [
+    { op: "table.add_column", table: "t", before: "Giá", header: "Số lượng" },
+    { op: "table.rename_column", table: "t", column: "Giá", text: "Đơn giá" },
+  ]);
+  assert.equal(run.applied, 2, JSON.stringify(run.results));
+  assert.deepEqual(rows(fx.store), [
+    ["Món", "Số lượng", "Đơn giá"], ["Cà phê sữa", "", "30.000 ₫"],
+    ["Trà đào", "", "35.000 ₫"], ["Bạc xỉu", "", "32.000 ₫"],
+  ]);
+});
+
+test("xoá chữ theo vùng ô và gộp vùng bằng thao tác bảng, hoàn tác được", async () => {
+  const { store, ctx } = setup();
+  const before = rows(store);
+  const cleared = await runAiOps(ctx, [{ op: "table.clear_cells", table: "t", row: 2, column: "Giá", endRow: 3 }]);
+  ok(cleared);
+  assert.deepEqual(rows(store), [before[0], [before[1][0], ""], [before[2][0], ""], before[3]]);
+  assert.ok(revertChange(ctx, cleared.changes[0]));
+  const merged = await runAiOps(ctx, [{ op: "table.merge", table: "t", row: 2, column: 1, endRow: 3, endColumn: 2 }]);
+  ok(merged);
+  assert.equal(B(store, "c10").attrs.colspan, 2);
+  assert.equal(B(store, "c10").attrs.rowspan, 2);
+  assert.ok(revertChange(ctx, merged.changes[0]));
+  assert.deepEqual(rows(store), before);
+});
+
+test("xoá định dạng riêng cụm chữ và giữ liên kết", async () => {
+  const { store, ctx } = setup();
+  const result = await runAiOps(ctx, [
+    { op: "mark.apply", id: "p1", find: "quán Mây", marks: { bold: true, link: "/menu", highlight: "yellow" } },
+    { op: "mark.apply", id: "p1", find: "quán Mây", clear: true },
+  ]);
+  assert.equal(result.applied, 2);
+  assert.deepEqual(B(store, "p1").inline?.find((n) => n.text === "quán Mây")?.marks?.map((m) => m.type), ["link"]);
+});
+
+test("ảnh trong dòng chữ có thể chèn, sửa và xoá", async () => {
+  const { store, ctx } = setup();
+  const before = inlineText(B(store, "p1").inline);
+  const image = () => B(store, "p1").inline?.find((n) => n.type === "inlineImage");
+  ok(await runAiOps(ctx, [{ op: "text.image", id: "p1", at: 5, attrs: { src: "/menu.jpg", alt: "Thực đơn" } }]));
+  assert.equal(image()?.attrs?.height, "1.2em");
+  ok(await runAiOps(ctx, [{ op: "text.image", id: "p1", image: 1, attrs: { width: "40px", radius: "50%" } }]));
+  assert.equal(image()?.attrs?.src, "/menu.jpg");
+  assert.equal(image()?.attrs?.width, "40px");
+  assert.equal(image()?.attrs?.height, undefined);
+  ok(await runAiOps(ctx, [{ op: "text.image", id: "p1", image: 1, remove: true }]));
+  assert.equal(image(), undefined);
+  assert.equal(inlineText(B(store, "p1").inline), before);
+});
+
+test("đổi tên, mở khoá và bỏ nhóm vẫn giữ nội dung con khi hoàn tác", async () => {
+  const { store, ctx } = setup();
+  ok(await runAiOps(ctx, [{ op: "block.rename", id: "grp", name: "Địa chỉ" }]));
+  assert.equal(B(store, "grp").attrs.customName, "Địa chỉ");
+  fails(await runAiOps(ctx, [{ op: "block.unwrap", id: "grp" }]), /khoá/);
+  ok(await runAiOps(ctx, [{ op: "block.lock", id: "grp", remove: false }]));
+  const ungrouped = await runAiOps(ctx, [{ op: "block.unwrap", id: "grp" }]);
+  ok(ungrouped);
+  assert.ok(!store.block("grp"));
+  store.setInline("p5", P("p5", "Liên hệ quán").inline!);
+  assert.ok(revertChange(ctx, ungrouped.changes[0]));
+  assert.equal(inlineText(B(store, "grp").content?.[0]?.inline), "Liên hệ quán");
+});
+
+
+test("chèn mẫu đã đăng ký giữ kiểu dáng và định dạng gốc", async () => {
+  const { store, ctx } = setup();
+  registerPattern({ name: "test/sample", title: "Lời mời", category: "text", content: [
+    { type: "paragraph", attrs: { style: { color: { text: "#112233" } } }, content: [{ type: "text", text: "Ghé quán", marks: [{ type: "bold" }] }] },
+  ] });
+  try {
+    const inserted = await runAiOps(ctx, [{ op: "pattern.insert", name: "Lời mời", after: "p4" }]);
+    ok(inserted);
+    const last = store.getState().docs.root.blocks.at(-1)!;
+    assert.equal(last.inline?.[0]?.marks?.[0]?.type, "bold");
+    assert.deepEqual(last.attrs.style, { color: { text: "#112233" } });
+    assert.ok(revertChange(ctx, inserted.changes[0]));
+    assert.equal(top(store).at(-1), "p4");
+  } finally { unregisterPattern("test/sample"); }
+});
+
+test("đổi chữ qua nhiều đoạn định dạng giữ ảnh và chữ lân cận", async () => {
+  const { store, ctx } = setup();
+  store.setInline("p1", [
+    { type: "text", text: "Trước ", marks: [{ type: "underline" }] },
+    { type: "text", text: "quán ", marks: [{ type: "bold" }] },
+    { type: "text", text: "Mây" },
+    { type: "inlineImage", attrs: { src: "/logo.jpg" } },
+    { type: "text", text: " sau", marks: [{ type: "italic" }] },
+  ]);
+  ok(await runAiOps(ctx, [{ op: "text.replace", id: "p1", find: "quán Mây", with: "Mây Xanh" }]));
+  assert.deepEqual(B(store, "p1").inline?.map(node => [node.text, node.marks?.[0]?.type, node.attrs?.src]), [
+    ["Trước ", "underline", undefined], ["Mây Xanh", "bold", undefined], [undefined, undefined, "/logo.jpg"], [" sau", "italic", undefined],
+  ]);
+});
+
+test("ẩn theo khổ nhận value true/false + device; căn chữ cả cột bằng table.mark", async () => {
+  const { store, ctx } = setup();
+  ok(await runAiOps(ctx, [{ op: "block.set", id: "img", control: "hide", value: true, device: "mobile" }]));
+  assert.deepEqual((B(store, "img").attrs.style as any).hide, ["mobile"]);
+  ok(await runAiOps(ctx, [{ op: "block.set", id: "img", control: "Ẩn trên khổ", value: "true", device: "tablet" }]));
+  assert.deepEqual((B(store, "img").attrs.style as any).hide, ["mobile", "tablet"]);
+  ok(await runAiOps(ctx, [{ op: "block.set", id: "img", control: "hide", value: false }]));
+  assert.equal((B(store, "img").attrs.style as any)?.hide, undefined);
+  const before = JSON.stringify(rows(store));
+  ok(await runAiOps(ctx, [{ op: "table.mark", table: "t", column: "Giá", marks: { textAlign: "end" } }]));
+  assert.equal(B(store, "c21p").attrs.textAlign, "right");
+  assert.equal(B(store, "h1cp").attrs.textAlign, "right");
+  assert.equal(JSON.stringify(rows(store)), before);
+});
+
+test("menu khối: tạo mẫu và hành động plugin có lệnh AI", async () => {
+  const { store, ctx } = setup();
+  const saved: BNode[][] = [];
+  const run = await runAiOps({ ...ctx, createPattern: async (blocks) => { saved.push(blocks); return null; } }, [{ op: "pattern.create", ids: ["h1", "p1"] }]);
+  ok(run);
+  assert.deepEqual(saved[0].map((b) => b.id), ["h1", "p1"]);
+  fails(await runAiOps(ctx, [{ op: "pattern.create", id: "p1" }]), /không lưu mẫu/);
+  const { registerBlockAction, unregisterBlockAction } = await import("../src/shared/panel-store");
+  registerBlockAction({ id: "shopx/hot", label: "Gắn nhãn Hot", blocks: ["shopx/promo"], run: ({ setAttrs }) => setAttrs({ tone: "loud" }) });
+  try {
+    ok(await runAiOps(ctx, [{ op: "block.action", id: "promo", action: "Gắn nhãn Hot" }]));
+    assert.equal(B(store, "promo").attrs.tone, "loud");
+    fails(await runAiOps(ctx, [{ op: "block.action", id: "p1", action: "shopx/hot" }]), /không có hành động/);
+  } finally { unregisterBlockAction("shopx/hot"); }
+});
+
+test("cột đưa bằng chữ của ô (không phải tiêu đề) vẫn tìm đúng cột", async () => {
+  const { store, ctx } = setup();
+  ok(await runAiOps(ctx, [{ op: "table.merge", table: "t", row: "Bạc xỉu", column: "Bạc xỉu", dir: "right" }]));
+  assert.equal(Number(B(store, "t").content?.[3]?.content?.[0]?.attrs.colspan), 2);
+  ok(await runAiOps(ctx, [{ op: "table.set_cell", table: "t", row: "Trà đào", column: "30.000 ₫", text: "36.000 ₫" }]));
+  assert.equal(rows(store)[2][1], "36.000 ₫");
 });

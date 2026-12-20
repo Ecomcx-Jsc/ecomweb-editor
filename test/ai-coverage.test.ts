@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { defineBlock, TEXT_SIZES } from "@ecomcx/ecomweb-content";
 import { makeBlock, kindOf, type BNode } from "../src/v2/core/model";
 import { EditorStore } from "../src/v2/core/store";
 import { BlockTypeRegistry } from "../src/v2/core/registry";
@@ -8,6 +9,7 @@ import { labelsV2 } from "../src/v2/labels";
 import { registerCoreBindingSources } from "../src/v2/core/bindings";
 import { canContain } from "../src/v2/core/structure";
 import { STYLE_CONTROL_IDS } from "../src/v2/ui/style-supports";
+import { aiControls } from "../src/v2/ai/commands";
 import { AI_OP_NAMES, runAiOps } from "../src/v2/ai/run-ops";
 import { CORE_BINDABLE } from "../src/v2/core/bindings";
 
@@ -157,4 +159,81 @@ test("mọi điều khiển Inspector có data-ecx-key", async () => {
     });
   }
   assert.deepEqual(bad, [], "điều khiển Inspector thiếu data-ecx-key");
+});
+
+test("mọi định dạng chữ của schema trình soạn áp được lên đoạn chọn", async () => {
+  const { inlineSchema } = await import("../src/v2/text/rich-schema");
+  const parameters: Record<string, unknown> = {
+    link: "/menu",
+    highlight: "#ffe500",
+    footnote: "Ghi chú",
+    color: "#112233",
+    size: Object.keys(TEXT_SIZES)[0],
+    transform: "uppercase",
+  };
+  for (const [name, type] of Object.entries(inlineSchema.marks)) {
+    if (name === "unknownMark") continue; // định dạng do plugin quản lý và được lưu nguyên dạng
+    const fields = name === "textStyle" ? Object.keys(type.spec.attrs ?? {}) : [name];
+    for (const field of fields) {
+      const store = new EditorStore({ blocks: [{ ...makeBlock("paragraph", {}, "ABC DEF"), id: "p" }] });
+      const result = await runAiOps({ store, registry }, [{ op: "mark.apply", id: "p", range: { from: 0, to: 3 }, marks: {
+        [field]: parameters[field] ?? true,
+      } }]);
+      assert.equal(result.applied, 1, `${name}.${field}: ${JSON.stringify(result.results)}`);
+      const inline = store.block("p")?.inline ?? [];
+      assert.equal(inline[0]?.text, "ABC", field);
+      assert.ok(inline[0]?.marks?.some((mark) => mark.type === name), field);
+      assert.equal(inline.at(-1)?.marks?.length ?? 0, 0, field);
+    }
+  }
+});
+
+test("điều khiển mới của khối plugin xuất hiện và thực thi qua cùng lược đồ", async () => {
+  const plugins = new BlockTypeRegistry();
+  const definition = defineBlock({
+    name: "trial/promo", title: "Khuyến mãi", content: "none",
+    attributes: {
+      offer: { type: "string", label: "Ưu đãi" },
+      theme: { type: "string", enum: ["warm", "fresh"], enumLabels: ["Ấm", "Mát"], label: "Tông" },
+    },
+  });
+  plugins.registerDefinition(definition as never);
+  const node = plugins.create(definition.name);
+  const store = new EditorStore({ blocks: [node] });
+  const controls = aiControls(plugins, definition.name);
+  assert.deepEqual(controls.filter((field) => field.target === "attr").map((field) => field.key), Object.keys(definition.attributes!));
+  const run = await runAiOps({ store, registry: plugins }, [
+    { op: "block.set", id: node.id, control: "Ưu đãi", value: "Giảm 20%" },
+    { op: "block.set", id: node.id, control: "Tông", value: "Mát" },
+  ]);
+  assert.equal(run.applied, 2, JSON.stringify(run.results));
+  assert.equal(store.block(node.id)?.attrs.theme, "fresh");
+  assert.equal(store.block(node.id)?.attrs.offer, "Giảm 20%");
+});
+
+test("mỗi nút sửa tài liệu trong thanh công cụ có lệnh AI", async () => {
+  const { readFileSync } = await import("node:fs");
+  const routes: Record<string, (typeof AI_OP_NAMES)[number]> = {
+    moveUp: "block.move", moveDown: "block.move", drag: "block.move",
+    locked: "block.lock", lock: "block.lock", rename: "block.rename", group: "wrap", ungroup: "block.unwrap",
+    insertBefore: "block.insert", insertAfter: "block.insert", duplicate: "block.duplicate", remove: "block.remove",
+    pasteStyle: "block.copy_style", cut: "block.move",
+    mergeCells: "table.merge", mergeRight: "table.merge", mergeDown: "table.merge", splitCell: "table.split",
+    clearCells: "table.clear_cells", rowBefore: "table.add_row", rowAfter: "table.add_row",
+    colBefore: "table.add_column", colAfter: "table.add_column", headerRow: "table.header_row",
+    deleteRow: "table.remove_row", deleteColumn: "table.remove_column",
+    outdent: "list.outdent", indent: "list.indent", inlineImageRemove: "text.image", inlineImage: "text.image",
+    clearFormats: "mark.apply", link: "mark.apply", removeColumn: "block.remove", addColumn: "block.insert", addButton: "block.insert",
+    hide: "block.set", show: "block.set", insertPattern: "pattern.insert", createPattern: "pattern.create", pluginBlockAction: "block.action",
+  };
+  const presentation = new Set(["selectParent", "editOriginal", "copy", "copyStyle"]);
+  const toolbar = readFileSync("src/v2/ui/toolbar.tsx", "utf8");
+  const tools = readFileSync("src/v2/blocks/tools.tsx", "utf8");
+  const inserter = readFileSync("src/v2/ui/inserter.tsx", "utf8");
+  const actions = new Set([...`${toolbar}\n${tools}`.matchAll(/<(?:MenuItem|ToolButton)\b[^\n]*?label=\{(?:`\$\{)?labels\.(\w+)/g)].map(match => match[1]));
+  if (/toggleHidden\(store, ordered\)/.test(toolbar)) { actions.add("hide"); actions.add("show"); }
+  if (/blockActionsFor\(nodes\.map/.test(toolbar)) actions.add("pluginBlockAction");
+  if (/const nodes = patternBlocks\(p\)/.test(inserter)) actions.add("insertPattern");
+  const missing = [...actions].filter(action => !presentation.has(action) && !AI_OP_NAMES.includes(routes[action]));
+  assert.deepEqual(missing, [], `Thiếu lệnh cho ${missing.length}/${actions.size - presentation.size} thao tác: ${missing.join(", ")}`);
 });

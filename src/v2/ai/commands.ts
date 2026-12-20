@@ -1,11 +1,16 @@
-import { coreControlsFor, type BlockAttrSpec, type RichNode } from "@ecomcx/ecomweb-content";
+import { coreControlsFor, isSafeUrl, TEXT_SIZES, TEXT_TRANSFORMS, type BlockAttrSpec, type RichNode } from "@ecomcx/ecomweb-content";
 import { messages } from "../../i18n";
 import { kindOf, makeBlock, type BNode } from "../core/model";
+import { patternBlocks, registeredPatterns } from "../core/patterns";
+import { blockActionsFor } from "../../shared/panel-store";
 import { mapBlock } from "../core/ops";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
-import { addColumn, addRow, canMerge, canSplit, cellAt, deleteColumn, deleteRow, hasHeaderRow, mergeCells, splitCell, tableSize, toggleHeaderRow } from "../core/tables";
+import { addColumn, addRow, canMerge, canSplit, cellAt, cellRect, cellsInRect, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, splitCell, tableSize, toggleHeaderRow } from "../core/tables";
+import { hintOf, hintText, optionLabel } from "../ui/attr-hints";
 import { RESPONSIVE, pathGet } from "../ui/device-style";
+import { Transform } from "prosemirror-transform";
+import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
 import { inlineNodes } from "../core/markdown";
 
 /**
@@ -14,15 +19,15 @@ import { inlineNodes } from "../core/markdown";
  * gọi theo nhãn tiếng Việt hoặc khoá. Trình soạn dựng cấu trúc; AI chỉ nói ý. Mỗi lệnh trả kết quả thật (ok / lý do cụ thể).
  */
 export const AI_COMMAND_NAMES = [
-  "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set",
-  "text.set", "text.replace", "doc.write", "section.write",
-  "table.add_row", "table.remove_row", "table.add_column", "table.remove_column", "table.set_cell", "table.merge", "table.split", "table.header_row",
+  "pattern.insert", "pattern.create", "block.action", "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
+  "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
+  "table.add_row", "table.remove_row", "table.add_column", "table.rename_column", "table.remove_column", "table.set_cell", "table.clear_cells", "table.merge", "table.split", "table.header_row",
   "list.add_item", "list.remove_item", "list.set_item", "list.indent", "list.outdent",
 ] as const;
 
 // ---------------------------------------------------------------- ô điều khiển
 export type AiControlKind = "color" | "length" | "enum" | "number" | "boolean" | "text" | "url" | "devices";
-export interface AiControl { key: string; label: string; kind: AiControlKind; options?: string[]; perDevice?: boolean; state?: string; tab: "settings" | "style" | "advanced"; target: "attr" | "style" }
+export interface AiControl { key: string; label: string; kind: AiControlKind; options?: string[]; optionLabels?: Record<string, string | undefined>; perDevice?: boolean; state?: string; tab: "settings" | "style" | "advanced"; target: "attr" | "style" }
 
 /** Trường Kiểu dáng chung (tab Kiểu dáng / Nâng cao của mọi khối có Kiểu dáng): khoá đường dẫn trong style + nhãn. */
 const STYLE_FIELDS: Array<[string, string, string, AiControlKind, string[]?]> = [
@@ -63,12 +68,16 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
     if (SKIP_ATTRS.has(key) || spec.type === "json") continue;
     const c = core[key];
     if (!c && spec.control === "hidden") continue;
-    const label = (c && styleLabels[key]) || (spec.label && !spec.label.startsWith("%") ? spec.label : undefined) || str(attrLabels[key]) || key;
+    const hint = hintOf(type, key);
+    const label = hintText(hint, "label", lang) || (c && styleLabels[key]) || (spec.label && !spec.label.startsWith("%") ? spec.label : undefined) || str(attrLabels[key]) || key;
     let kind: AiControlKind;
     if (c) kind = c.type === "color" ? "color" : c.type === "length" ? "length" : c.type === "enum" ? "enum" : c.type === "number" ? "number" : c.type === "boolean" ? "boolean" : "text";
     else kind = spec.enum ? "enum" : spec.type === "boolean" ? "boolean" : spec.type === "number" || spec.type === "integer" ? "number" : spec.type === "url" ? "url" : /Color$|Bg$/.test(key) ? "color" : "text";
     const options = c?.type === "enum" ? c.options?.map((o) => (typeof o === "string" ? o : o.value)) : spec.enum?.map(String);
-    out.push({ key, label, kind, ...(options?.length ? { options } : {}), ...(c?.responsive ? { perDevice: true } : {}), ...(c?.state ? { state: c.state } : {}),
+    const optionLabels = c?.type === "enum"
+      ? Object.fromEntries((c.options ?? []).filter((o) => typeof o !== "string").map((o) => [o.value, o.label]))
+      : Object.fromEntries((options ?? []).map((o, i) => [o, spec.enumLabels?.[i] ?? optionLabel(hint, o, lang)]));
+    out.push({ key, label, kind, ...(options?.length ? { options, optionLabels } : {}), ...(c?.responsive ? { perDevice: true } : {}), ...(c?.state ? { state: c.state } : {}),
       tab: c ? (c.tab === "settings" ? "settings" : "style") : "settings", target: "attr" });
   }
   if (t.supports?.style !== false) {
@@ -157,7 +166,7 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
       const v = str(s);
       if (opts.includes(v)) return { value: v };
       const f = fold(v);
-      const hit = opts.find((o) => fold(o) === f) ?? opts.find((o) => (ENUM_WORDS[f] ?? []).includes(o));
+      const hit = opts.find((o) => fold(o) === f || fold(c.optionLabels?.[o] ?? "") === f) ?? opts.find((o) => (ENUM_WORDS[f] ?? []).includes(o));
       if (hit !== undefined) return { value: hit };
       return { error: `“${v}” không có trong lựa chọn: ${opts.join(", ")}` };
     }
@@ -200,6 +209,7 @@ export interface CommandKit {
   editable(id: string, structural: boolean): NonNullable<ReturnType<EditorStore["locate"]>>;
   attrsChange(id: string, before: BNode, keys: string[], label: string, opIndex: number): void;
   ops: Record<string, (o: any, i: number, label: string) => CommandApplied>;
+  createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null>;
 }
 export interface CommandApplied { ids: string[]; kind: "insert" | "move" | "attrs" | "remove"; note?: string; warnings?: string[]; keys?: string[]; tab?: "settings" | "style" | "advanced"; [k: string]: unknown }
 
@@ -311,10 +321,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
 
   // ---------------- chữ
-  const setInline = (b: BNode, inline: RichNode[], label: string, i: number) => {
+  const setInline = (b: BNode, inline: RichNode[], label: string, i: number, key = "text") => {
     const loc = k.editable(b.id, false);
     store.commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, b.id, (x) => ({ ...x, inline })), { structural: false, select: undefined });
-    k.attrsChange(b.id, b, ["text"], label, i);
+    k.attrsChange(b.id, b, [key], label, i);
   };
   /** Khối chữ đầu tiên bên trong (ô bảng, mục danh sách, cột…): chỗ chữ của khối chứa. */
   const firstText = (b: BNode): BNode | null => {
@@ -332,28 +342,21 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
 
   const replaceIn = (inline: RichNode[], find: string, by: string, all: boolean): { inline: RichNode[]; count: number } => {
-    let count = 0;
-    const lower = find.toLowerCase();
-    const out = inline.map((n) => {
-      if (n.type !== "text" || !n.text || (!all && count)) return n;
-      let t = n.text;
-      let at = t.indexOf(find);
-      if (at < 0) at = t.toLowerCase().indexOf(lower);
-      while (at >= 0) {
-        t = t.slice(0, at) + by + t.slice(at + find.length);
-        count++;
-        if (!all) break;
-        const next = t.indexOf(find, at + by.length);
-        at = next >= 0 ? next : t.toLowerCase().indexOf(lower, at + by.length);
-      }
-      return t === n.text ? n : { ...n, text: t };
-    });
-    if (count) return { inline: out, count };
-    // Chữ cần thay vắt qua hai đoạn định dạng: thay trên chữ trơn (bỏ định dạng của khối này)
-    const plain = inline.map((n) => (n.type === "text" ? n.text ?? "" : n.type === "hardBreak" ? "\n" : "")).join("");
-    const idx = plain.toLowerCase().indexOf(lower);
-    if (idx < 0) return { inline, count: 0 };
-    return { inline: [{ type: "text", text: plain.slice(0, idx) + by + plain.slice(idx + find.length) } as RichNode], count: 1 };
+    const doc = inlineToDoc(inline);
+    const text = doc.textBetween(0, doc.content.size, "", (node) => node.type.name === "hardBreak" ? "\n" : "\ufffc");
+    const starts: number[] = [];
+    const lower = text.toLowerCase(), needle = find.toLowerCase();
+    for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
+      starts.push(at);
+      if (!all) break;
+    }
+    if (!starts.length) return { inline, count: 0 };
+    const tr = new Transform(doc);
+    for (const at of [...starts].reverse()) {
+      if (by) tr.replaceWith(at, at + find.length, doc.type.schema.text(by, doc.nodeAt(at)?.marks ?? []));
+      else tr.delete(at, at + find.length);
+    }
+    return { inline: docToInline(tr.doc), count: starts.length };
   };
 
   // ---------------- bảng
@@ -389,7 +392,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const f = fold(str(v));
     const hit = head.findIndex((h) => fold(h) === f);
     const loose = hit >= 0 ? hit : head.findIndex((h) => f.length > 1 && fold(h).includes(f));
-    return loose >= 0 ? loose : err(`không thấy cột “${str(v)}” (cột: ${head.join(" | ")})`);
+    if (loose >= 0) return loose;
+    // AI gửi chữ của một ô ("Bạc xỉu", "30.000 ₫") thay cho tiêu đề cột: dùng cột chứa ô đó nếu chỉ có một cột như vậy
+    const byCell = new Set((t.content ?? []).flatMap((_, r) => Array.from({ length: cols }, (_, c) => c)
+      .filter((c) => { const x = cellAt(t, r, c); return !!x && x.col === c && fold(cellText(x.node)) === f; })));
+    return byCell.size === 1 ? [...byCell][0] : err(`không thấy cột “${str(v)}” (cột: ${head.join(" | ")})`);
   };
   const tableEdit = (o: any, i: number, label: string, run: (t: BNode, docId: string) => string | void): CommandApplied => {
     const t = tableOf(o);
@@ -397,6 +404,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const note = run(t, loc.docId) ?? undefined;
     k.attrsChange(t.id, t, ["content"], label, i);
     return { ids: [t.id], kind: "attrs", keys: ["content"], tab: "settings", note };
+  };
+  const selectedCells = (t: BNode, o: any) => {
+    const r = rowIndex(t, o.row, -1), c = colIndex(t, o.column, -1);
+    const start = cellAt(t, r, c) ?? err("thiếu ô đầu vùng");
+    const end = cellAt(t, rowIndex(t, o.endRow, r), colIndex(t, o.endColumn, c)) ?? err("không có ô cuối vùng");
+    const rect = cellRect(t, start.node.id, end.node.id) ?? err("không xác định được vùng ô");
+    return { rect, cells: cellsInRect(t, rect) };
   };
   const fill = (cells: BNode[], texts: unknown[]): string[] => {
     const notes: string[] = [];
@@ -477,7 +491,16 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if ("error" in c) err(c.error + (list.length ? "" : " (khối không có ô nào)"));
     const control = c as AiControl;
     const device = deviceOf(o.device);
-    const norm = normalizeValue(control, o.value, k.brand);
+    // "Ẩn trên khổ" = danh sách khổ; AI hay gửi value:true/false + device → cộng / bớt khổ đó vào cái đang có
+    let raw = o.value;
+    const flag = typeof raw === "boolean" ? raw : typeof raw === "string" && /^(true|false|an|hien|bat|tat|on|off|yes|no)$/.test(fold(raw)) ? /^(true|an|bat|on|yes)$/.test(fold(raw)) : null;
+    if (control.kind === "devices" && flag !== null) {
+      const now = Array.isArray(pathGet(isObjLike(b.attrs.style) ? b.attrs.style : {}, control.key)) ? pathGet(b.attrs.style, control.key) as string[] : Array.isArray(b.attrs[control.key]) ? b.attrs[control.key] as string[] : [];
+      const scope = device === "all" ? ["desktop", "tablet", "mobile"] : [device];
+      const next = flag ? [...new Set([...now, ...scope])] : now.filter((d) => !scope.includes(d));
+      raw = next.length ? next : null;
+    }
+    const norm = normalizeValue(control, raw, k.brand);
     if ("error" in norm) err(`${control.label}: ${norm.error}`);
     const value = (norm as { value: unknown }).value;
     if (control.target === "attr") {
@@ -533,6 +556,101 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return { ...r, tab: control.tab, note: `${control.label}${state ? " (rê chuột)" : ""} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}${notes.length ? "; " + notes.join("; ") : ""}` };
   };
 
+  const markValues = (input: unknown, clear = false) => {
+    if (clear) return {
+      marks: new Map<string, Record<string, unknown> | null>(Object.keys(inlineSchema.marks)
+        .filter((name) => name !== "link" && name !== "unknownMark").map((name) => [name, null])),
+      style: {},
+    };
+    if (!isObjLike(input) || Array.isArray(input) || !Object.keys(input as object).length) err("thiếu định dạng chữ");
+    const marks = new Map<string, Record<string, unknown> | null>();
+    const style: Record<string, unknown> = {};
+    for (const [name, raw] of Object.entries(input as object)) {
+      if (name === "color" || name === "highlight") {
+        const value = normalizeValue({ key: name, label: name, kind: "color", tab: "style", target: "style" }, raw, k.brand);
+        if ("error" in value) return err(value.error);
+        if (name === "color") style.color = value.value ?? null;
+        else marks.set(name, value.value ? { color: value.value } : null);
+      } else if (name === "size" || name === "transform") {
+        const valid = name === "size" ? Object.hasOwn(TEXT_SIZES, str(raw)) : (TEXT_TRANSFORMS as readonly string[]).includes(str(raw));
+        if (raw !== null && !valid) err("cỡ chữ hoặc kiểu chữ không hợp lệ");
+        style[name] = raw;
+      } else if (name === "link") {
+        if (raw !== null && (typeof raw !== "string" || !isSafeUrl(raw))) err("liên kết không hợp lệ");
+        marks.set(name, raw === null ? null : { href: raw });
+      } else if (name === "footnote") {
+        if (raw !== null && typeof raw !== "string") err("chú thích không hợp lệ");
+        marks.set(name, raw === null ? null : { note: raw });
+      } else {
+        if (!Object.hasOwn(inlineSchema.marks, name) || ["textStyle", "unknownMark"].includes(name) || typeof raw !== "boolean") err("định dạng chữ không hợp lệ");
+        marks.set(name, raw ? {} : null);
+      }
+    }
+    return { marks, style };
+  };
+  const markText = (targets: Array<{ block: BNode; values: ReturnType<typeof markValues> }>, o: any, i: number, label: string): CommandApplied => {
+    const edits: { b: BNode; inline: RichNode[] }[] = [];
+    const visit = (b: BNode, values: ReturnType<typeof markValues>) => {
+      const { marks, style } = values;
+      if (b.inline?.length && !registry.get(b.type)?.plain) {
+        const doc = inlineToDoc(b.inline);
+        const tr = new Transform(doc);
+        // One UTF-16 offset per ProseMirror position, including inline images and line breaks.
+        const text = doc.textBetween(0, doc.content.size, "", (node) => node.type.name === "hardBreak" ? "\n" : "\ufffc");
+        const find = typeof o.find === "string" ? o.find : "";
+        const spans: Array<[number, number]> = [];
+        if (find) {
+          for (let at = text.indexOf(find); at >= 0; at = text.indexOf(find, at + find.length)) {
+            spans.push([at, at + find.length]);
+            if (o.all === false) break;
+          }
+        } else if (o.range !== undefined) {
+          const { from, to } = o.range ?? {};
+          if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from || to > doc.content.size) err("đoạn chữ nằm ngoài khối");
+          spans.push([from, to]);
+        } else spans.push([0, doc.content.size]);
+        for (const [from, to] of spans) {
+          doc.nodesBetween(from, to, (node, pos) => {
+            if (!node.isText) return;
+            const start = Math.max(from, pos), end = Math.min(to, pos + node.nodeSize);
+            if (Object.keys(style).length) {
+              const type = doc.type.schema.marks.textStyle;
+              const attrs = { ...type.isInSet(node.marks)?.attrs, ...style };
+              tr.removeMark(start, end, type);
+              if (Object.values(attrs).some(Boolean)) tr.addMark(start, end, type.create(attrs));
+            }
+            for (const [name, attrs] of marks) {
+              const type = doc.type.schema.marks[name];
+              tr.removeMark(start, end, type);
+              if (attrs) tr.addMark(start, end, type.create(attrs));
+            }
+          });
+        }
+        if (spans.length) {
+          k.editable(b.id, false);
+          if (!doc.eq(tr.doc)) edits.push({ b, inline: docToInline(tr.doc) });
+        }
+      }
+      for (const child of b.content ?? []) visit(child, values);
+    };
+    for (const target of targets) visit(target.block, target.values);
+    if (!edits.length) {
+      if (o.find) err("không tìm thấy đoạn chữ cần đổi hoặc chữ đã có định dạng này");
+      return { ids: targets.map((target) => target.block.id), kind: "attrs", note: "không có chữ cần đổi" };
+    }
+    for (const { b, inline } of edits) setInline(b, inline, label, i, "marks");
+    return { ids: edits.map(({ b }) => b.id), kind: "attrs", keys: ["marks"] };
+  };
+
+  const price = (input: string): number => {
+    const text = input.trim().replace(/\s*(?:₫|đ|vnd|vnđ)$/i, "").trim();
+    if (/^\d+$/.test(text)) return Number(text);
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(text)) return Number(text.replace(/\./g, ""));
+    if (/^\d{1,3}(?:[, \u00a0\u202f]\d{3})+$/.test(text)) return Number(text.replace(/[^0-9]/g, ""));
+    if (/^\d+[.,]\d{1,2}$/.test(text)) return Number(text.replace(",", "."));
+    return NaN;
+  };
+
   const ids = (o: any): string[] => (Array.isArray(o.ids) ? o.ids : typeof o.id === "string" ? [o.id] : err("thiếu id khối"));
 
   return {
@@ -541,6 +659,46 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const s = spec(o);
       const r = k.ops.insert({ parent: at.parent, index: at.index, block: s }, i, label);
       return { ...r, note: `đã thêm ${s.type} (id ${r.ids[0]})` };
+    },
+    "pattern.insert"(o, i, label) {
+      const name = fold(str(o.name));
+      const matches = registeredPatterns().filter((pattern) => [pattern.name, pattern.title].some((value) => fold(value) === name));
+      if (matches.length !== 1) err("không tìm thấy một mẫu phù hợp");
+      const nodes = patternBlocks(matches[0]);
+      if (!nodes.length) err("mẫu này không có khối");
+      return k.ops.insertPattern({ ...place(o), nodes }, i, label);
+    },
+    // Menu khối → Tạo mẫu: mở hộp lưu mẫu của ứng dụng với các khối này (chủ shop đặt tên rồi lưu)
+    "pattern.create"(o, i, label) {
+      const picked = ids(o).map((id) => k.editable(id, false).block);
+      if (!k.createPattern) err("trang này không lưu mẫu được");
+      void k.createPattern!(picked).then((res) => {
+        if (!res?.synced) return;
+        const ref = makeBlock("syncedPattern", { ref: res.ref });
+        store.batch(() => {
+          store.replace(picked[0].id, [ref], { select: { ids: [ref.id], editing: null }, caret: null });
+          if (picked.length > 1) store.remove(picked.slice(1).map((b) => b.id), { focusNeighbor: false });
+        });
+      }).catch((e) => console.warn("[ecomweb-editor] AI pattern.create", e));
+      return { ids: picked.map((b) => b.id), kind: "attrs", note: "đã mở hộp tạo mẫu với các khối này; chủ shop đặt tên rồi bấm lưu" };
+    },
+    // Hành động plugin trong menu khối (registerBlockAction): chạy đúng như bấm trong menu
+    "block.action"(o, i, label) {
+      const targets = ids(o).map((id) => k.editable(id, false).block);
+      const available = blockActionsFor(targets.map((b) => b.type));
+      const want = fold(str(o.action ?? o.name));
+      const action = available.find((a) => a.id === str(o.action ?? o.name)) ?? available.find((a) => fold(a.id) === want || fold(a.label) === want);
+      if (!action) err(available.length ? `không có hành động “${str(o.action ?? o.name)}” (có: ${available.map((a) => a.label).join(", ")})` : "khối này không có hành động của plugin");
+      const setAttrs = (attrs: Record<string, unknown>) => {
+        for (const b of targets) {
+          const before = store.block(b.id) ?? b;
+          store.setAttrs([b.id], attrs);
+          k.attrsChange(b.id, before, Object.keys(attrs), label, i);
+        }
+      };
+      const done = action!.run({ blocks: targets.map((b) => ({ id: b.id, type: b.type, attrs: b.attrs })), setAttrs });
+      if (done && typeof (done as Promise<void>).then === "function") (done as Promise<void>).catch((e) => console.warn("[ecomweb-editor] AI block.action", action!.id, e));
+      return { ids: targets.map((b) => b.id), kind: "attrs", note: `đã chạy “${action!.label}”` };
     },
     "block.remove"(o, i, label) { return k.ops.remove({ ids: ids(o) }, i, label); },
     "block.duplicate"(o, i, label) { const r = k.ops.duplicate({ id: ids(o)[0] }, i, label); return { ...r, note: `bản sao id ${r.ids[0]}` }; },
@@ -565,9 +723,140 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       for (const id of list) { last = setControl(block(id), o, i, label); if (last.note) notes.push(list.length > 1 ? `${id}: ${last.note}` : last.note); }
       return { ...last!, ids: list, note: notes.join("; ") };
     },
+    "block.unwrap"(o, i, label) {
+      return k.ops.unwrap(o, i, label);
+    },
+    "block.copy_style"(o, i, label) {
+      const source = block(o.source);
+      const targets = ids(o).map((id) => k.editable(id, true).block);
+      if (targets.some((target) => registry.get(target.type)?.supports?.style === false)) err("khối đích không hỗ trợ kiểu dáng");
+      for (const target of targets) {
+        store.setAttrs([target.id], { style: structuredClone(source.attrs.style) });
+        k.attrsChange(target.id, target, ["style"], label, i);
+      }
+      return { ids: targets.map((target) => target.id), kind: "attrs", keys: ["style"] };
+    },
+    "block.lock"(o, i, label) {
+      const { block: before } = k.editable(block(o.id).id, false);
+      if (store.isContentOnly(before.id) && before.attrs.templateLock !== "contentOnly") err("khối chỉ cho sửa chữ");
+      const patch: Record<string, unknown> = {};
+      if (o.move !== undefined || o.remove !== undefined) {
+        if ([o.move, o.remove].some((value) => value !== undefined && typeof value !== "boolean")) err("giá trị khoá không hợp lệ");
+        const lock = { ...(before.attrs.lock as Record<string, boolean> | undefined) };
+        if (o.move !== undefined) lock.move = o.move;
+        if (o.remove !== undefined) lock.remove = o.remove;
+        patch.lock = lock.move || lock.remove ? lock : undefined;
+      }
+      if (o.inner !== undefined) {
+        if (!before.content || !["all", "contentOnly", null].includes(o.inner)) err("khối hoặc kiểu khoá bên trong không hợp lệ");
+        patch.templateLock = o.inner ?? undefined;
+      }
+      const keys = Object.keys(patch);
+      if (!keys.length) err("thiếu kiểu khoá cần đổi");
+      store.setAttrs([before.id], patch);
+      k.attrsChange(before.id, before, keys, label, i);
+      return { ids: [before.id], kind: "attrs", keys };
+    },
+    "block.rename"(o, i, label) {
+      if (typeof o.name !== "string") err("thiếu tên khối mới");
+      const loc = k.editable(block(o.id).id, true);
+      const { block: before } = loc;
+      const name = o.name.trim().slice(0, 80) || undefined;
+      store.setAttrs([before.id], { customName: name });
+      k.attrsChange(before.id, before, ["customName"], label, i);
+      return { ids: [before.id], kind: "attrs", keys: ["customName"] };
+    },
+    "text.image"(o, i, label) {
+      const target = block(o.id);
+      if (!target.inline || registry.get(target.type)?.plain) err("khối này không hỗ trợ ảnh trong dòng chữ");
+      const doc = inlineToDoc(target.inline);
+      const tr = new Transform(doc);
+      const patch: Record<string, string | null> = {};
+      if (o.remove !== true) {
+        if (!isObjLike(o.attrs) || Array.isArray(o.attrs)) err("thiếu thông tin ảnh");
+        for (const [key, value] of Object.entries(o.attrs)) {
+          const valid = value === null || typeof value === "string" && (
+            key === "src" ? isSafeUrl(value) : key === "alt" ? value.length <= 1000
+              : key === "valign" ? ["middle", "top", "bottom", "baseline"].includes(value)
+              : key === "width" || key === "height" ? /^\d{1,4}(?:\.\d{1,2})?(?:em|px|rem)$/.test(value)
+              : key === "radius" && /^(?:\d{1,4}px|50%)$/.test(value));
+          if (!valid || !["src", "alt", "valign", "width", "height", "radius"].includes(key)) err("thông tin ảnh không hợp lệ");
+          patch[key] = value as string | null;
+        }
+      }
+      if (o.at !== undefined) {
+        if (o.remove === true || !Number.isInteger(o.at) || o.at < 0 || o.at > doc.content.size || !patch.src) err("cần vị trí và địa chỉ ảnh hợp lệ");
+        const attrs = Object.fromEntries(Object.entries({ height: "1.2em", ...patch }).filter(([, value]) => value));
+        if (patch.width && o.attrs.height === undefined) delete attrs.height;
+        tr.insert(o.at, inlineSchema.nodes.inlineAtom.create({ json: { type: "inlineImage", attrs } }));
+      } else {
+        const images: Array<{ pos: number; attrs: Record<string, unknown> }> = [];
+        doc.forEach((node, pos) => {
+          if (node.type.name === "inlineAtom" && node.attrs.json?.type === "inlineImage") images.push({ pos, attrs: node.attrs.json.attrs ?? {} });
+        });
+        const image = images[(o.image ?? 1) - 1] ?? err("không tìm thấy ảnh trong đoạn chữ");
+        if (o.remove === true) tr.delete(image.pos, image.pos + 1);
+        else {
+          const attrs = Object.fromEntries(Object.entries({ ...image.attrs, ...patch }).filter(([, value]) => value));
+          if (patch.width && o.attrs.height === undefined) delete attrs.height;
+          if (!attrs.src) err("cần địa chỉ ảnh hợp lệ");
+          tr.setNodeMarkup(image.pos, undefined, { json: { type: "inlineImage", attrs } });
+        }
+      }
+      setInline(target, docToInline(tr.doc), label, i);
+      return { ids: [target.id], kind: "attrs", keys: ["text"] };
+    },
+    "mark.apply"(o, i, label) {
+      const target = block(o.id);
+      if (o.range !== undefined && !target.inline) err("phạm vi cần trỏ tới một khối chữ");
+      return markText([{ block: target, values: markValues(o.marks, o.clear === true) }], o, i, label);
+    },
+    "table.mark"(o, i, label) {
+      const t = block(o.table ?? o.id, "bảng");
+      if (t.type !== "table") err("khối này không phải bảng");
+      const column = colIndex(t, o.column, -1);
+      if (column < 0) err("thiếu cột cần định dạng");
+      const rules: Array<{ op: string; value: number; marks: unknown }> = Array.isArray(o.rules) ? o.rules : [];
+      const compare: Record<string, (a: number, b: number) => boolean> = {
+        gt: (a, b) => a > b, lt: (a, b) => a < b, eq: (a, b) => a === b,
+        gte: (a, b) => a >= b, lte: (a, b) => a <= b,
+      };
+      if (o.rules !== undefined && (!rules.length || rules.some((r) => !r || !Object.hasOwn(compare, r.op) || !Number.isFinite(r.value)))) err("điều kiện số không hợp lệ");
+      const cells = new Map<string, BNode>();
+      const first = hasHeaderRow(t) && (o.header === false || rules.length) ? 1 : 0;
+      for (let row = first; row < (t.content?.length ?? 0); row++) {
+        const cell = cellAt(t, row, column);
+        if (cell) cells.set(cell.node.id, cell.node);
+      }
+      if (!rules.length) {
+        // Căn chữ cả cột (giống chọn các ô rồi bấm căn): là ô Kiểu dáng của chữ trong ô, không phải định dạng cụm chữ
+        const marks0 = isObjLike(o.marks) ? { ...(o.marks as Record<string, unknown>) } : o.marks;
+        const align = isObjLike(marks0) ? (marks0 as any).textAlign ?? (marks0 as any).align : undefined;
+        if (align !== undefined) {
+          delete (marks0 as any).textAlign; delete (marks0 as any).align;
+          const want = str(align) === "end" ? "right" : str(align) === "start" ? "left" : align;
+          const texts = [...cells.values()].flatMap((cell) => (cell.content ?? []).filter((x) => kindOf(x.type) === "text"));
+          for (const x of texts) setControl(store.block(x.id) ?? x, { control: "textAlign", value: want }, i, label);
+          if (!Object.keys(marks0 as object).length) return { ids: texts.map((x) => x.id), kind: "attrs", keys: ["style"], tab: "style", note: `căn chữ cột: ${str(want)}` };
+        }
+        const values = markValues(marks0);
+        return markText([...cells.values()].map((block) => ({ block, values })), o, i, label);
+      }
+      const conditions = rules.map((rule) => ({ ...rule, values: markValues(rule.marks) }));
+      const targets = [...cells.values()].flatMap((block) => {
+        const number = price(cellText(block));
+        const hit = conditions.find((rule) => compare[rule.op](number, rule.value));
+        return hit ? [{ block, values: hit.values }] : [];
+      });
+      return targets.length ? markText(targets, o, i, label)
+        : { ids: [t.id], kind: "attrs", note: "không có ô nào thỏa điều kiện" };
+    },
     "text.set"(o, i, label) {
       if (typeof o.text !== "string") err("thiếu text");
-      const id = writeText(block(o.id), o.text, label, i);
+      const target = block(o.id);
+      if (["bulletList", "orderedList", "iconList"].includes(target.type)) err("chọn tên hoặc số của mục cần sửa trong danh sách");
+      if (["table", "tableRow"].includes(target.type)) err("chọn dòng và cột của ô cần sửa trong bảng");
+      const id = writeText(target, o.text, label, i);
       return { ids: [id], kind: "attrs", keys: ["text"], typeText: true, note: `chữ mới: “${short(o.text)}”` };
     },
     "text.replace"(o, i, label) {
@@ -644,11 +933,16 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       });
     },
     "table.add_column"(o, i, label) {
-      const texts: unknown[] = Array.isArray(o.cells) ? o.cells : [];
+      const texts: unknown[] = Array.isArray(o.cells) ? [...o.cells] : [];
       return tableEdit(o, i, label, (t, docId) => {
+        if (typeof o.header === "string") {
+          // Accept a full grid-height array with an explicit first-cell placeholder as well as body-only cells.
+          if (texts.length === t.content?.length && (!str(texts[0]).trim() || fold(str(texts[0])) === fold(o.header))) texts[0] = o.header;
+          else texts.unshift(o.header);
+        }
         const { cols } = tableSize(t);
         const before = o.before !== undefined || o.after === 0 || o.after === "start";
-        const c = o.before !== undefined ? colIndex(t, o.before, 0) : o.after === 0 || o.after === "start" ? 0 : colIndex(t, o.after, cols - 1);
+        const c = o.before !== undefined ? colIndex(t, o.before, 0) : o.after === 0 || o.after === "start" ? 0 : colIndex(t, o.after ?? o.column, cols - 1);
         const old = new Set((t.content ?? []).flatMap((r) => (r.content ?? []).map((x) => x.id)));
         const ref = cellAt(t, 0, c) ?? err(`không có cột ${c + 1}`);
         addColumn(store, { table: t, row: ref.row, col: ref.col, docId }, !before);
@@ -656,7 +950,19 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const added = (nt.content ?? []).map((r) => (r.content ?? []).find((x) => !old.has(x.id))).filter((x): x is BNode => !!x);
         const notes = fill(added, texts);
         const pos = (nt.content?.[0]?.content ?? []).findIndex((x) => !old.has(x.id));
-        return `cột ${pos + 1}: ${added.map(cellText).join(" | ")}${notes.length ? " — " + notes.join("; ") : ""}`;
+        return `cột ${pos + 1}: ${added.map((cell) => cellText(fresh(cell.id))).join(" | ")}${notes.length ? " — " + notes.join("; ") : ""}`;
+      });
+    },
+    "table.rename_column"(o, i, label) {
+      if (typeof o.text !== "string" || !o.text.trim()) err("thiếu tiêu đề mới");
+      return tableEdit(o, i, label, (t) => {
+        if (!hasHeaderRow(t)) err("bảng này chưa có hàng tiêu đề");
+        const column = colIndex(t, o.column, -1);
+        if (column < 0) err("thiếu tên hoặc số cột");
+        const header = cellAt(t, 0, column)?.node ?? err("không tìm thấy ô tiêu đề");
+        const previous = cellText(header);
+        fill([header], [o.text]);
+        return `“${short(previous)}” → “${short(o.text)}”`;
       });
     },
     "table.remove_column"(o, i, label) {
@@ -675,7 +981,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return tableEdit(o, i, label, (t) => {
         let cell: BNode;
         let where = "";
-        if (typeof o.cell === "string") cell = block(o.cell);
+        if (typeof o.cell === "string") {
+          cell = block(o.cell);
+          if (!["tableCell", "tableHeader"].includes(cell.type) || !k.docOf(cell.id).ancestors.includes(t.id))
+            err("ô không thuộc bảng này");
+        }
         else {
           const r = rowIndex(t, o.row, -1), c = colIndex(t, o.column, -1);
           if (r < 0 || c < 0) err("cần row và column");
@@ -688,8 +998,31 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         return `ô${where}: “${short(was, 30)}” → “${short(o.text)}”`;
       });
     },
+    "table.clear_cells"(o, i, label) {
+      return tableEdit(o, i, label, (t) => {
+        const { cells } = selectedCells(t, o);
+        for (const cell of cells) {
+          k.editable(cell.id, false);
+          for (const child of cell.content ?? []) {
+            k.editable(child.id, false);
+            if (!store.canRemove(child.id)) err("nội dung ô đang khoá");
+          }
+        }
+        clearCells(store, t, cells.map((cell) => cell.id));
+      });
+    },
     "table.merge"(o, i, label) {
       return tableEdit(o, i, label, (t, docId) => {
+        if (o.endRow !== undefined || o.endColumn !== undefined) {
+          const { rect, cells } = selectedCells(t, o);
+          if (cells.length < 2) err("cần chọn ít nhất hai ô để gộp");
+          for (const cell of cells) {
+            k.editable(cell.id, true);
+            if (!store.canRemove(cell.id)) err("ô đang khoá");
+          }
+          mergeRange(store, t, docId, rect);
+          return;
+        }
         const r = rowIndex(t, o.row, 0), c = colIndex(t, o.column, 0);
         const ref = cellAt(t, r, c) ?? err("không có ô này");
         const dir = o.dir === "down" || o.direction === "down" ? "down" : "right";
@@ -790,6 +1123,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
 /** Id các khối lệnh nhắm tới (để bỏ lệnh khi người dùng vừa sửa khối đó, và kiểm trước). */
 export function commandTargets(o: Record<string, unknown>): string[] {
-  return ["id", "table", "list", "after", "before", "parent", "cell", "target", "anchor"].map((key) => o[key]).concat(Array.isArray(o.ids) ? o.ids : [])
+  const name = str(o.op);
+  // Table/list positions can be display labels or row/item numbers, never block anchors.
+  const keys = name.startsWith("table.") || name.startsWith("list.")
+    ? ["id", "table", "list", "cell"]
+    : ["id", "after", "before", "parent", "target", "anchor", ...(name === "block.copy_style" ? ["source"] : [])];
+  return keys.map((key) => o[key]).concat(Array.isArray(o.ids) ? o.ids : [])
     .filter((x): x is string => typeof x === "string" && !!x && x !== "last" && x !== "start" && x !== "end" && x !== "header");
 }
