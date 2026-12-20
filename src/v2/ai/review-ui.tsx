@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { findBlock } from "../core/ops";
 import { useEditor } from "../context";
-import { AiCursor, prefersReducedMotion } from "./fx";
+import { AiCursor, prefersReducedMotion, revealControl } from "./fx";
+import { changeRows, shortLabel, type ChangeRow } from "./describe";
 import { discardChange, keepAll, keepChange, pruneChanges, undoAll } from "./review";
 import type { AiChange } from "./run-ops";
 
@@ -16,10 +17,14 @@ export function AiReview() {
   const session = ui.aiSession;
   const [walk, setWalk] = useState<number | null>(null);
   const [flash, setFlash] = useState<{ id: string; n: number }>({ id: "", n: 0 });
+  /** Thẻ Trước/Sau đang mở (mục 11): khối ngoài cùng. */
+  const [card, setCard] = useState<string | null>(null);
+  const lang = labels.aiOpsKeep === "Keep" ? "en" : "vi";
   const ringRefs = useRef(new Map<string, HTMLElement>());
   const markRefs = useRef(new Map<string, HTMLElement>());
   const railRef = useRef<HTMLDivElement | null>(null);
   const cursor = useRef<AiCursor | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const pending = session?.pending ?? [];
   const full = { store, registry: ctx.registry, ui };
 
@@ -41,6 +46,13 @@ export function AiReview() {
     }
     return [...res.values()];
   }, [pending, session?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Dòng Trước/Sau của từng khối (nhãn Inspector, giá trị dễ đọc, chữ thêm / bỏ). */
+  const rowsOf = useMemo(() => {
+    const m = new Map<string, Array<ChangeRow & { change: AiChange }>>();
+    for (const g of outer) m.set(g.id, g.changes.flatMap((c) => changeRows({ store, registry: ctx.registry, lang }, c).map((r) => ({ ...r, change: c }))));
+    return m;
+  }, [outer, store.getState().docs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Vị trí khối trong tài liệu khung soạn (toạ độ cuộn), khối xoá: sát khối kề. */
   const docBox = (c: AiChange | { blockId: string; from?: AiChange["from"] }, id = c.blockId) => {
@@ -70,6 +82,11 @@ export function AiReview() {
             ring.style.visibility = vis ? "visible" : "hidden";
             if (r && vis) { ring.style.transform = `translate3d(${r.left}px,${r.top}px,0)`; ring.style.width = `${r.width}px`; ring.style.height = `${r.height}px`; }
           }
+          if (g.id === card && cardRef.current) {
+            const c = cardRef.current, vis = !!r && r.bottom > f.top && r.top < f.bottom;
+            c.style.visibility = vis ? "visible" : "hidden";
+            if (r && vis) c.style.transform = `translate3d(${Math.max(8, Math.min(r.left, f.right - c.offsetWidth - 16))}px,${Math.min(r.bottom + 8, f.bottom - c.offsetHeight - 8)}px,0)`;
+          }
           const m = markRefs.current.get(g.id);
           const box = docBox(g.changes[0], g.id);
           if (m && box) { m.style.display = ""; m.style.visibility = ""; rows.push({ el: m, top: (box.top / box.total) * (f.height - 8), bottom: ((box.top + box.h) / box.total) * (f.height - 8) }); }
@@ -87,13 +104,21 @@ export function AiReview() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [session, outer, ui]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [session, outer, ui, card]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Nhảy tới khối (vạch trên rãnh cuộn / xem từng chỗ) và cho viền sáng lại 3 giây. */
   const jump = (id: string) => {
     ui.blockEl(id)?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     setFlash((f) => ({ id, n: f.n + 1 }));
+    setCard(id);
   };
+  useEffect(() => { if (card && !outer.some((g) => g.id === card)) setCard(null); }, [outer, card]);
+  useEffect(() => {
+    if (!card) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setCard(null); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [card]);
 
   // Người dùng hoàn tác (Ctrl+Z) / xoá tay → bỏ dấu của khối không còn
   useEffect(() => {
@@ -140,8 +165,36 @@ export function AiReview() {
   return (
     <div className="ecx-ai-review" data-ecx-ai-ui="">
       {outer.map((g) => g.changes.some((c) => c.kind !== "remove") && (
-        <div key={`${g.id}:${flash.id === g.id ? flash.n : 0}`} className="ecx-ai-ring" aria-hidden="true" ref={(el) => { if (el) ringRefs.current.set(g.id, el); else ringRefs.current.delete(g.id); }} />
+        <div key={`${g.id}:${flash.id === g.id ? flash.n : 0}`} className="ecx-ai-ring" aria-hidden="true" ref={(el) => { if (el) ringRefs.current.set(g.id, el); else ringRefs.current.delete(g.id); }}>
+          {/* Đổi kiểu dáng / cấu trúc: nhãn ngắn trên viền ("Màu chữ hàng tiêu đề: xanh dương → đỏ") */}
+          {g.changes.some((c) => c.kind === "attrs") && (rowsOf.get(g.id) ?? []).some((r) => !r.text) && <span className="ecx-ai-ring-label">{shortLabel((rowsOf.get(g.id) ?? []).filter((r) => !r.text), lang)}</span>}
+        </div>
       ))}
+      {card && rowsOf.get(card) && (
+        <div ref={cardRef} className="ecx-ai-card" role="dialog" aria-label={labels.aiOpsMarker.replace("{kind}", rowsOf.get(card)![0]?.label ?? "")} style={{ visibility: "hidden" }}>
+          <table>
+            <thead><tr><th /><th>{labels.aiOpsBefore}</th><th>{labels.aiOpsAfter}</th></tr></thead>
+            <tbody>
+              {rowsOf.get(card)!.map((r, i) => (
+                <tr key={`${r.key}:${i}`} data-ecx-ai-row={r.key} tabIndex={0} onClick={() => void revealControl(ui, r.change.blockId, r.key, r.tab)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void revealControl(ui, r.change.blockId, r.key, r.tab); } }}>
+                  <th scope="row">{r.label}</th>
+                  {r.text ? (
+                    <td colSpan={2} className="ecx-ai-card-text">{r.text.map((p, k) => p.op === "same" ? <span key={k}>{p.text}</span> : <span key={k} className={p.op === "add" ? "ecx-ai-diff-add" : "ecx-ai-diff-remove"}>{p.text}</span>)}</td>
+                  ) : (<>
+                    <td>{r.colors?.before && <i className="ecx-ai-swatch" style={{ background: r.colors.before }} />}{r.before}</td>
+                    <td>{r.colors?.after && <i className="ecx-ai-swatch" style={{ background: r.colors.after }} />}{r.after}</td>
+                  </>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="ecx-ai-card-acts">
+            <button type="button" data-act="discard" onClick={() => { const g = outer.find((x) => x.id === card); setCard(null); if (g) for (const c of g.changes) void discardChange(full, session, c); }}>{labels.aiOpsDiscard}</button>
+            <button type="button" data-act="keep" className="is-primary" onClick={() => { const g = outer.find((x) => x.id === card); setCard(null); if (g) for (const c of g.changes) keepChange(full, session, c); }}>{labels.aiOpsKeep}</button>
+          </div>
+        </div>
+      )}
       <div className="ecx-ai-rail" ref={railRef}>
         {outer.map((g) => (
           <button key={g.id} type="button" className="ecx-ai-mark" data-ecx-ai-mark={g.changes[0].kind} aria-label={labels.aiOpsMarker.replace("{kind}", g.changes[0].label || labels.aiOpsAttrs)}

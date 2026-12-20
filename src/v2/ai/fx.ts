@@ -749,21 +749,67 @@ export class AiStage implements AiFx {
     }
   }
 
-  private findField(key: string, keys: string[]): HTMLElement | null {
-    const root = document.querySelector(".ecx-inspector");
-    if (!root) return null;
-    for (const k of [key, ...keys, key.split(".")[0]]) {
-      if (!k) continue;
-      const w = root.querySelector<HTMLElement>(`[data-ecx-key="${CSS.escape(k)}"]`);
-      if (w) return w;
+  private findField(key: string, keys: string[]): HTMLElement | null { return findInspectorField(key, keys); }
+}
+
+/** Ô của Inspector theo khoá (data-ecx-key), hoặc ô con khi chỉ biết khoá cha. */
+export function findInspectorField(key: string, keys: string[] = []): HTMLElement | null {
+  const root = document.querySelector(".ecx-inspector");
+  if (!root) return null;
+  for (const k of [key, ...keys, key.split(".")[0]]) {
+    if (!k) continue;
+    const w = root.querySelector<HTMLElement>(`[data-ecx-key="${CSS.escape(k)}"]`);
+    if (w) return w;
+  }
+  for (const k of [key, ...keys]) {
+    if (!k) continue;
+    const w = root.querySelector<HTMLElement>(`[data-ecx-key^="${CSS.escape(k)}."]`);
+    if (w) return w;
+  }
+  return null;
+}
+
+/**
+ * Bấm một dòng Trước/Sau (plan 78 mục 11): chọn khối, mở Inspector đúng tab, mở nhóm đang gập, cuộn tới và nháy sáng ô;
+ * con trỏ AI bay tới ô. Không có ô (chữ, cấu trúc): cuộn tới khối và nháy viền.
+ */
+export async function revealControl(ui: EditorUi, blockId: string, key: string, tab: "settings" | "style" | "advanced") {
+  const cursor = new AiCursor(document, ui);
+  try {
+    const el = await cursor.goTo(blockId, 1);
+    if (!key || key === "text" || key === "content" || !roomForInspector(ui)) {
+      setAi(el, "flash");
+      window.setTimeout(() => { if (el?.getAttribute("data-ecx-ai") === "flash") setAi(el, null); }, 900);
+      return null;
     }
-    // Ô con (vd "layout.type", "motion.in") khi bản ghi chỉ có khoá cha ("layout", "motion")
-    for (const k of [key, ...keys]) {
-      if (!k) continue;
-      const w = root.querySelector<HTMLElement>(`[data-ecx-key^="${CSS.escape(k)}."]`);
-      if (w) return w;
+    ui.selectBlock?.(blockId);
+    await frames(1);
+    ui.openInspector?.();
+    await frames(1);
+    await inspectorOf(blockId);
+    ui.requestInspectorTab(tab);
+    await frames(3);
+    let field = findInspectorField(key);
+    if (!field) {
+      let opened = 0;
+      for (const b of Array.from(document.querySelectorAll<HTMLElement>('.ecx-inspector .ecx-style-section-toggle[aria-expanded="false"]'))) {
+        if (++opened > 8) break;
+        b.click(); await frames(2);
+        field = findInspectorField(key);
+        if (field) break;
+      }
     }
-    return null;
+    if (!field) return null;
+    field.scrollIntoView?.({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    await frames(6);
+    const fr = field.getBoundingClientRect();
+    await cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), 1, prefersReducedMotion());
+    setAi(field, "hl");
+    const f = field;
+    window.setTimeout(() => setAi(f, null), 1600);
+    return field;
+  } finally {
+    window.setTimeout(() => { cursor.hide(); window.setTimeout(() => cursor.remove(), 400); }, 900);
   }
 }
 

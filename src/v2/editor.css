@@ -857,6 +857,20 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-ai-pause button, .ecx-ai-bar button, .ecx-ai-card button { border: 1px solid #3a4754; background: #2a3642; color: #fff; border-radius: 8px; padding: 5px 11px; font: inherit; cursor: pointer; }
 .ecx-ai-pause button[data-act="go"] { background: var(--ecx-ed-accent, #1a597b); border-color: var(--ecx-ed-accent, #1a597b); font-weight: 600; }
 .ecx-ai-review { position: fixed; inset: 0; z-index: 44; pointer-events: none; }
+.ecx-ai-ring-label { position: absolute; left: -2px; top: -24px; max-width: min(360px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--ecx-ed-accent, #1a597b); color: #fff; font: 600 11.5px/1 var(--ecx-ui-font, system-ui); padding: 5px 8px; border-radius: 6px 6px 6px 0; }
+.ecx-ai-card { position: fixed; left: 0; top: 0; z-index: 62; width: min(420px, calc(100vw - 16px)); background: #fff; color: #18212b; border: 1px solid #dfe3e8; border-radius: 12px; box-shadow: 0 14px 34px rgb(16 24 40 / 18%); padding: 8px; font: 12.5px/1.35 var(--ecx-ui-font, system-ui); }
+.ecx-ai-card table { width: 100%; border-collapse: collapse; }
+.ecx-ai-card thead th { text-align: left; font-weight: 600; color: #667085; font-size: 11px; padding: 2px 6px 4px; }
+.ecx-ai-card tbody tr { cursor: pointer; }
+.ecx-ai-card tbody tr:hover, .ecx-ai-card tbody tr:focus-visible { background: #f2f5f8; outline: none; }
+.ecx-ai-card tbody th { text-align: left; font-weight: 600; padding: 6px; width: 34%; vertical-align: top; }
+.ecx-ai-card td { padding: 6px; vertical-align: top; overflow-wrap: anywhere; }
+.ecx-ai-card-text .ecx-ai-diff-add { background: #d8f4e4; color: #165232; border-radius: 3px; }
+.ecx-ai-card-text .ecx-ai-diff-remove { background: #f9dadd; color: #691622; text-decoration: line-through; border-radius: 3px; }
+.ecx-ai-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 5px -2px 0; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%); }
+.ecx-ai-card-acts { display: flex; justify-content: flex-end; gap: 6px; padding: 6px 4px 2px; }
+.ecx-ai-card-acts button { border: 1px solid #d0d5dd; background: #fff; color: #18212b; border-radius: 8px; padding: 5px 11px; font: inherit; cursor: pointer; }
+.ecx-ai-card-acts button.is-primary { background: var(--ecx-ed-accent, #1a597b); border-color: var(--ecx-ed-accent, #1a597b); color: #fff; font-weight: 600; }
 .ecx-ai-ring { position: absolute; left: 0; top: 0; pointer-events: none; visibility: hidden; border-radius: 6px; box-shadow: 0 0 0 2px var(--ecx-ed-accent, #1a597b), 0 0 0 6px rgb(26 89 123 / 20%); will-change: transform; animation: ecx-ai-ring 3s ease-out forwards; }
 @keyframes ecx-ai-ring { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .ecx-ai-rail { position: absolute; left: 0; top: 0; width: 6px; pointer-events: none; will-change: transform; }
