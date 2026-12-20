@@ -852,6 +852,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-inspector [data-ecx-ai="hl"] { background: #fdf4e3; border-radius: 9px; box-shadow: 0 0 0 2px #f0d9a8; transition: background-color .25s; }
 .ecx-inspector [data-ecx-ai="hl"] .ecx-switch, .ecx-inspector [data-ecx-ai="hl"] .ecx-switch::after { transition-duration: .45s; transition-timing-function: ease-out; }
 .ecx-inspector [data-ecx-ai="hl"] * { transition: background-color .45s, width .45s, left .45s, box-shadow .3s; }
+.ecx-ai-follow { position: fixed; z-index: 61; left: 50%; bottom: 124px; transform: translateX(-50%); border: 0; border-radius: 999px; background: #f26251; color: #fff; font: 600 12.5px/1 var(--ecx-ui-font, system-ui); padding: 9px 14px; box-shadow: 0 8px 22px rgb(242 98 81 / 35%); cursor: pointer; animation: ecx-ai-pop .2s ease-out; }
 .ecx-ai-pause { position: fixed; z-index: 61; left: 50%; bottom: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: #18212b; color: #fff; border-radius: 12px; padding: 8px 10px 8px 14px; font: 13px/1.3 var(--ecx-ui-font, system-ui); box-shadow: 0 14px 34px rgb(16 24 40 / 25%); max-width: calc(100vw - 16px); flex-wrap: wrap; animation: ecx-ai-pop .2s ease-out; }
 .ecx-ai-pause button, .ecx-ai-bar button, .ecx-ai-card button { border: 1px solid #3a4754; background: #2a3642; color: #fff; border-radius: 8px; padding: 5px 11px; font: inherit; cursor: pointer; }
 .ecx-ai-pause button[data-act="go"] { background: var(--ecx-ed-accent, #1a597b); border-color: var(--ecx-ed-accent, #1a597b); font-weight: 600; }
@@ -872,6 +873,6 @@ body.is-dragging .ecx-section-adder { display: none; }
 @keyframes ecx-ai-bar-in { from { transform: translateY(90px); opacity: 0; } }
 .ecx-ai-bar button.is-primary { background: var(--ecx-ed-accent, #1a597b); border-color: var(--ecx-ed-accent, #1a597b); font-weight: 600; }
 .ecx-ai-walk { display: inline-flex; align-items: center; gap: 6px; }
-@media (prefers-reduced-motion: reduce) { .ecx-ai-bar, .ecx-ai-pause, .ecx-ai-mark, .ecx-ai-chip, .ecx-ai-plus::after { animation: none; } .ecx-ai-ring { animation: ecx-ai-ring-off 0s linear 3s forwards; } .ecx-ai-cursor, .ecx-ai-cursor svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ecx-ai-bar, .ecx-ai-pause, .ecx-ai-follow, .ecx-ai-mark, .ecx-ai-chip, .ecx-ai-plus::after { animation: none; } .ecx-ai-ring { animation: ecx-ai-ring-off 0s linear 3s forwards; } .ecx-ai-cursor, .ecx-ai-cursor svg { transition: none; } }
 
 @keyframes ecx-ai-ring-off { to { opacity: 0; } }

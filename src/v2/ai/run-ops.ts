@@ -85,7 +85,7 @@ export interface AiApplied {
 }
 /** Hiệu ứng bao quanh từng op. `apply` chỉ gọi một lần; trả null = op bị bỏ. */
 export interface AiFx {
-  begin?(total: number, session?: AiSession): void;
+  begin?(total: number, session?: AiSession, signal?: AbortSignal): void;
   perform(op: AiOp, index: number, total: number, apply: () => AiApplied | null, ctx: { store: EditorStore }): Promise<AiApplied | null>;
   /** Cổng tạm dừng: chờ người dùng chọn tiếp / dừng. */
   gate?(): Promise<"go" | "stop">;
@@ -575,7 +575,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   if (!session.changes.length) session.mark = mark;
   let applied = 0, aborted = false;
   const results: AiOpResult[] = [];
-  fx?.begin?.(total, session);
+  fx?.begin?.(total, session, opts.signal);
   let current = { index: 0, label: "" };
   if (fx) fx.onPausedChange = (paused) => opts.onStep?.({ index: current.index, total, label: current.label, status: paused ? "paused" : "doing" });
   try {

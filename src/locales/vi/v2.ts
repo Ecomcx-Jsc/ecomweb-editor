@@ -322,6 +322,7 @@ export const v2 = {
   aiOpsPaused: "AI tạm dừng vì bạn đang sửa",
   aiOpsResume: "Tiếp tục",
   aiOpsStop: "Dừng",
+  aiGoToAi: "Tới chỗ AI đang sửa",
   aiOpsDeleted: "Đã xoá",
   aiOpsRestore: "Khôi phục",
   aiOpsBefore: "Trước",

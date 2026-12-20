@@ -7,6 +7,7 @@ import { inlineNodes } from "../core/markdown";
 import { kindOf, type BNode } from "../core/model";
 import { pathGet } from "../ui/device-style";
 import { styleTabOf, type AiApplied, type AiFx, type AiOp, type AiSession } from "./run-ops";
+import { commandTargets } from "./commands";
 
 /**
  * Hiệu ứng "AI làm như người thật" (plan 72 · B): con trỏ AI là một lớp phủ riêng (position: fixed, chỉ transform) — không vẽ lại khung soạn.
@@ -36,6 +37,10 @@ export class AiCursor {
   readonly layer: HTMLElement;
   private el: HTMLElement;
   private x = 0; private y = 0; private placed = false;
+  /** Khung soạn đi theo AI (plan 78 mục 6); người dùng tự cuộn → false, nút "Tới chỗ AI đang sửa" bật lại. */
+  follow = true;
+  /** Khối AI đang sửa (nút "Tới chỗ AI đang sửa" cuộn tới). */
+  target: string | null = null;
   constructor(private doc: Document, private ui: EditorUi) {
     let layer = doc.getElementById(LAYER_ID);
     if (!layer) {
@@ -89,30 +94,99 @@ export class AiCursor {
   async goTo(id: string, speed = 1, instant = false) {
     const el = this.ui.blockEl(id);
     if (!el) return null;
-    if (!instant) await scrollTo(el, this.ui);
+    this.target = id;
+    if (!instant && this.follow) await scrollTo(el, this.ui, id);
     const r = this.ui.blockRect(id);
     if (!r) return el;
-    await this.fly(r.left + r.width * 0.7, r.top + Math.min(18, r.height / 2), speed, instant);
+    const win = this.doc.defaultView;
+    // Không theo (người dùng đang xem chỗ khác): con trỏ dừng ở mép khung nhìn phía khối
+    const y = clamp(r.top + Math.min(18, r.height / 2), 8, (win?.innerHeight ?? 800) - 30);
+    await this.fly(r.left + r.width * 0.7, y, speed, instant);
     return el;
   }
 }
 
-/** Cuộn êm tới khối nếu nó khuất (hoặc sát mép); chờ cuộn xong. */
-async function scrollTo(el: HTMLElement, ui: EditorUi) {
+/** Đáy khung nhìn bị che (khung chat dạng tấm dưới ở màn hẹp): ứng dụng đánh dấu bằng [data-ecx-ai-cover]. */
+export function coverTop(doc: Document = document): number {
+  const win = doc.defaultView!;
+  let top = win.innerHeight;
+  for (const e of Array.from(doc.querySelectorAll<HTMLElement>("[data-ecx-ai-cover]"))) {
+    const r = e.getBoundingClientRect();
+    if (r.height > 0 && r.width >= win.innerWidth * 0.6 && r.top > win.innerHeight * 0.2 && r.top < top) top = r.top;
+  }
+  return top;
+}
+/** Khối đã nằm gọn trong phần nhìn thấy (trừ phần bị che ở đáy). */
+export function inView(r: { top: number; bottom: number; height: number }, viewBottom: number, margin = 48) {
+  const room = viewBottom - margin;
+  return r.top >= margin && (r.bottom <= room || (r.height > room - margin && r.top <= room - 120));
+}
+
+/** Khung cuộn chứa khối: trong khung soạn (iframe) nếu nó tự cuộn, không thì khung cuộn gần nhất bên ngoài. */
+function scrollerOf(el: HTMLElement): { node: Element; scale: number } {
+  const doc = el.ownerDocument;
+  const inner = doc.scrollingElement;
+  const frame = doc.defaultView?.frameElement as HTMLElement | null;
+  const scale = frame ? frame.getBoundingClientRect().width / (frame.offsetWidth || 1) || 1 : 1;
+  for (let n: Element | null = el.parentElement; n && n !== doc.documentElement; n = n.parentElement) {
+    const st = doc.defaultView!.getComputedStyle(n);
+    if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1) return { node: n, scale };
+  }
+  if (inner && inner.scrollHeight > inner.clientHeight + 1) return { node: inner, scale };
+  for (let n: Element | null = frame?.parentElement ?? null; n; n = n.parentElement) {
+    const st = getComputedStyle(n);
+    if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1) return { node: n, scale: 1 };
+  }
+  return { node: document.scrollingElement ?? document.documentElement, scale: 1 };
+}
+
+/** Cuộn êm tới khối nếu nó khuất (hoặc sát mép, hoặc dưới tấm chat che đáy); chờ cuộn xong. */
+async function scrollTo(el: HTMLElement, ui: EditorUi, id?: string) {
   const win = el.ownerDocument.defaultView;
   if (!win) return;
-  const r = el.getBoundingClientRect();
-  if (r.top >= 48 && r.bottom <= win.innerHeight - 48) return;
-  el.scrollIntoView({ block: r.height > win.innerHeight * 0.7 ? "start" : "center", behavior: prefersReducedMotion(win) ? "auto" : "smooth" });
+  const rect = () => (id && ui.blockRect(id)) || el.getBoundingClientRect();
+  const r = rect();
+  const bottom = coverTop();
+  if (inView(r, bottom)) return;
+  const top = Math.max(48, ui.canvasFrame?.getBoundingClientRect().top ?? 0);
+  const room = bottom - 48 - top;
+  // Khối cao: đầu khối lên gần mép trên; còn lại: giữa phần nhìn thấy (trên tấm chat nếu có)
+  const delta = r.height > room * 0.7 ? r.top - top - 12 : r.top + r.height / 2 - (top + room / 2);
+  // Tấm chat che đáy: thêm chỗ trống cuối bài để khối cuối cuộn lên được trên tấm chat
+  const covered = Math.max(0, window.innerHeight - bottom);
+  // (giữ sau lượt AI: bỏ ngay thì bài co lại, khối vừa sửa rơi xuống dưới tấm chat; tấm chat đóng → lần sau về 0)
+  if (covered) el.ownerDocument.documentElement.style.setProperty("--ecx-ai-cover", `${covered}px`);
+  else el.ownerDocument.documentElement.style.removeProperty("--ecx-ai-cover");
+  if (covered) await frames(1);
+  const { node, scale } = scrollerOf(el);
+  node.scrollBy({ top: delta / scale, behavior: prefersReducedMotion(win) ? "auto" : "smooth" });
   let last = -1, stable = 0;
   for (let i = 0; i < 40 && stable < 3; i++) {
-    await frames();
-    const top = el.getBoundingClientRect().top;
-    stable = Math.abs(top - last) < 0.5 ? stable + 1 : 0;
-    last = top;
+    await Promise.race([frames(), new Promise((res) => setTimeout(res, 50))]);
+    const now = rect().top;
+    stable = Math.abs(now - last) < 0.5 ? stable + 1 : 0;
+    last = now;
   }
   ui.bump();
 }
+
+/** Lấy n ký tự đầu của chữ có định dạng (giữ đậm / nghiêng / liên kết). */
+export function sliceInline(nodes: RichNode[], n: number): RichNode[] {
+  const out: RichNode[] = [];
+  let left = n;
+  for (const x of nodes) {
+    if (left <= 0) break;
+    if (x.type === "text") { const t = x.text ?? ""; out.push(t.length <= left ? x : { ...x, text: t.slice(0, left) }); left -= t.length; }
+    else { out.push(x); left -= 1; }
+  }
+  return out;
+}
+const inlineLen = (nodes: RichNode[] | undefined) => (nodes ?? []).reduce((n, x) => n + (x.type === "text" ? (x.text ?? "").length : 1), 0);
+/** Lệnh viết chữ: chữ hiện dần ngay trong khung soạn (plan 78 mục 7). */
+const WRITES = new Set(["doc.write", "section.write", "block.insert", "text.set"]);
+
+const mapInline = (blocks: BNode[], id: string, inline: RichNode[]): BNode[] => blocks.map((b) => (b.id === id ? { ...b, inline } : b.content ? { ...b, content: mapInline(b.content, id, inline) } : b));
+const removeIds = (blocks: BNode[], ids: Set<string>): BNode[] => blocks.filter((b) => !ids.has(b.id)).map((b) => (b.content ? { ...b, content: removeIds(b.content, ids) } : b));
 
 const setAi = (el: Element | null | undefined, v: string | null) => { if (el) { if (v) el.setAttribute("data-ecx-ai", v); else el.removeAttribute("data-ecx-ai"); } };
 
@@ -141,6 +215,7 @@ export class AiStage implements AiFx {
   private touchedIds = new Set<string>();
   private cleanups: Array<() => void> = [];
   private pill: HTMLElement | null = null;
+  private followBtn: HTMLElement | null = null;
   /** runAiOps gán: chat biết đang tạm dừng / chạy tiếp (không còn quay "Bước 1/2…" khi pill hiện). */
   onPausedChange: ((paused: boolean) => void) | null = null;
   session: AiSession | null = null;
@@ -152,8 +227,10 @@ export class AiStage implements AiFx {
   get layer() { return this.cursor.layer; }
 
   // ----------------------------------------------------------------- vòng đời
-  begin(total: number, session?: AiSession) {
+  begin(total: number, session?: AiSession, signal?: AbortSignal) {
     this.session = session ?? null;
+    // Bấm Dừng trong chat: dừng ngay cả lúc đang viết chữ (phần đã viết giữ lại)
+    if (signal) { const onAbort = () => this.stop(); if (signal.aborted) this.stopped = true; else { signal.addEventListener("abort", onAbort); this.cleanups.push(() => signal.removeEventListener("abort", onAbort)); } }
     // Nhịp: mỗi op ~0,9 s; nhiều op thì tự nhanh dần để cả đợt ≤ ~8 s
     this.speed = clamp(8000 / Math.max(1, total) / 900, 0.3, 1);
     const doc = this.ui.canvasDoc;
@@ -175,6 +252,9 @@ export class AiStage implements AiFx {
     const evs = ["keydown", "pointerdown", "dragstart", "paste", "cut"] as const;
     const docs = [document, doc].filter((d): d is Document => !!d);
     for (const d of docs) for (const ev of evs) { d.addEventListener(ev, onInput, true); this.cleanups.push(() => d.removeEventListener(ev, onInput, true)); }
+    // Người dùng tự cuộn (bánh xe / vuốt) trong lúc AI chạy: thôi theo, hiện nút "Tới chỗ AI đang sửa"
+    const onScroll = (e: Event) => { if (!(e.target as Element | null)?.closest?.("[data-ecx-ai-ui], [data-ecx-ai-cover]")) this.unfollow(); };
+    for (const d of docs) for (const ev of ["wheel", "touchmove"] as const) { d.addEventListener(ev, onScroll, { capture: true, passive: true }); this.cleanups.push(() => d.removeEventListener(ev, onScroll, true)); }
     // Sửa không qua sự kiện (vd phím tắt): khối đổi mà AI không ghi → người sửa
     let prev = store.getState().docs;
     const off = store.subscribe(() => {
@@ -195,6 +275,7 @@ export class AiStage implements AiFx {
   end() {
     for (const f of this.cleanups.splice(0)) f();
     this.pill?.remove(); this.pill = null;
+    this.followBtn?.remove(); this.followBtn = null;
     this.ui.setAiGhost(null);
     this.ui.canvasDoc?.querySelectorAll("[data-ecx-ai]").forEach((e) => e.removeAttribute("data-ecx-ai"));
     this.ui.canvasDoc?.documentElement.removeAttribute("data-ecx-ai-run");
@@ -203,6 +284,31 @@ export class AiStage implements AiFx {
     window.setTimeout(() => this.cursor.remove(), 600);
   }
   touched() { return this.touchedIds; }
+  get following() { return this.cursor.follow; }
+
+  // ----------------------------------------------------------------- theo AI (mục 6)
+  unfollow() {
+    if (!this.cursor.follow || this.stopped) return;
+    this.cursor.follow = false;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ecx-ai-follow";
+    b.setAttribute("data-ecx-ai-ui", "");
+    b.textContent = this.c.labels.aiGoToAi;
+    b.addEventListener("click", () => { void this.refollow(); });
+    // Màn hẹp: nút nằm trên tấm chat che đáy
+    const covered = window.innerHeight - coverTop();
+    if (covered > 0) b.style.bottom = `${covered + 16}px`;
+    document.body.appendChild(b);
+    this.followBtn = b;
+  }
+  async refollow() {
+    this.cursor.follow = true;
+    this.followBtn?.remove(); this.followBtn = null;
+    const id = this.cursor.target;
+    const el = id ? this.ui.blockEl(id) : null;
+    if (el && id) await scrollTo(el, this.ui, id);
+  }
 
   // ----------------------------------------------------------------- tạm dừng
   private pause() {
@@ -249,8 +355,9 @@ export class AiStage implements AiFx {
     const run = () => { this.applying = true; try { return apply(); } finally { this.applying = false; } };
     try {
       if (this.reduced) {
+        // Giảm chuyển động: không bay / không gõ chữ; vẫn tới chỗ sửa và hiện cả đoạn một lần
         const r = run();
-        if (r) await this.flash(r.ids);
+        if (r) { const id = r.ids.find((x) => this.c.store.block(x)); const el = id ? await this.blockAppears(id) : null; if (el && id && this.cursor.follow) { this.cursor.target = id; await scrollTo(el, this.ui, id); } await this.flash(r.ids); }
         return r;
       }
       switch (op.op) {
@@ -258,7 +365,7 @@ export class AiStage implements AiFx {
         case "move": return await this.move(op, run);
         case "remove": return await this.remove(op, run);
         case "text": return await this.text(op, run);
-        default: return await this.attrs(op, run);
+        default: return op.op.includes(".") && (op.op as string) !== "block.set" ? await this.command(op, run) : await this.attrs(op, run);
       }
     } finally {
       this.layer.querySelectorAll(".ecx-ai-drop, .ecx-ai-plus, .ecx-ai-chip").forEach((e) => e.remove());
@@ -418,6 +525,105 @@ export class AiStage implements AiFx {
     await this.wait(260);
     setAi(this.ui.blockEl(op.id), null);
     return r;
+  }
+
+  /** Khối lệnh nhắm tới trước khi chạy (để con trỏ + khung soạn tới đó). */
+  private anchorOf(o: Record<string, any>): string | null {
+    const { store } = this.c;
+    const top = store.getState().docs[store.activeDocId]?.blocks ?? [];
+    const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const text = (b: BNode): string => (b.inline ? b.inline.map((n) => n.text ?? "").join("") : (b.content ?? []).map(text).join(" "));
+    if (o.op === "doc.write") return top[0]?.id ?? null;
+    if (o.op === "section.write") { const h = fold(String(o.heading ?? "")); return top.find((b) => b.type === "heading" && fold(text(b)) === h)?.id ?? top.at(-1)?.id ?? null; }
+    if (o.to === "end" || o.position === "end") return top.at(-1)?.id ?? null;
+    if (o.to === "start" || o.position === "start") return top[0]?.id ?? null;
+    return commandTargets(o).find((id) => store.locate(id)) ?? (o.op === "block.insert" ? top.at(-1)?.id ?? null : null);
+  }
+
+  /** Lệnh ý định (plan 78): con trỏ + khung soạn tới chỗ sửa (mục 6), chạy, rồi tới kết quả; lệnh viết chữ thì chữ hiện dần (mục 7). */
+  private async command(op: AiOp, run: () => AiApplied | null) {
+    const { store } = this.c;
+    const o = op as unknown as Record<string, any>;
+    const pre = this.anchorOf(o);
+    const el = pre ? await this.cursor.goTo(pre, this.speed) : null;
+    setAi(el, "focus");
+    await this.wait(160);
+    const r = run();
+    setAi(el, null);
+    if (!r) return null;
+    const ids = r.ids.filter((id) => store.block(id));
+    if (r.typeText && WRITES.has(op.op)) { await this.write(ids); return r; }
+    const id = ids[0];
+    const out = id ? await this.blockAppears(id) : null;
+    if (out && id) {
+      await this.cursor.goTo(id, this.speed);
+      setAi(out, "focus");
+      if (r.kind === "insert") out.animate?.([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 260 * this.speed + 40, easing: "cubic-bezier(.2,.8,.2,1)" });
+      await this.wait(300);
+      setAi(out, null);
+    }
+    return r;
+  }
+
+  /**
+   * Chữ hiện dần như đang gõ (mục 7): khối mới / viết lại hiện lần lượt, chữ gõ dần trong khung soạn, con trỏ + khung soạn chạy theo.
+   * Bấm Dừng giữa chừng: giữ phần đã viết (khối chưa hiện bỏ đi, khối đang gõ giữ chữ đã gõ) — vẫn trong cùng một bước hoàn tác.
+   */
+  private async write(ids: string[]) {
+    const { store, ui } = this.c;
+    const els = await Promise.all(ids.map(async (id, n) => (n === 0 ? null : this.blockAppears(id))));
+    els.forEach((e) => setAi(e, "wait"));
+    const left = new Set(ids);
+    try {
+      for (const id of ids) {
+        if (this.stopped) break;
+        const loc = store.locate(id);
+        if (!loc) { left.delete(id); continue; }
+        setAi(ui.blockEl(id), null);
+        const el = await this.blockAppears(id);
+        const b = loc.block;
+        if (el) await this.cursor.goTo(id, this.speed);
+        if ((b.type === "paragraph" || b.type === "heading") && b.inline?.length) {
+          const total = inlineLen(b.inline);
+          const ghost = { docId: loc.docId, parentId: loc.parent?.id ?? null, index: loc.index, replaces: id, writing: true };
+          const node = (n: number): RichNode[] => [b.type === "heading" ? { type: "heading", attrs: { level: Number(b.attrs.level) || 2 }, content: sliceInline(b.inline!, n) } : { type: "paragraph", content: sliceInline(b.inline!, n) }];
+          const dur = clamp(total * 14, 220, 1100);
+          const t0 = performance.now();
+          let shown = 0;
+          while (true) {
+            await this.alive();
+            if (this.stopped) break;
+            shown = Math.max(1, Math.ceil(total * Math.min(1, (performance.now() - t0) / (dur * this.speed))));
+            ui.setAiGhost({ ...ghost, nodes: node(shown) });
+            // Con trỏ chạy theo dòng chữ; dòng mới xuống dưới phần nhìn thấy thì khung soạn cuộn theo
+            const gr = ui.blockRect(id) ?? (ui.canvasDoc?.querySelector(".ecx-ai-ghost") as HTMLElement | null)?.getBoundingClientRect();
+            if (gr && this.cursor.follow && gr.bottom > coverTop() - 48) await this.cursor.goTo(id, 1, true);
+            if (shown >= total) break;
+            await frames(2);
+          }
+          ui.setAiGhost(null);
+          if (this.stopped && shown < total) {
+            // Giữ phần đã gõ
+            this.applying = true;
+            try { store.commit(loc.docId, mapInline(store.getState().docs[loc.docId].blocks, id, sliceInline(b.inline, shown)), { structural: false, select: undefined }); } finally { this.applying = false; }
+          }
+        } else if (el) {
+          el.animate?.([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260 * this.speed + 40, easing: "cubic-bezier(.2,.8,.2,1)" });
+          await this.wait(240);
+        }
+        left.delete(id);
+      }
+    } finally {
+      ui.setAiGhost(null);
+      if (this.stopped && left.size) {
+        this.applying = true;
+        try {
+          const docId = store.locate([...left][0])?.docId;
+          if (docId) store.commit(docId, removeIds(store.getState().docs[docId].blocks, left));
+        } finally { this.applying = false; }
+      }
+      ids.forEach((id) => setAi(ui.blockEl(id), null));
+    }
   }
 
   /** Thuộc tính: mở Inspector đúng khối + đúng tab, ô đổi sáng + "Trước: …". */

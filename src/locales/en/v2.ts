@@ -321,6 +321,7 @@ export const v2 = {
   aiOpsPaused: "AI paused because you are editing",
   aiOpsResume: "Resume",
   aiOpsStop: "Stop",
+  aiGoToAi: "Go to where AI is editing",
   aiOpsDeleted: "Deleted",
   aiOpsRestore: "Restore",
   aiOpsBefore: "Before",

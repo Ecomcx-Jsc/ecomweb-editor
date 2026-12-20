@@ -26,6 +26,8 @@ export const CANVAS_CSS = BUTTON_ICON_FX_CSS + String.raw`
 .ecx-ai-tomb button { margin-left: auto; border: 0; background: none; color: #b3261e; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 [data-ecx-ai="lift"] { scale: 1.02; position: relative; z-index: 5; box-shadow: 0 14px 34px rgb(16 24 40 / 18%); background: Canvas; border-radius: 6px; }
 [data-ecx-ai="building"] { outline: 1.5px dashed color-mix(in srgb, var(--ecx-ui, #1a597b) 55%, transparent); outline-offset: 5px; }
+[data-ecx-ai="wait"] { visibility: hidden; }
+html[style*="--ecx-ai-cover"] body { padding-bottom: var(--ecx-ai-cover, 0px); }
 [data-ecx-ai="skel"] { position: relative; }
 [data-ecx-ai="skel"] > * { visibility: hidden; }
 [data-ecx-ai="skel"]::after { content: ""; position: absolute; inset: 0; min-height: 1.4em; border-radius: 6px; background: #e4e8ed; pointer-events: none; }
