@@ -86,8 +86,11 @@ export function aiStyleFields(lang = "vi") {
 
 function findControl(list: AiControl[], name: string, state?: string): AiControl | { error: string } {
   const exact = list.filter((c) => c.key === name || c.key.toLowerCase() === name.toLowerCase());
+  // Nhãn đủ trước (ô có ngoặc trong nhãn), rồi mới tới nhãn bỏ phần trong ngoặc
+  const full = fold(name);
+  const byFull = exact.length ? exact : list.filter((c) => fold(c.label) === full);
   const want = fold(name.replace(/\(.*?\)/g, ""));
-  const byLabel = exact.length ? exact : list.filter((c) => fold(c.label) === want);
+  const byLabel = byFull.length ? byFull : list.filter((c) => fold(c.label) === want);
   const loose = byLabel.length ? byLabel : want.length > 2 ? list.filter((c) => fold(c.label).includes(want) || want.includes(fold(c.label))) : [];
   if (!loose.length) return { error: `khối này không có ô “${name}”` };
   const pick = loose.filter((c) => (state === "hover" ? c.state === "hover" : !c.state));
@@ -250,8 +253,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const anchor = o0.target ?? o0.anchor ?? o0.id;
     const o = o0.position === "after" && !o0.after ? { ...o0, after: anchor } : o0.position === "before" && !o0.before ? { ...o0, before: anchor }
       : (o0.position === "start" || o0.position === "end") && !o0.to ? { ...o0, to: o0.position } : o0;
-    if (typeof o.after === "string" && o.after) { const l = k.docOf(o.after); return { parent: l.parent?.id ?? null, index: l.index + 1 }; }
-    if (typeof o.before === "string" && o.before) { const l = k.docOf(o.before); return { parent: l.parent?.id ?? null, index: l.index }; }
+    const at = typeof o.after === "string" && o.after ? (() => { const l = k.docOf(o.after); return { parent: l.parent?.id ?? null, index: l.index + 1 }; })() : null;
+    const bf = typeof o.before === "string" && o.before ? (() => { const l = k.docOf(o.before); return { parent: l.parent?.id ?? null, index: l.index }; })() : null;
+    // Cả after lẫn before mà chỉ hai chỗ khác nhau: không đoán, trả lý do để AI chọn một
+    if (at && bf && (at.parent !== bf.parent || at.index !== bf.index)) err(`“after” (${o.after}) và “before” (${o.before}) chỉ hai chỗ khác nhau: chỉ dùng một`);
+    if (at) return at;
+    if (bf) return bf;
     const parent = typeof o.parent === "string" && o.parent ? o.parent : null;
     const list = parent ? block(parent).content ?? [] : store.getState().docs[store.activeDocId].blocks;
     if (o.to === "start" || o.index === 0) return { parent, index: 0 };
@@ -463,7 +470,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   const setControl = (b: BNode, o: any, i: number, label: string): CommandApplied => {
     const name = str(o.control ?? o.key ?? o.field).trim();
     if (!name) err("thiếu tên ô (control)");
-    const state = fold(str(o.state)) === "hover" || /re chuot|hover/.test(fold(str(o.state))) ? "hover" : undefined;
+    // Dàn bài ghi ô hover là "Màu nền (hover)": tên có "(hover)" / "(khi rê chuột)" cũng là ô hover
+    const state = /re chuot|hover/.test(fold(str(o.state))) || /\((hover|khi rê chuột|rê chuột)\)/i.test(name) ? "hover" : undefined;
     const list = aiControls(registry, b.type, k.lang);
     const c = findControl(list, name, state);
     if ("error" in c) err(c.error + (list.length ? "" : " (khối không có ô nào)"));
@@ -473,6 +481,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if ("error" in norm) err(`${control.label}: ${norm.error}`);
     const value = (norm as { value: unknown }).value;
     if (control.target === "attr") {
+      if (state === "hover" && !/hover|re chuot/.test(fold(`${control.label} ${control.key}`))) err(`“${control.label}” không có kiểu khi rê chuột — dùng ô có “(hover)” hoặc trường Kiểu dáng`);
       if (device !== "all" && !control.perDevice) err(`“${control.label}” dùng chung mọi khổ màn hình, không đặt riêng cho ${DEVICE_VI[device]} được — bỏ device để đổi cho mọi khổ`);
       const current = b.attrs[control.key];
       const map: Record<string, unknown> = isObjLike(current) && Object.keys(current as object).every((d) => ["base", "tablet", "mobile"].includes(d)) ? { ...(current as object) } : current === undefined ? {} : { base: current };
