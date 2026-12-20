@@ -57,7 +57,7 @@ body.ecx-canvas-body { padding: 0; }
 /* Nền mặc định khi theme không khai CSS: gán token vào body / link (layer thấp nhất, đặt ở html để html/body của theme thắng), không rơi về Times 16px */
 @layer ecx-defaults, properties, theme, base, ecx-content;
 @layer ecx-defaults {
-  :where(html) { font-family: var(--ecx-font-family-body, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); line-height: var(--ecx-line-height-body, 1.65); color: var(--ecx-color-text, #0f1e29); }
+  :where(html) { font-family: var(--ecx-font-family-body, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); line-height: var(--ecx-line-height-body, 1.65); color: var(--ecx-color-text, #0f172a); }
   :where(.ecx-content) :where(a) { color: var(--ecx-color-link, #1a597b); }
 }
 /* Vùng soạn luôn ở trạng thái cuối của hiệu ứng: theme ẩn nó tới khi JS chạy mà khung soạn không có JS đó */

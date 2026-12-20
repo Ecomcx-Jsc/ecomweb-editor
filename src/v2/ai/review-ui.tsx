@@ -5,6 +5,9 @@ import { AiCursor, prefersReducedMotion } from "./fx";
 import { discardChange, keepAll, keepChange, pruneChanges, undoAll } from "./review";
 import type { AiChange } from "./run-ops";
 
+/** Khối cha chứa ô/mục: dấu luôn leo lên cả bảng / cả danh sách. */
+const INNER_OF = new Set(["table", "tableRow", "tableCell", "bulletList", "orderedList", "listItem"]);
+
 /** Dấu "AI vừa sửa" kiểu D: viền xanh nổi 3 giây trên khối ngoài cùng vừa đổi + vạch trên rãnh cuộn phải (bấm nhảy tới) + thanh dưới. */
 export function AiReview() {
   const ctx = useEditor();
@@ -30,7 +33,7 @@ export function AiReview() {
       const blocks = docs[c.docId]?.blocks;
       if (blocks && c.kind !== "remove") {
         let cur = findBlock(blocks, id);
-        while (cur?.parent) { if (ids.has(cur.parent.id)) id = cur.parent.id; cur = findBlock(blocks, cur.parent.id); }
+        while (cur?.parent) { if (ids.has(cur.parent.id) || INNER_OF.has(cur.parent.type)) id = cur.parent.id; cur = findBlock(blocks, cur.parent.id); }
       }
       const g = res.get(id) ?? { id, changes: [] };
       g.changes.push(c);
