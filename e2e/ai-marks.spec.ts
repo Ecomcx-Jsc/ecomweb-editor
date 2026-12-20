@@ -69,3 +69,19 @@ test("thẻ Trước/Sau: nhãn Inspector + ô màu, bấm dòng → mở tab Ki
   await card.locator("[data-act=discard]").click();
   await expect.poll(() => page.evaluate((id) => JSON.stringify((window as any).__ecx.store.block(id).attrs.style ?? {}), p1)).not.toContain("F16351");
 });
+
+test("thanh dưới: một chỗ đổi → tóm tắt nhãn Inspector + giá trị tiếng Việt (không khoá thô), bấm mở thẻ, bấm dòng → đúng ô", async ({ page }) => {
+  await openDoc(page);
+  const [, p1] = await ids(page);
+  expect(await run(page, [{ op: "block.set", id: p1, control: "Căn chữ", value: "center" }])).toBe(1);
+  const summary = page.locator(".ecx-ai-bar [data-act=open]");
+  await expect(summary).toHaveText("Căn chữ: — → Giữa");
+  await expect(page.locator(".ecx-ai-bar")).not.toContainText(/textAlign|center/);
+  await summary.click();
+  const card = page.locator(".ecx-ai-card");
+  await expect(card).toBeVisible();
+  await expect(card.locator("tbody tr").first()).toContainText("Giữa");
+  const lit = page.evaluate(() => new Promise<string | null>((res) => { const t0 = performance.now(); const f = () => { const e = document.querySelector('.ecx-inspector [data-ecx-ai="hl"]'); if (e) res(e.getAttribute("data-ecx-key")); else if (performance.now() - t0 > 5000) res(null); else requestAnimationFrame(f); }; f(); }));
+  await card.locator("tbody tr").first().click();
+  expect(await lit).toMatch(/textAlign/);
+});

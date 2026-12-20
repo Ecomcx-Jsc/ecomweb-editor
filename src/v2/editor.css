@@ -886,6 +886,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 @media (max-width: 1024px) { .ecx-ai-bar { bottom: auto; top: 56px; left: 8px; } }
 @keyframes ecx-ai-bar-in { from { transform: translateY(90px); opacity: 0; } }
 .ecx-ai-bar button.is-primary { background: var(--ecx-ed-accent, #1a597b); border-color: var(--ecx-ed-accent, #1a597b); font-weight: 600; }
+.ecx-ai-bar button.ecx-ai-bar-summary { background: transparent; border-color: transparent; color: #d0dbe5; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline dotted; text-underline-offset: 3px; }
 .ecx-ai-walk { display: inline-flex; align-items: center; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .ecx-ai-bar, .ecx-ai-pause, .ecx-ai-follow, .ecx-ai-mark, .ecx-ai-chip, .ecx-ai-plus::after { animation: none; } .ecx-ai-ring { animation: ecx-ai-ring-off 0s linear 3s forwards; } .ecx-ai-cursor, .ecx-ai-cursor svg { transition: none; } }
 

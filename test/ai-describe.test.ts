@@ -72,3 +72,24 @@ test("tên màu, giá trị theo khổ, lá kiểu dáng", () => {
   assert.deepEqual(styleLeaves({ color: { text: "#000" } }, { color: { text: "#000", background: "#fff" }, padding: { base: "8px" } }), ["color.background", "padding"]);
   assert.deepEqual(textParts("a b c", "a x c").map((p) => p.op), ["same", "del", "add", "same"]);
 });
+
+test("độ thoáng ô dùng nhãn và lựa chọn của Inspector", async () => {
+  const { store, registry, ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "block.set", id: "t", control: "Độ thoáng ô", value: "roomy" }]);
+  assert.equal(r.applied, 1, JSON.stringify(r.results));
+  const rows = changeRows({ store, registry }, r.changes[0]);
+  assert.equal(shortLabel(rows), "Độ thoáng ô: — → Rộng");
+  assert.equal(rows[0].after, "Rộng");
+});
+
+test("giá trị chọn của kiểu dáng đọc như Inspector, không lộ giá trị thô", async () => {
+  const { store, registry, ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "block.set", id: "p1", control: "Căn chữ", value: "center" }, { op: "block.set", id: "p1", control: "Chữ hoa / thường", value: "uppercase" }]);
+  assert.equal(r.applied, 2, JSON.stringify(r.results));
+  const rows = r.changes.flatMap((c) => changeRows({ store, registry }, c));
+  const align = rows.find((x) => x.key === "textAlign")!;
+  assert.equal(`${align.label}: ${align.before} → ${align.after}`, "Căn chữ: — → Giữa");
+  assert.equal(rows.find((x) => x.key === "textTransform")?.after, "CHỮ HOA");
+  for (const row of rows) assert.doesNotMatch(`${row.label} ${row.before} ${row.after}`, /\b(center|uppercase|textAlign|textTransform)\b/);
+  assert.equal(changeRows({ store, registry, lang: "en" }, r.changes[0]).find((x) => x.key === "textAlign")?.after, "Center");
+});

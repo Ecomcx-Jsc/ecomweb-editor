@@ -203,6 +203,10 @@ export function AiReview() {
       </div>
       <div className="ecx-ai-bar" role="region" aria-label={labels.aiOpsChanged.replace("{n}", String(pending.length))}>
         <b>{labels.aiOpsChanged.replace("{n}", String(pending.length))}</b>
+        {/* Một chỗ: tóm tắt bằng nhãn Inspector ("Độ thoáng ô: — → Rộng"), bấm mở thẻ Trước/Sau của khối đó */}
+        {outer.length === 1 && (rowsOf.get(outer[0].id) ?? []).length > 0 && (
+          <button type="button" data-act="open" className="ecx-ai-bar-summary" onClick={() => jump(outer[0].id)}>{shortLabel(rowsOf.get(outer[0].id)!, lang)}</button>
+        )}
         {walk == null ? <button type="button" data-act="walk" onClick={() => setWalk(0)}>{labels.aiOpsWalk}</button> : (
           <span className="ecx-ai-walk">
             <button type="button" data-act="prev" aria-label={labels.aiOpsPrev} onClick={() => setWalk((walk - 1 + pending.length) % pending.length)}>←</button>

@@ -2,6 +2,7 @@ import type { RichNode } from "@ecomcx/ecomweb-content";
 import type { BNode } from "../core/model";
 import type { BlockTypeRegistry } from "../core/registry";
 import type { EditorStore } from "../core/store";
+import { messages } from "../../i18n";
 import { diffWords } from "../text/ai-diff";
 import { aiControls } from "./commands";
 import type { AiChange } from "./run-ops";
@@ -81,11 +82,33 @@ export function readable(v: unknown, key = "", lang = "vi"): string {
   if (typeof v === "boolean") return v ? (vi ? "bật" : "on") : vi ? "tắt" : "off";
   if (isDeviceValue(v)) return Object.entries(v as Record<string, unknown>).map(([d, x]) => `${DEVICE_LABEL[d]?.[vi ? 0 : 1] ?? d}: ${readable(x, key, lang)}`).join(" · ");
   if (typeof v === "string" && looksColor(key, v)) return `${colorName(v, lang)} (${v.toUpperCase()})`;
-  if (typeof v === "object") { const s = JSON.stringify(v); return s.length > 40 ? s.slice(0, 39) + "…" : s; }
+  if (typeof v === "object") return vi ? "Đã đặt" : "Set";
   const s = String(v);
   return s.length > 60 ? s.slice(0, 59) + "…" : s;
 }
 const swatch = (v: unknown) => (typeof v === "string" && rgbOf(v) ? v : isDeviceValue(v) ? Object.values(v as Record<string, unknown>).find((x) => typeof x === "string" && rgbOf(x)) as string | undefined : undefined);
+
+/** Giá trị chọn của ô kiểu dáng chưa có nhãn riêng (Căn chữ, Chữ hoa / thường, Đổ bóng…): như chữ trên Inspector. */
+const OPTION_TEXT: Record<string, [string, string]> = {
+  left: ["Trái", "Left"], center: ["Giữa", "Center"], right: ["Phải", "Right"], justify: ["Đều hai bên", "Justify"],
+  none: ["Không", "None"], normal: ["Thường", "Normal"], italic: ["Nghiêng", "Italic"],
+  uppercase: ["CHỮ HOA", "UPPERCASE"], lowercase: ["chữ thường", "lowercase"], capitalize: ["Hoa Đầu Từ", "Capitalise"],
+  underline: ["Gạch chân", "Underline"], "line-through": ["Gạch ngang", "Strikethrough"],
+  solid: ["Liền", "Solid"], dashed: ["Gạch", "Dashed"], dotted: ["Chấm", "Dotted"],
+  sm: ["Nhẹ", "Small"], md: ["Vừa", "Medium"], lg: ["Đậm", "Large"], xl: ["Rất đậm", "Extra large"],
+  body: ["Phông nội dung", "Body font"], heading: ["Phông tiêu đề", "Heading font"], mono: ["Phông đều nét", "Monospace"],
+  compact: ["Chặt", "Compact"], roomy: ["Rộng", "Roomy"],
+};
+function optionText(value: string, lang: string): string {
+  const vi = !lang.startsWith("en");
+  const own = OPTION_TEXT[value]?.[vi ? 0 : 1];
+  if (own) return own;
+  const style = ((messages("blockStyle", lang) as Record<string, unknown>).opt ?? {}) as Record<string, unknown>;
+  const hints = messages("hints", lang) as Record<string, unknown>;
+  const found = style[value] ?? hints[`value.${value}`];
+  if (typeof found === "string" && found) return found;
+  return /^[\d.]+$/.test(value) ? value : vi ? "Đã chọn" : "Selected";
+}
 
 // ---------------------------------------------------------------- chữ
 const plain = (inline?: RichNode[]) => (inline ?? []).map((n) => (n.type === "text" ? n.text ?? "" : n.type === "hardBreak" ? "\n" : "")).join("");
@@ -130,7 +153,18 @@ export function changeRows(ctx: Ctx, ch: AiChange): ChangeRow[] {
     seen.add(key);
     const c = ctl(key);
     const colors = { before: swatch(b), after: swatch(a) };
-    rows.push({ key, label: c?.label ?? key, tab: tab ?? c?.tab ?? "settings", before: readable(b, key, lang), after: readable(a, key, lang), ...(colors.before || colors.after ? { colors } : {}) });
+    const display = (value: unknown): string => {
+      if (isDeviceValue(value)) return Object.entries(value as Record<string, unknown>)
+        .map(([d, v]) => `${DEVICE_LABEL[d][vi ? 0 : 1]}: ${display(v)}`).join(" · ");
+      if (c?.kind === "enum" && value != null && value !== "") {
+        const label = c.optionLabels?.[String(value)];
+        if (label && label !== String(value)) return label;
+        return optionText(String(value), lang);
+      }
+      return readable(value, key, lang);
+    };
+    const known = c?.label && c.label !== key;
+    rows.push({ key, label: known ? c.label : vi ? "Thiết lập khối" : "Block setting", tab: tab ?? c?.tab ?? "settings", before: display(b), after: display(a), ...(colors.before || colors.after ? { colors } : {}) });
   };
   const keys = ch.keys.length ? ch.keys : ["text"];
   // style gộp và color.* là cùng một chỗ: tách "style" thành các lá, bỏ trùng
@@ -139,6 +173,11 @@ export function changeRows(ctx: Ctx, ch: AiChange): ChangeRow[] {
       const b = textOf(ch.before), a = textOf(cur);
       if (b !== a && !seen.has("text")) { seen.add("text"); rows.push({ key: "text", label: vi ? (key === "content" ? `Chữ trong ${title.toLowerCase()}` : "Chữ") : "Text", tab: "settings", before: readable(b), after: readable(a), text: textParts(b, a) }); }
       else if (key === "content" && !seen.has("content")) { seen.add("content"); rows.push({ key: "content", label: vi ? "Cấu trúc" : "Structure", tab: "settings", before: `${ch.before?.content?.length ?? 0}`, after: `${cur?.content?.length ?? 0}` }); }
+      continue;
+    }
+    if (key === "marks") {
+      rows.push({ key: "", label: vi ? "Định dạng đoạn chữ" : "Text formatting", tab: "settings",
+        before: vi ? "Trước khi sửa" : "Previous", after: vi ? "Đã cập nhật" : "Updated" });
       continue;
     }
     if (key === "type") { push("type", ctx.registry.get(ch.before?.type ?? "")?.title ?? ch.before?.type, title); continue; }
