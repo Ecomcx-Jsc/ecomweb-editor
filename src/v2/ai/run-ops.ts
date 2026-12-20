@@ -252,7 +252,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
         const p = docOf(parentId); docId = p.docId; parentType = p.block.type;
         if (store.modeOf(parentId) === "disabled") err("khối cha không sửa được");
       } else if (store.getState().docs[docId].mode === "disabled") err("tài liệu không sửa được");
-      if (!store.canInsertInto(parentId)) err("khối cha đang khoá");
+      if (!store.canInsertInto(parentId)) err("khối chứa đang khoá: không cho thêm khối vào");
       const list = parentId ? store.block(parentId)!.content ?? [] : store.getState().docs[docId].blocks;
       const index = Math.max(0, Math.min(Number.isInteger(o.index) ? o.index : list.length, list.length));
       const node = build(o.block, parentType, warnings);
@@ -272,9 +272,9 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
         if (p.docId !== first.docId) err("không chuyển giữa các tài liệu");
         if (!canContain(p.block.type, first.block.type) || !ids.every((id) => canContain(p.block.type, docOf(id).block.type))) err("khối con không hợp lệ với khối cha");
       } else if (!ids.every((id) => canContain(null, docOf(id).block.type))) err("khối không đặt được ở cấp trang");
-      for (const id of ids) if (!store.canMove(id)) err("khối bị khoá di chuyển");
+      for (const id of ids) if (!store.canMove(id)) err("khối đang khoá: không cho di chuyển");
       const leaving = ids.some((id) => (docOf(id).parent?.id ?? null) !== parentId);
-      if (leaving && (!store.canInsertInto(parentId) || !ids.every((id) => store.canRemove(id)))) err("khối bị khoá");
+      if (leaving && (!store.canInsertInto(parentId) || !ids.every((id) => store.canRemove(id)))) err("khối đang khoá: không cho chuyển hay xoá");
       const doc = store.getState().docs[docId];
       const ordered = topLevelOrdered(doc.blocks, ids);
       const infos = ordered.map((id) => ({ id, ...siblingsInfo(id) }));
@@ -289,7 +289,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const ids: string[] = Array.isArray(o.ids) ? o.ids : err("thiếu ids");
       if (!ids.length) err("thiếu ids");
       const first = docOf(ids[0]);
-      for (const id of ids) { docOf(id); if (!store.canRemove(id)) err("khối bị khoá xoá"); if (store.modeOf(id) === "disabled") err("khối không sửa được"); }
+      for (const id of ids) { docOf(id); if (!store.canRemove(id)) err("khối đang khoá: không cho xoá"); if (store.modeOf(id) === "disabled") err("khối không sửa được"); }
       const doc = store.getState().docs[first.docId];
       const ordered = topLevelOrdered(doc.blocks, ids);
       const removed = ordered.map((id) => ({ id, node: docOf(id).block, ...siblingsInfo(id) }));
@@ -384,8 +384,8 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const first = docOf(ordered[0]);
       const parentType = first.parent?.type ?? null;
       if (!canContain(parentType, o.block)) err("không bọc được ở đây");
-      for (const id of ordered) { if (!store.canMove(id) || !store.canRemove(id)) err("khối bị khoá"); if (store.modeOf(id) === "disabled") err("khối không sửa được"); }
-      if (!store.canInsertInto(first.parent?.id ?? null)) err("khối cha đang khoá");
+      for (const id of ordered) { if (!store.canMove(id) || !store.canRemove(id)) err("khối đang khoá: không cho chuyển hay xoá"); if (store.modeOf(id) === "disabled") err("khối không sửa được"); }
+      if (!store.canInsertInto(first.parent?.id ?? null)) err("khối chứa đang khoá: không cho thêm khối vào");
       const warnings: string[] = [];
       const attrs = cleanAttrs(o.block, o.attrs ?? {}, warnings);
       const nodes = ordered.map((id) => docOf(id).block);
@@ -497,7 +497,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const parentId: string | null = o.parent ?? null;
       const p = parentId ? docOf(parentId) : null;
       if (parentId && store.modeOf(parentId) === "disabled") err("khối cha không sửa được");
-      if (!store.canInsertInto(parentId)) err("khối cha đang khoá");
+      if (!store.canInsertInto(parentId)) err("khối chứa đang khoá: không cho thêm khối vào");
       build(o.block, p?.block.type ?? null, []);
       return;
     }
