@@ -383,7 +383,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
   const subList = (item: BNode) => (item.content ?? []).find((c) => c.type === "bulletList" || c.type === "orderedList");
   /** Mục: số (1-based), "2.1" (mục con), "last", id mục, hoặc chữ của mục. Trả mục + danh sách chứa + vị trí. */
-  const itemOf = (list: BNode, v: unknown): { item: BNode; list: BNode; index: number } => {
+  const itemOf = (list: BNode, v0: unknown): { item: BNode; list: BNode; index: number } => {
+    // 2.1 gửi dạng số → "2.1" (mục con)
+    const v = typeof v0 === "number" && !Number.isInteger(v0) ? String(v0) : v0;
     if (typeof v === "string" && /^\d+(\.\d+)+$/.test(v)) {
       const path = v.split(".").map(Number);
       let cur = list;
@@ -403,9 +405,19 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }
     const n = Number(v);
     if (Number.isInteger(n)) { if (n < 1 || n > items.length) err(`danh sách có ${items.length} mục, không có mục ${n}`); return { item: items[n - 1], list, index: n - 1 }; }
+    // Theo chữ: mục đúng chữ (kể cả mục con), rồi mục có chứa chữ đó
     const f = fold(str(v));
-    const hit = items.findIndex((x) => fold(textOfBlock(x)) === f) >= 0 ? items.findIndex((x) => fold(textOfBlock(x)) === f) : items.findIndex((x) => f.length > 2 && fold(textOfBlock(x)).includes(f));
-    return hit >= 0 ? { item: items[hit], list, index: hit } : err(`không thấy mục “${str(v)}”`);
+    const own = (x: BNode) => fold(textOfBlock({ ...x, content: (x.content ?? []).filter((c) => c.type !== "bulletList" && c.type !== "orderedList") }));
+    const find = (l: BNode, test: (x: BNode) => boolean): { item: BNode; list: BNode; index: number } | null => {
+      for (const [index, x] of (l.content ?? []).entries()) {
+        if (test(x)) return { item: x, list: l, index };
+        const sub = subList(x);
+        const deep = sub && find(sub, test);
+        if (deep) return deep;
+      }
+      return null;
+    };
+    return find(list, (x) => own(x) === f) ?? (f.length > 2 ? find(list, (x) => own(x).includes(f)) : null) ?? err(`không thấy mục “${str(v)}”`);
   };
   const listRoot = (id: string) => { const loc = k.docOf(id); const top = [...loc.ancestors, id].map((a) => store.block(a)).find((b) => b && (b.type === "bulletList" || b.type === "orderedList")); return top ?? loc.block; };
   const iconItems = (b: BNode): Array<Record<string, unknown>> => (Array.isArray(b.attrs.items) ? b.attrs.items as Array<Record<string, unknown>> : []);
