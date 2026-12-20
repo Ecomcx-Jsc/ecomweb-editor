@@ -12,7 +12,7 @@ import { BoundText, useBindingPreview } from "./bound-text";
 import { charToPos, docToInline, inlineToDoc, sameInline, type SchemaKind } from "./rich-schema";
 import type { BlockProps } from "../core/registry";
 import type { EditorStore } from "../core/store";
-import { aiDecorations } from "./ai-decoration";
+import { aiAppliedDiff, aiDecorations } from "./ai-decoration";
 import { pasteIntoBlock } from "./paste";
 import { flatten } from "../core/ops";
 
@@ -86,7 +86,13 @@ function RichTextEditor(props: RichTextProps) {
 
   useLayoutEffect(() => {
     const el = elRef.current!;
-    const state = EditorState.create({ doc: inlineToDoc(lastValue.current, schemaKind(propsRef.current)), plugins: [richKeymap(store, ui, propsRef, () => ctx.prefs.get().keepCaretInsideBlock), selectionReporter(store, ui, propsRef), aiDecorations] });
+    const state = EditorState.create({ doc: inlineToDoc(lastValue.current, schemaKind(propsRef.current)), plugins: [richKeymap(store, ui, propsRef, () => ctx.prefs.get().keepCaretInsideBlock), selectionReporter(store, ui, propsRef), aiDecorations,
+      aiAppliedDiff(() => {
+        const p = propsRef.current;
+        if (p.field || p.onChange) return null;
+        const ch = ui.aiSession?.pending.find((c) => c.blockId === p.blockId && c.kind === "attrs" && c.keys.includes("text"));
+        return ch?.before?.inline ?? null;
+      }, docToInline)] });
     const view = new EditorView({ mount: el }, {
       state,
       editable: () => propsRef.current.editable !== false,
@@ -157,7 +163,10 @@ function RichTextEditor(props: RichTextProps) {
     el.setAttribute("data-ecx-rich", "");
     if (propsRef.current.field) el.setAttribute("data-ecx-field", propsRef.current.field);
     syncEmpty(view);
+    // Dấu chữ thêm / bỏ của AI (mục 9): duyệt đổi (Giữ / Bỏ / lượt mới) → vẽ lại lớp dấu
+    const offReview = ui.subscribeAiReview(() => { if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta("addToHistory", false)); });
     return () => {
+      offReview();
       if (richViews.get(key) === view) richViews.delete(key);
       viewRef.current = null;
       view.destroy();
