@@ -15,7 +15,7 @@ import { inlineNodes } from "../core/markdown";
  */
 export const AI_COMMAND_NAMES = [
   "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set",
-  "text.set", "text.replace",
+  "text.set", "text.replace", "doc.write", "section.write",
   "table.add_row", "table.remove_row", "table.add_column", "table.remove_column", "table.set_cell", "table.merge", "table.split", "table.header_row",
   "list.add_item", "list.remove_item", "list.set_item", "list.indent", "list.outdent",
 ] as const;
@@ -207,6 +207,38 @@ const textOfBlock = (b: BNode | undefined): string => {
   return (b.content ?? []).map(textOfBlock).filter(Boolean).join(" ");
 };
 const short = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+/** Markdown khối (đoạn, ## tiêu đề, "- " / "1. " danh sách, "> " trích) → mô tả khối cho block.insert. */
+export function markdownSpecs(md: string): any[] {
+  const out: any[] = [];
+  let para: string[] = [];
+  let list: { type: string; items: string[] } | null = null;
+  const flush = () => {
+    if (para.length) out.push({ type: "paragraph", text: para.join(" ") });
+    if (list) out.push({ type: list.type, items: list.items });
+    para = []; list = null;
+  };
+  for (const raw of md.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line) { flush(); continue; }
+    const h = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (h) { flush(); out.push({ type: "heading", level: Math.max(2, Math.min(6, h[1].length)), text: h[2].replace(/\s*#+$/, "") }); continue; }
+    const b = /^[-*+•]\s+(.+)$/.exec(line), n = /^\d+[.)]\s+(.+)$/.exec(line);
+    if (b || n) {
+      const type = b ? "bulletList" : "orderedList";
+      if (para.length || (list && list.type !== type)) flush();
+      list ??= { type, items: [] };
+      list.items.push((b ?? n)![1]);
+      continue;
+    }
+    if (list) flush();
+    para.push(line.replace(/^>\s?/, ""));
+  }
+  flush();
+  return out;
+}
+/** Khối chữ (bài viết lại thay được); ảnh, bảng, nút, khối plugin… giữ nguyên. */
+const PROSE = new Set(["paragraph", "heading", "bulletList", "orderedList", "quote", "blockquote", "listItem"]);
 
 export function commandHandlers(k: CommandKit): Record<string, (o: any, i: number, label: string) => CommandApplied> {
   const { store, registry, err } = k;
@@ -549,6 +581,34 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       visit(root);
       if (!done.length) err(`không thấy “${short(find, 40)}” trong khối (chữ đang có: “${short(textOfBlock(root), 80)}”)`);
       return { ids: done, kind: "attrs", keys: ["text"], typeText: true, note: `đã thay ở ${done.length} khối` };
+    },
+    // ---- viết dài (plan 78 mục 8): luôn trên tài liệu đang mở, không thay cả khung soạn từ bản đã lưu
+    "doc.write"(o, i, label) {
+      const specs = markdownSpecs(str(o.markdown ?? o.text));
+      if (!specs.length) err("thiếu markdown");
+      const blocks = store.getState().docs[store.activeDocId].blocks;
+      const old = blocks.filter((b) => PROSE.has(b.type));
+      const first = old.length ? blocks.indexOf(old[0]) : blocks.length;
+      if (old.length) k.ops.remove({ ids: old.map((b) => b.id) }, i, label);
+      const ids = specs.map((sp, n) => k.ops.insert({ parent: null, index: first + n, block: spec(sp) }, i, label).ids[0]);
+      return { ids, kind: "insert", typeText: true, note: `đã viết lại thân bài: ${ids.length} khối (giữ ${blocks.length - old.length} khối ảnh/bảng/khác)` };
+    },
+    "section.write"(o, i, label) {
+      const specs = markdownSpecs(str(o.markdown ?? o.text));
+      if (!specs.length) err("thiếu markdown");
+      const blocks = store.getState().docs[store.activeDocId].blocks;
+      const want = fold(str(o.heading).replace(/^#+\s*/, ""));
+      const at = want ? blocks.findIndex((b) => b.type === "heading" && fold(textOfBlock(b)) === want) : -1;
+      let start = blocks.length, end = blocks.length;
+      if (at >= 0) {
+        const level = Number(blocks[at].attrs.level) || 2;
+        start = at; end = at + 1;
+        while (end < blocks.length && !(blocks[end].type === "heading" && (Number(blocks[end].attrs.level) || 2) <= level)) end++;
+      }
+      const old = blocks.slice(start, end).filter((b) => PROSE.has(b.type));
+      if (old.length) k.ops.remove({ ids: old.map((b) => b.id) }, i, label);
+      const ids = specs.map((sp, n) => k.ops.insert({ parent: null, index: start + n, block: spec(sp) }, i, label).ids[0]);
+      return { ids, kind: "insert", typeText: true, note: at >= 0 ? `đã viết lại phần “${short(textOfBlock(blocks[at]), 40)}”: ${ids.length} khối` : `đã thêm phần mới cuối bài: ${ids.length} khối` };
     },
     // ---- bảng (đúng lệnh của thanh công cụ bảng)
     "table.add_row"(o, i, label) {

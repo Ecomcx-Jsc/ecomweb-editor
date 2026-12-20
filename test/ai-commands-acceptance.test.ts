@@ -165,3 +165,38 @@ test("chèn khối nguyên kèm chữ: chữ vào ô chữ chính (khối plugin
   const c = await runAiOps(ctx, [{ op: "table.set_cell", table: "t", row: "Cà phê sữa", column: "Giá", text: "28.000 ₫" }]);
   assert.match(c.results![0].note!, /Cà phê sữa.*Giá.*30\.000 ₫.*28\.000 ₫/);
 });
+
+test("mục 8: sửa tay + AI A (chưa lưu) → AI B viết lại phần khác → A và sửa tay còn; hoàn tác B chỉ bỏ B", async () => {
+  const { store, ctx } = setup();
+  // sửa tay: đổi ô bảng
+  await runAiOps(ctx, [{ op: "table.set_cell", table: "t", row: 2, column: 2, text: "29.000 ₫" }]);
+  // AI A: thêm dòng bảng
+  const a = await runAiOps(ctx, [{ op: "table.add_row", table: "t", cells: ["Trà gừng", "35.000 ₫"] }]);
+  ok(a);
+  // AI B: viết lại phần "Thực đơn quán Mây" (bằng lệnh trên tài liệu đang mở)
+  const b = await runAiOps(ctx, [{ op: "section.write", heading: "Thực đơn quán Mây", markdown: "## Thực đơn quán Mây\n\nQuán Mây mở cửa mỗi ngày.\n\n- Cà phê\n- Trà" }]);
+  ok(b);
+  assert.equal(rows(store)[1][1], "29.000 ₫");
+  assert.deepEqual(rows(store).at(-1), ["Trà gừng", "35.000 ₫"]);
+  assert.ok(B(store, "img"), "ảnh giữ nguyên");
+  assert.ok(!store.block("p1"), "đoạn cũ của phần được thay");
+  assert.ok(B(store, "t"), "bảng trong phần vẫn giữ (không phải khối chữ)");
+  store.undo();
+  assert.ok(B(store, "p1"), "hoàn tác B: đoạn cũ trở lại");
+  assert.equal(rows(store)[1][1], "29.000 ₫");
+  assert.deepEqual(rows(store).at(-1), ["Trà gừng", "35.000 ₫"]);
+});
+
+test("mục 8: doc.write viết lại thân bài, giữ ảnh/bảng/nút; phần mới (tiêu đề lạ) thêm cuối bài", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "doc.write", markdown: "## Quán Mây\n\nĐoạn một.\n\n### Hỏi đáp\n\n1. Mở cửa mấy giờ?" }]);
+  ok(r);
+  const types = store.getState().docs.root.blocks.map((b) => b.type);
+  assert.deepEqual(types.slice(0, 4), ["heading", "paragraph", "heading", "orderedList"]);
+  for (const id of ["t", "img", "btns", "cols", "promo", "grp"]) assert.ok(B(store, id), id);
+  assert.ok(!store.block("ul") && !store.block("p4"));
+  const r2 = await runAiOps(ctx, [{ op: "section.write", heading: "Câu hỏi thường gặp", markdown: "## Câu hỏi thường gặp\n\nCó chỗ đậu xe." }]);
+  ok(r2);
+  assert.equal(store.getState().docs.root.blocks.at(-1)!.type, "paragraph");
+  assert.match(r2.results![0].note!, /phần mới/);
+});
