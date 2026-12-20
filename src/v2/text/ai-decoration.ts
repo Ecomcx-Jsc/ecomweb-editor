@@ -2,10 +2,9 @@ import { DOMSerializer } from "prosemirror-model";
 import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { inlineToDoc } from "./rich-schema";
-import type { TextChange } from "./ai-diff";
+import { appliedTextMarks, type TextChange } from "./ai-diff";
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import type { Node as PMNode } from "prosemirror-model";
-import { appliedTextMarks } from "../ai/describe";
 
 const key = new PluginKey<DecorationSet>("ecxAiDiff");
 

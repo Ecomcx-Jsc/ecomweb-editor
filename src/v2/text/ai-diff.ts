@@ -105,3 +105,14 @@ export function stripPlaceholders(text: string): string {
   if (!/\[\s*(?:CẦN|CAN|NEED|TODO)\b/iu.test(text)) return text;
   return text.replace(/[ \t]*\[\s*(?:CẦN|CAN|NEED|TODO)\b[^\]\n]{0,120}\]/giu, "").replace(/[ \t]+([,.;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
 }
+
+/** Chữ AI đã áp trên một khối chữ: vùng chữ thêm (vị trí trong chữ mới) + chữ bỏ (đặt tại vị trí). Viết lại gần hết → null (chỉ viền khối). */
+export function appliedTextMarks(before: RichNode[], after: RichNode[]): Array<{ from: number; to: number; removed: string }> | null {
+  const proj = (nodes: RichNode[]) => nodes.map((n) => (n.type === "text" ? n.text ?? "" : n.type === "hardBreak" ? "\n" : "\ufffc")).join("");
+  const a = proj(before), b = proj(after);
+  if (a === b) return [];
+  const changes = diffWords(a, b);
+  const kept = b.length - changes.reduce((n, c) => n + (c.after.to - c.after.from), 0);
+  if (!a.trim() || kept < Math.max(a.length, b.length) * 0.3) return null;
+  return changes.map((c) => ({ from: c.after.from, to: c.after.to, removed: a.slice(c.before.from, c.before.to) }));
+}

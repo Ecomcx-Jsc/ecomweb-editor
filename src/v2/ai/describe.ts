@@ -162,13 +162,4 @@ export function shortLabel(rows: ChangeRow[], lang = "vi"): string {
   return r.text ? `${r.label}${more}` : `${r.label}: ${v(r.before)} → ${v(r.after)}${more}`;
 }
 
-/** Chữ AI đã áp trên một khối chữ: vùng chữ thêm (vị trí trong chữ mới) + chữ bỏ (đặt tại vị trí). Viết lại gần hết → null (chỉ viền khối). */
-export function appliedTextMarks(before: RichNode[], after: RichNode[]): Array<{ from: number; to: number; removed: string }> | null {
-  const proj = (nodes: RichNode[]) => nodes.map((n) => (n.type === "text" ? n.text ?? "" : n.type === "hardBreak" ? "\n" : "\ufffc")).join("");
-  const a = proj(before), b = proj(after);
-  if (a === b) return [];
-  const changes = diffWords(a, b);
-  const kept = b.length - changes.reduce((n, c) => n + (c.after.to - c.after.from), 0);
-  if (!a.trim() || kept < Math.max(a.length, b.length) * 0.3) return null;
-  return changes.map((c) => ({ from: c.after.from, to: c.after.to, removed: a.slice(c.before.from, c.before.to) }));
-}
+export { appliedTextMarks } from "../text/ai-diff";
