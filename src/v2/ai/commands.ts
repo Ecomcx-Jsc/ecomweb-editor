@@ -262,7 +262,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }
     const kind = kindOf(type);
     if (kind === "container" && !o.children && text !== undefined) return { type, attrs, children: text.split(/\n{2,}/).map((x) => ({ type: "paragraph", text: x })) };
-    if (kind === "atom" && text !== undefined && registry.get(type)?.attributes?.text) attrs.text = text;
+    if (kind === "atom" && text !== undefined) {
+      // Khối nguyên (cả khối plugin): chữ vào ô chữ chính của khối (text / heading / title…) nếu chưa đặt
+      const specs = registry.get(type)?.attributes ?? {};
+      const key = ["text", "heading", "title", "label", "content", "caption", "summary"].find((k) => specs[k] && (specs[k].type ?? "string") === "string");
+      if (key && attrs[key] === undefined) attrs[key] = text;
+    }
     return { type, attrs, ...(text !== undefined && kind === "text" ? { text } : {}), ...(Array.isArray(o.children) ? { children: o.children } : {}) };
   };
 
@@ -600,14 +605,18 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (typeof o.text !== "string") err("thiếu text");
       return tableEdit(o, i, label, (t) => {
         let cell: BNode;
+        let where = "";
         if (typeof o.cell === "string") cell = block(o.cell);
         else {
           const r = rowIndex(t, o.row, -1), c = colIndex(t, o.column, -1);
           if (r < 0 || c < 0) err("cần row và column");
           cell = (cellAt(t, r, c) ?? err(`không có ô dòng ${r + 1} cột ${c + 1}`)).node;
+          // Ghi rõ ô nào (chữ đầu dòng, tên cột) để AI thấy ngay nếu chọn nhầm dòng
+          where = ` (dòng ${r + 1} “${short(cellText(t.content?.[r]?.content?.[0] ?? cell), 30)}”, cột ${c + 1} “${short(cellText(t.content?.[0]?.content?.[c] ?? cell), 20)}”)`;
         }
+        const was = cellText(cell);
         fill([cell], [o.text]);
-        return `ô = “${short(o.text)}”`;
+        return `ô${where}: “${short(was, 30)}” → “${short(o.text)}”`;
       });
     },
     "table.merge"(o, i, label) {

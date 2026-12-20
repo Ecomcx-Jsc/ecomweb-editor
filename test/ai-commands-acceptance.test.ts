@@ -156,3 +156,12 @@ test("dàn bài: bảng thành lưới chữ, danh sách đánh số, chi tiết
   assert.match(o, /grp group \[no remove\]/);
   assert.ok(o.length < 8000, `dàn bài ${o.length} ký tự`);
 });
+
+test("chèn khối nguyên kèm chữ: chữ vào ô chữ chính (khối plugin)", async () => {
+  const { store, ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "block.insert", type: "shopx/promo", to: "end", text: "Mua 1 tặng 1" }]);
+  assert.equal(r.results?.[0].ok, true);
+  assert.equal(store.getState().docs.root.blocks.at(-1)!.attrs.heading, "Mua 1 tặng 1");
+  const c = await runAiOps(ctx, [{ op: "table.set_cell", table: "t", row: "Cà phê sữa", column: "Giá", text: "28.000 ₫" }]);
+  assert.match(c.results![0].note!, /Cà phê sữa.*Giá.*30\.000 ₫.*28\.000 ₫/);
+});
