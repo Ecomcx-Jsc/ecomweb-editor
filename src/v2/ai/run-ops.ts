@@ -8,6 +8,7 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
+import { AI_COMMAND_NAMES, commandHandlers, commandTargets } from "./commands";
 
 /** Điều khiển nằm ở tab Kiểu dáng: chữ, màu, nền, viền (+ hover); còn lại (khoảng cách, bố cục, biến đổi, dính, chuyển động, ẩn hiện…) ở tab Nâng cao. Theo khoá đầu tiên. */
 const STYLE_TAB_HEADS = new Set(["fontFamily", "fontSize", "lineHeight", "letterSpacing", "fontWeight", "fontStyle", "textDecoration", "textTransform", "textAlign", "textShadow", "writingMode", "textGradient", "textIconColor", "textIconSize", "textIconGap", "textStrokeWidth", "textStrokeColor", "textBlend", "color", "link", "gradient", "background", "border", "radius", "shadow", "hover"]);
@@ -34,7 +35,7 @@ export type AiOp = Base & (
   | { op: "layout"; id: string; name: string }
   | { op: "bind"; id: string; attr: string; source: string; args?: Record<string, string | number | boolean> }
 );
-export const AI_OP_NAMES = ["insert", "move", "remove", "set", "style", "text", "wrap", "duplicate", "transform", "variation", "blockStyle", "layout", "bind"] as const;
+export const AI_OP_NAMES = ["insert", "move", "remove", "set", "style", "text", "wrap", "duplicate", "transform", "variation", "blockStyle", "layout", "bind", ...AI_COMMAND_NAMES] as const;
 export const AI_MAX_OPS = 30;
 /** Thuộc tính chung mọi khối (không cần khai trong attributes). */
 const COMMON_ATTRS = ["anchor", "className", "blockStyle", "align"];
@@ -58,9 +59,11 @@ export interface AiChange {
 }
 
 export interface AiStepEvent { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string }
-export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[] }
+/** Kết quả thật của từng op / lệnh (trả lại cho AI trong cùng vòng). */
+export interface AiOpResult { index: number; ok: boolean; reason?: string; note?: string; warnings?: string[]; ids?: string[] }
+export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[]; results?: AiOpResult[] }
 export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false }
-export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any }
+export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string> }
 
 /** Kết quả áp một op (cho hiệu ứng). */
 export interface AiApplied {
@@ -77,6 +80,8 @@ export interface AiApplied {
   parentId?: string | null;
   index?: number;
   warnings?: string[];
+  /** Tóm tắt kết quả cho AI (vd "dòng 5: Trà gừng | 35.000 ₫"). */
+  note?: string;
 }
 /** Hiệu ứng bao quanh từng op. `apply` chỉ gọi một lần; trả null = op bị bỏ. */
 export interface AiFx {
@@ -468,9 +473,17 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     },
   };
 
+  // Lệnh ý định (plan 78): chạy bằng chính các thao tác trên (cùng phiên / dấu duyệt / hoàn tác)
+  const kit = {
+    store, registry, err, docOf, editable, attrsChange, ops: handlers,
+    lang: String(ctx.labels?.lang ?? "vi"),
+    brand: ctx.colors ?? {},
+  };
+  Object.assign(handlers, commandHandlers(kit as never));
+
   const normalize = (raw: unknown): AiOp | null => {
     if (!isObj(raw)) return null;
-    const name = (raw.op ?? raw.type ?? raw.kind) as string;
+    const name = (raw.op ?? raw.cmd ?? raw.command ?? raw.type ?? raw.kind) as string;
     if (!AI_OP_NAMES.includes(name as never)) return null;
     const o: Record<string, unknown> = { ...raw, op: name };
     if (!Array.isArray(o.ids) && typeof o.id === "string" && (name === "move" || name === "remove" || name === "wrap")) o.ids = [o.id];
@@ -486,6 +499,10 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (parentId && store.modeOf(parentId) === "disabled") err("khối cha không sửa được");
       if (!store.canInsertInto(parentId)) err("khối cha đang khoá");
       build(o.block, p?.block.type ?? null, []);
+      return;
+    }
+    if ((AI_COMMAND_NAMES as readonly string[]).includes(op.op)) {
+      for (const id of commandTargets(o)) if (!store.locate(id)) err(`không tìm thấy khối “${id}”`);
       return;
     }
     const ids: unknown[] = Array.isArray(o.ids) ? o.ids : typeof o.id === "string" ? [o.id] : [];
@@ -522,7 +539,8 @@ export function revertChange(ctx: AiRunContext, ch: AiChange): boolean {
   } else if (ch.kind === "attrs" && ch.before) {
     if (!findBlock(blocks, ch.blockId)) return false;
     const before = ch.before;
-    blocks = mapBlock(blocks, ch.blockId, (b) => ({ ...b, type: before.type, attrs: before.attrs, ...(before.inline ? { inline: before.inline } : {}) }));
+    // Bảng / danh sách đổi dòng, cột, mục: trả cả nội dung con
+    blocks = mapBlock(blocks, ch.blockId, (b) => ({ ...b, type: before.type, attrs: before.attrs, ...(before.inline ? { inline: before.inline } : {}), ...(ch.keys.includes("content") && before.content ? { content: before.content } : {}) }));
   } else return false;
   store.commit(ch.docId, blocks);
   return true;
@@ -556,6 +574,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const mark = store.historyMark();
   if (!session.changes.length) session.mark = mark;
   let applied = 0, aborted = false;
+  const results: AiOpResult[] = [];
   fx?.begin?.(total, session);
   let current = { index: 0, label: "" };
   if (fx) fx.onPausedChange = (paused) => opts.onStep?.({ index: current.index, total, label: current.label, status: paused ? "paused" : "doing" });
@@ -565,12 +584,12 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       if (fx?.gate && (await fx.gate()) === "stop") { aborted = true; break; }
       const op = runner.normalize(list[i]);
       const label = (isObj(list[i]) && typeof (list[i] as { label?: unknown }).label === "string" ? (list[i] as { label: string }).label : op?.op) ?? "?";
-      const skip = (reason: string) => { session.skipped.push({ index: i, label, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
+      const skip = (reason: string) => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
       if (!op) { skip("thao tác không hợp lệ"); continue; }
       // Khối người dùng vừa sửa: bỏ op nhắm tới
       const touched = fx?.touched?.();
       if (touched?.size) {
-        const targets = [(op as { id?: string }).id, ...(((op as { ids?: string[] }).ids) ?? []), (op as { parent?: string | null }).parent].filter((x): x is string => typeof x === "string");
+        const targets = commandTargets(op as unknown as Record<string, unknown>);
         if (targets.some((t) => touched.has(t))) { skip("bạn vừa sửa khối này"); continue; }
       }
       // Op chắc chắn lỗi: báo ngay, không diễn hiệu ứng (con trỏ bay tới rồi chẳng đổi gì)
@@ -581,7 +600,12 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         let res: AiApplied | null;
         const run = () => runner.apply(op, i);
         res = fx ? await fx.perform(op, i, total, () => { try { return run(); } catch (e) { throw e; } }, { store }) : run();
-        if (res) { applied++; if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`)); opts.onStep?.({ index: i, total, label, status: "done" }); }
+        if (res) {
+          applied++;
+          if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
+          results.push({ index: i, ok: true, ...(res.note ? { note: res.note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
+          opts.onStep?.({ index: i, total, label, status: "done" });
+        }
         else skip("bỏ qua");
       } catch (e) {
         skip((e as Error).message || "lỗi");
@@ -593,5 +617,5 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     store.collapseHistory(mark);
     session.emit();
   }
-  return { applied, skipped: session.skipped, changes: session.changes, aborted, warnings, session };
+  return { applied, skipped: session.skipped, changes: session.changes, aborted, warnings, results, session };
 }

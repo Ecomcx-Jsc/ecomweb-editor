@@ -1,0 +1,149 @@
+import type { BNode } from "../core/model";
+import { kindOf } from "../core/model";
+import type { EditorStore } from "../core/store";
+import type { BlockTypeRegistry } from "../core/registry";
+import { aiControls, aiStyleFields } from "./commands";
+
+/**
+ * Dàn bài cho AI (plan 78): đủ thông tin, ít chữ. Mỗi khối một dòng (id, loại, chữ ngắn); bảng = lưới chữ đánh số dòng,
+ * danh sách = mục đánh số, nút = chữ → liên kết. Khối đang chọn / được nhắc: giá trị đang đặt + các ô dùng được (nhãn = khoá).
+ */
+export interface OutlineOptions { lang?: string; selection?: string[]; message?: string; maxDetail?: number; maxChars?: number }
+
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
+const plain = (b: BNode): string => {
+  if (b.inline) return b.inline.map((c) => (c.type === "text" ? c.text ?? "" : c.type === "hardBreak" ? " " : "")).join("");
+  if (typeof b.attrs.text === "string") return b.attrs.text;
+  return (b.content ?? []).map(plain).filter(Boolean).join(" ");
+};
+const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+const q = (s: string) => JSON.stringify(s);
+const LISTS = new Set(["bulletList", "orderedList"]);
+
+function valueText(v: unknown): string {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    if (Object.keys(o).every((k) => ["base", "tablet", "mobile"].includes(k)))
+      return Object.entries(o).map(([d, x]) => (d === "base" ? valueText(x) : `${d}:${valueText(x)}`)).join(" ");
+    return JSON.stringify(v);
+  }
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+function flatStyle(o: unknown, prefix = "", out: Array<[string, unknown]> = []): Array<[string, unknown]> {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return out;
+  for (const [k, v] of Object.entries(o)) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    const isDev = v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0 && Object.keys(v).every((d) => ["base", "tablet", "mobile"].includes(d));
+    if (v && typeof v === "object" && !Array.isArray(v) && !isDev && ["color", "border", "link", "hover", "background"].includes(k.split(".")[0])) flatStyle(v, path, out);
+    else out.push([path, v]);
+  }
+  return out;
+}
+
+export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts: OutlineOptions = {}): string {
+  const lang = opts.lang ?? "vi";
+  const doc = store.getState().docs[store.activeDocId];
+  const selected = new Set(opts.selection ?? []);
+  const msg = fold(opts.message ?? "");
+  const lines: string[] = [];
+  const detail: BNode[] = [];
+  const wantType = (b: BNode) => {
+    const t = registry.get(b.type);
+    const names = [b.type, t?.title ?? ""].map(fold).filter((x) => x.length > 2);
+    return names.some((n) => msg.includes(n)) || (b.type === "table" && /\bbang\b|\btable\b/.test(msg)) || (LISTS.has(b.type) && /danh sach|\blist\b|muc\b/.test(msg))
+      || (b.type === "buttons" && /\bnut\b|button/.test(msg)) || (b.type === "image" && /\banh\b|hinh|image/.test(msg)) || (b.type === "heading" && /tieu de|heading/.test(msg));
+  };
+  const typeCount = new Map<string, number>();
+  const consider = (b: BNode, inSelection: boolean) => {
+    if (detail.includes(b)) return;
+    if (inSelection || selected.has(b.id) || msg.includes(fold(b.id))) { detail.unshift(b); return; }
+    if (wantType(b)) { const n = typeCount.get(b.type) ?? 0; if (n < 2) { typeCount.set(b.type, n + 1); detail.push(b); } }
+  };
+  const flags = (b: BNode) => {
+    const f: string[] = [];
+    if (store.modeOf(b.id) === "disabled") f.push("khoá sửa");
+    else {
+      if (!store.canRemove(b.id)) f.push("không xoá");
+      if (!store.canMove(b.id)) f.push("không chuyển");
+      if (store.isContentOnly(b.id)) f.push("chỉ sửa chữ");
+    }
+    const hide = (b.attrs.style as { hide?: string[] } | undefined)?.hide;
+    if (hide?.length) f.push(`ẩn: ${hide.join(",")}`);
+    return f.length ? ` [${f.join("; ")}]` : "";
+  };
+  const walk = (list: BNode[], depth: number, inSel: boolean) => {
+    for (const b of list) {
+      const pad = "  ".repeat(depth);
+      const sel = selected.has(b.id) ? "*" : "";
+      const hasSel = (n: BNode): boolean => selected.has(n.id) || (n.content ?? []).some(hasSel);
+      const containsSel = hasSel(b);
+      if (b.type === "table") {
+        const rows = b.content ?? [];
+        const header = rows[0]?.content?.length && rows[0].content.every((c) => c.type === "tableHeader");
+        lines.push(`${pad}${sel}${b.id} table (${rows.length} dòng${header ? ", dòng 1 là tiêu đề" : ""})${flags(b)}`);
+        rows.slice(0, 40).forEach((r, n) => lines.push(`${pad}  ${n + 1}: ${(r.content ?? []).map((c) => cut(plain(c), 40) + (Number(c.attrs.colspan) > 1 ? `{gộp ${c.attrs.colspan} cột}` : "") + (Number(c.attrs.rowspan) > 1 ? `{gộp ${c.attrs.rowspan} dòng}` : "")).join(" | ")}`));
+        if (rows.length > 40) lines.push(`${pad}  … ${rows.length - 40} dòng nữa`);
+        consider(b, containsSel);
+        continue;
+      }
+      if (LISTS.has(b.type)) {
+        lines.push(`${pad}${sel}${b.id} ${b.type}${flags(b)}`);
+        const items = (it: BNode[], prefix: string, d: number) => it.forEach((x, n) => {
+          const num = `${prefix}${n + 1}`;
+          lines.push(`${pad}${"  ".repeat(d)}${num}. ${cut(plain({ ...x, content: (x.content ?? []).filter((c) => !LISTS.has(c.type)) }), 80)}`);
+          const sub = (x.content ?? []).find((c) => LISTS.has(c.type));
+          if (sub) items(sub.content ?? [], `${num}.`, d + 1);
+        });
+        items(b.content ?? [], "", 1);
+        consider(b, containsSel);
+        continue;
+      }
+      if (b.type === "iconList") {
+        lines.push(`${pad}${sel}${b.id} iconList${flags(b)}`);
+        (Array.isArray(b.attrs.items) ? b.attrs.items as Array<{ text?: string }> : []).forEach((x, n) => lines.push(`${pad}  ${n + 1}. ${cut(String(x.text ?? ""), 80)}`));
+        consider(b, containsSel);
+        continue;
+      }
+      const t = registry.get(b.type);
+      const extra = b.type === "heading" ? `(h${b.attrs.level ?? 2})` : "";
+      let text = "";
+      if (kindOf(b.type) === "text") text = ` ${q(cut(plain(b), selected.has(b.id) ? 300 : 90))}`;
+      else if (b.type === "button") text = ` ${q(cut(String(b.attrs.text ?? ""), 60))}${b.attrs.href ? ` → ${b.attrs.href}` : ""}`;
+      else if (b.type === "image") text = ` ${String(b.attrs.src ?? "").split("/").pop() ?? ""}${b.attrs.alt ? ` alt=${q(cut(String(b.attrs.alt), 60))}` : ""}`;
+      else if (kindOf(b.type) === "atom" && !t) text = " (khối plugin)";
+      else if (kindOf(b.type) === "atom") { const s = ["title", "text", "heading", "label", "summary"].map((k) => b.attrs[k]).find((v) => typeof v === "string" && v); if (s) text = ` ${q(cut(String(s), 60))}`; }
+      else if (b.type === "details" && b.attrs.summary) text = ` ${q(cut(String(b.attrs.summary), 60))}`;
+      lines.push(`${pad}${sel}${b.id} ${b.type}${extra}${text}${flags(b)}`);
+      consider(b, false);
+      if (b.content?.length && kindOf(b.type) === "container") walk(b.content, depth + 1, inSel || selected.has(b.id));
+    }
+  };
+  walk(doc?.blocks ?? [], 0, false);
+
+  const out: string[] = ["DÀN BÀI (id loại \"chữ\"; * = đang chọn):", ...lines];
+  const picked = detail.slice(0, opts.maxDetail ?? 4);
+  for (const b of picked) {
+    const t = registry.get(b.type);
+    const controls = aiControls(registry, b.type, lang).filter((c) => c.target === "attr");
+    const set: string[] = [];
+    for (const [k, v] of Object.entries(b.attrs)) {
+      if (["style", "bindings", "metadata", "items", "text", "lock", "templateLock"].includes(k) || v === undefined || v === "") continue;
+      const spec = t?.attributes?.[k];
+      if (spec && JSON.stringify(spec.default) === JSON.stringify(v)) continue;
+      const c = controls.find((x) => x.key === k);
+      set.push(`${c?.label ?? k}=${cut(valueText(v), 60)}`);
+    }
+    for (const [k, v] of flatStyle(b.attrs.style)) set.push(`${k}=${cut(valueText(v), 60)}`);
+    out.push(`CHI TIẾT ${b.id} (${t?.title ?? b.type}):`);
+    out.push(`  đang đặt: ${set.length ? set.join("; ") : "(mặc định)"}`);
+    if (controls.length)
+      out.push(`  ô riêng: ${controls.map((c) => `${c.label}${c.state === "hover" ? " (rê chuột)" : ""}=${c.key}:${c.kind}${c.kind === "enum" && c.options ? `[${c.options.slice(0, 12).join("|")}]` : ""}${c.perDevice ? "*" : ""}`).join("; ")}`);
+    out.push(`  ${t?.supports?.style === false ? "không có Kiểu dáng chung" : "có Kiểu dáng chung"}`);
+  }
+  out.push(`KIỂU DÁNG CHUNG (nhãn=khoá, *=đặt riêng theo khổ, ^=có kiểu rê chuột): ${aiStyleFields(lang).map((f) => `${f.label}=${f.key}${f.perDevice ? "*" : ""}${f.hover ? "^" : ""}`).join("; ")}`);
+  let text = out.join("\n");
+  const max = opts.maxChars ?? 24_000;
+  if (text.length > max) text = text.slice(0, max) + "\n… (dàn bài quá dài, đã cắt — tra thêm bằng core.editor-blocks)";
+  return text;
+}

@@ -55,8 +55,8 @@ const covers = (x: GridCell, r: number, c: number) => r >= x.r && r < x.r + x.rs
 const at = (g: Grid, r: number, c: number) => g.cells.find((x) => covers(x, r, c));
 
 /** Lưới → bảng: chỗ trống được lấp bằng ô mới để mọi hàng đủ cột; ô gộp vượt quá bảng được cắt lại. */
-function fromGrid(table: BNode, g: Grid): BNode {
-  const h = gridHeight(g), w = gridWidth(g);
+function fromGrid(table: BNode, g: Grid, minWidth = 0): BNode {
+  const h = gridHeight(g), w = Math.max(gridWidth(g), minWidth);
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     if (!at(g, r, c)) g.cells.push({ node: emptyCell(isHeaderRow(g.rows[r])), r, c, rs: 1, cs: 1 });
   }
@@ -73,6 +73,16 @@ function fromGrid(table: BNode, g: Grid): BNode {
   }
   return { ...table, content: rows.filter((r) => r.content!.length) };
 }
+
+/** Ô phủ vị trí lưới (dòng r, cột c, đếm từ 0) + vị trí của nó trong hàng (cho TableContext) — AI chỉ ô theo dòng / cột như người nhìn. */
+export function cellAt(table: BNode, r: number, c: number): { node: BNode; row: number; col: number } | null {
+  const x = at(toGrid(table), r, c);
+  if (!x) return null;
+  const row = table.content?.[x.r];
+  return { node: x.node, row: x.r, col: row?.content?.indexOf(x.node) ?? 0 };
+}
+/** Số dòng / cột của bảng theo lưới (tính ô gộp). */
+export const tableSize = (table: BNode) => { const g = toGrid(table); return { rows: gridHeight(g), cols: gridWidth(g) }; };
 
 /** Ô đang thao tác trong lưới. */
 const current = (g: Grid, ctx: TableContext) => g.cells.find((x) => x.node === g.rows[ctx.row]?.content?.[ctx.col]) ?? g.cells[0];
@@ -107,7 +117,8 @@ export function addColumn(store: EditorStore, ctx: TableContext, after: boolean)
     if (x.c >= col) x.c++;
     else if (x.c + x.cs > col) x.cs++;
   }
-  const next = fromGrid(ctx.table, g);
+  // Thêm sau cột cuối: không ô nào dời sang → lưới phải rộng thêm một cột
+  const next = fromGrid(ctx.table, g, col + 1);
   replaceTable(store, ctx, next, at(toGrid(next), cur.r, col)?.node);
 }
 
