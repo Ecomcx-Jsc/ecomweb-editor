@@ -99,3 +99,9 @@ export function applyTextProposal(source: RichNode[], from: number, to: number, 
   keep(to - from);
   return { inline: joinInline(joinInline(prefix, result), suffix), changes };
 }
+
+/** Plan 78 mục 10: AI không để "[CẦN: …]" trong bài — bỏ chỗ trống, giữ câu trọn. */
+export function stripPlaceholders(text: string): string {
+  if (!/\[\s*(?:CẦN|CAN|NEED|TODO)\b/iu.test(text)) return text;
+  return text.replace(/[ \t]*\[\s*(?:CẦN|CAN|NEED|TODO)\b[^\]\n]{0,120}\]/giu, "").replace(/[ \t]+([,.;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
+}

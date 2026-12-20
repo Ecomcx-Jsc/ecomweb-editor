@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RichNode } from "@ecomcx/ecomweb-content";
-import { applyTextProposal, diffWords } from "../src/v2/text/ai-diff";
+import { applyTextProposal, diffWords, stripPlaceholders } from "../src/v2/text/ai-diff";
 import { inlineNodes } from "../src/v2/core/markdown";
 
 const link = { type: "link", attrs: { href: "/about", target: "_blank" } };
@@ -30,4 +30,10 @@ test("chữ chèn dùng dấu liền trước, markdown thêm dấu và bỏ URL
   assert.deepEqual(result.inline[0], text("A ", [link, bold]));
   assert.ok(inlineNodes("[B](/new)")[0].marks?.some((m) => m.attrs?.href === "/new"));
   assert.equal(inlineNodes("[C](javascript:bad)")[0].marks, undefined);
+});
+
+test("sửa trên đoạn chữ: không để [CẦN: …] trong bài (plan 78 mục 10)", () => {
+  assert.equal(stripPlaceholders("Gọi [CẦN: số điện thoại] để đặt bàn, mở tới [CẦN KIỂM TRA PHÁP LÝ] 22h."), "Gọi để đặt bàn, mở tới 22h.");
+  assert.equal(stripPlaceholders("## Giá\n\n- Trà [CẦN: giá]\n- Cà phê"), "## Giá\n\n- Trà\n- Cà phê");
+  assert.equal(stripPlaceholders("Không có gì [đặc biệt]."), "Không có gì [đặc biệt].");
 });

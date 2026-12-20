@@ -10,7 +10,7 @@ import { inlineNodes, markdownToNodes } from "../core/markdown";
 import { useMsgs } from "../i18n";
 import { Dropdown, MenuItem, ToolButton } from "./toolbar";
 import { createPortal } from "react-dom";
-import { applyTextProposal } from "../text/ai-diff";
+import { applyTextProposal, stripPlaceholders } from "../text/ai-diff";
 import { showAiDiff } from "../text/ai-decoration";
 import { aiWaitText } from "./ai-wait";
 import { reserveSpace } from "./ai-reserve";
@@ -127,12 +127,12 @@ export function AiWrite() {
   /** Chữ AI (đủ hoặc mới stream được một phần) → đề xuất: sửa = diff trên đoạn, viết = cây khối. */
   function proposalFrom(source: Source, text: string, nodes?: unknown[]): Proposal | null {
     if (source.kind === "edit") {
-      const body = text.trim();
+      const body = stripPlaceholders(text).trim();
       if (!body) return null;
       const rich = body.split(/\r?\n/).flatMap((line, index): RichNode[] => [...(index ? [{ type: "hardBreak" }] : []), ...inlineNodes(line)]);
       return { source, text: body, diff: applyTextProposal(source.inline, source.from, source.to, rich) };
     }
-    const body = stripFence(text).trim();
+    const body = stripPlaceholders(stripFence(text)).trim();
     const list = Array.isArray(nodes) && nodes.length ? nodes as RichNode[] : markdownToNodes(body);
     return list.length ? { source, text: body, nodes: list } : null;
   }
