@@ -1,4 +1,4 @@
-import { isSafeUrl, normalizeStyle, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
+import { coreControlsFor, isSafeUrl, normalizeStyle, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { cloneBlock, kindOf, makeBlock, type BNode } from "../core/model";
 import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, topLevelOrdered } from "../core/ops";
@@ -192,6 +192,19 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (!spec) {
         if (COMMON_ATTRS.includes(k) && typeof v === "string") { out[k] = v; continue; }
         warnings.push(`${type}.${k}: thuộc tính không có`); continue;
+      }
+      // Ô theo khổ của khối (resp): { base, tablet, mobile } — mỗi khổ kiểm như giá trị thường
+      if (isObj(v) && coreControlsFor(type)[k]?.responsive && Object.keys(v).length > 0 && Object.keys(v).every((d) => d === "base" || d === "tablet" || d === "mobile")) {
+        const perDevice: Record<string, unknown> = {};
+        let bad = "";
+        for (const [d, x] of Object.entries(v)) {
+          const one = checkAttr(spec, x);
+          if ("error" in one) { bad = `${d}: ${one.error}`; break; }
+          if (one.value !== undefined) perDevice[d] = one.value;
+        }
+        if (bad) { warnings.push(`${type}.${k}: ${bad}`); continue; }
+        out[k] = Object.keys(perDevice).length === 1 && "base" in perDevice ? perDevice.base : perDevice;
+        continue;
       }
       const r = checkAttr(spec, v);
       if ("error" in r) { warnings.push(`${type}.${k}: ${r.error}`); continue; }

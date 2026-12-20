@@ -220,3 +220,17 @@ test("bind: hoàn tác trả về như cũ; Inspector nhận nguồn qua binding
   store.undo();
   assert.equal(blk(store, "h").attrs.bindings, undefined);
 });
+
+test("set: ô theo khổ của khối (resp) nhận { mobile } — không làm mất khổ khác, khổ sai bị bỏ + báo", async () => {
+  const { store, ctx } = setup();
+  const table = { ...makeBlock("table", { tableHeaderColor: "#111111" }), id: "tb" };
+  store.commit("root", [table, ...store.getState().docs.root.blocks]);
+  const r = await runAiOps(ctx, [{ op: "set", id: "tb", attrs: { tableHeaderColor: { base: "#111111", mobile: "#ff0000" } } }]);
+  assert.equal(r.applied, 1);
+  assert.deepEqual(blk(store, "tb").attrs.tableHeaderColor, { base: "#111111", mobile: "#ff0000" });
+  const one = await runAiOps(ctx, [{ op: "set", id: "tb", attrs: { tableHeaderColor: { base: "#222222" } } }]);
+  assert.equal(one.applied, 1);
+  assert.equal(blk(store, "tb").attrs.tableHeaderColor, "#222222");
+  const bad = await runAiOps(ctx, [{ op: "set", id: "tb", attrs: { tableHeaderColor: { watch: "#ff0000" } } }]);
+  assert.equal(bad.applied, 0);
+});
