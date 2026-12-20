@@ -145,12 +145,12 @@ test("nghiệm thu ≥60 việc (AI giả)", async () => {
 test("dàn bài: bảng thành lưới chữ, danh sách đánh số, chi tiết khối được nhắc", () => {
   const { store, registry } = setup();
   const o = aiOutline(store, registry, { message: "đổi màu chữ hàng tiêu đề của bảng", selection: [] });
-  assert.match(o, /t table \(4 dòng, dòng 1 là tiêu đề\)/);
+  assert.match(o, /t table \(4 rows, row 1 = header\)/);
   assert.match(o, /  2: Cà phê sữa \| 30.000 ₫/);
   assert.match(o, /2\.1\. Xe máy/);
   assert.match(o, /bt1 button "Đặt bàn" → \/dat-ban/);
-  assert.match(o, /CHI TIẾT t \(Bảng\)/);
+  assert.match(o, /DETAIL t \(Bảng\)/);
   assert.match(o, /Chữ hàng tiêu đề=tableHeaderColor:color\*/);
-  assert.match(o, /grp group \[không xoá\]/);
+  assert.match(o, /grp group \[no remove\]/);
   assert.ok(o.length < 8000, `dàn bài ${o.length} ký tự`);
 });
