@@ -146,6 +146,14 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     out.push(`  ${t?.supports?.style === false ? "no common style fields" : "common style fields: yes"}`);    const actions = blockActionsFor([b.type]);
     if (actions.length) out.push(`  menu actions (block.action): ${actions.map((a) => `${a.label}=${a.id}`).join("; ")}`);
   }
+  // Hành động plugin trong menu khối (registerBlockAction): AI chạy bằng block.action như người bấm menu
+  const types = new Set<string>();
+  const seen = (l: BNode[]) => l.forEach((b) => { types.add(b.type); if (b.content) seen(b.content); });
+  seen(doc?.blocks ?? []);
+  const actions = [...types].flatMap((type) => blockActionsFor([type]).map((a) => ({ a, type })));
+  const byId = new Map<string, { label: string; types: string[] }>();
+  for (const { a, type } of actions) { const e = byId.get(a.id) ?? { label: a.label, types: [] }; e.types.push(type); byId.set(a.id, e); }
+  if (byId.size) out.push(`MENU ACTIONS (block.action; label=action for block types): ${[...byId].map(([id, e]) => `${e.label}=${id} (${e.types.join(", ")})`).join("; ")}`);
   out.push(`COMMON STYLE FIELDS (label=key, *=per device, ^=hover): ${aiStyleFields(lang).map((f) => `${f.label}=${f.key}${f.perDevice ? "*" : ""}${f.hover ? "^" : ""}`).join("; ")}`);
   let text = out.join("\n");
   const max = opts.maxChars ?? 24_000;

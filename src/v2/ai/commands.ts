@@ -824,7 +824,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (o.rules !== undefined && (!rules.length || rules.some((r) => !r || !Object.hasOwn(compare, r.op) || !Number.isFinite(r.value)))) err("điều kiện số không hợp lệ");
       const cells = new Map<string, BNode>();
       const first = hasHeaderRow(t) && (o.header === false || rules.length) ? 1 : 0;
+      // Chỉ vài dòng ("giá của Trà đào"): row / rows = chữ ô đầu dòng hoặc số dòng, như các lệnh bảng khác
+      const only = o.row !== undefined || Array.isArray(o.rows)
+        ? new Set((Array.isArray(o.rows) ? o.rows : [o.row]).map((r: unknown) => rowIndex(t, r, -1)))
+        : null;
+      if (only?.has(-1)) err("thiếu dòng cần định dạng");
       for (let row = first; row < (t.content?.length ?? 0); row++) {
+        if (only && !only.has(row)) continue;
         const cell = cellAt(t, row, column);
         if (cell) cells.set(cell.node.id, cell.node);
       }

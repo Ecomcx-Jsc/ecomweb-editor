@@ -383,3 +383,24 @@ test("cột đưa bằng chữ của ô (không phải tiêu đề) vẫn tìm �
   ok(await runAiOps(ctx, [{ op: "table.set_cell", table: "t", row: "Trà đào", column: "30.000 ₫", text: "36.000 ₫" }]));
   assert.equal(rows(store)[2][1], "36.000 ₫");
 });
+
+test("dàn bài liệt kê hành động plugin trong menu khối", async () => {
+  const { store, registry } = setup();
+  const { registerBlockAction, unregisterBlockAction } = await import("../src/shared/panel-store");
+  registerBlockAction({ id: "shopx/hl", label: "Đánh dấu nổi bật", blocks: ["paragraph"], run: () => {} });
+  try { assert.match(aiOutline(store, registry, { lang: "vi" }), /MENU ACTIONS[^\n]*Đánh dấu nổi bật=shopx\/hl \(paragraph\)/); }
+  finally { unregisterBlockAction("shopx/hl"); }
+});
+
+test("table.mark theo dòng chỉ tô ô của dòng đó", async () => {
+  const { store, ctx } = setup();
+  ok(await runAiOps(ctx, [{ op: "table.mark", table: "t", row: "Trà đào", column: "Giá", marks: { color: "red" } }]));
+  const colorOf = (id: string) => B(store, id).inline?.find((n) => n.marks?.some((m) => m.type === "textStyle"));
+  assert.ok(colorOf("c21p"));
+  assert.equal(colorOf("c11p"), undefined);
+  assert.equal(colorOf("h1cp"), undefined);
+  ok(await runAiOps(ctx, [{ op: "table.mark", table: "t", rows: [2, "Bạc xỉu"], column: 1, marks: { bold: true } }]));
+  assert.ok(B(store, "c10p").inline?.[0]?.marks?.some((m) => m.type === "bold"));
+  assert.ok(B(store, "c30p").inline?.[0]?.marks?.some((m) => m.type === "bold"));
+  assert.ok(!B(store, "c20p").inline?.[0]?.marks?.some((m) => m.type === "bold"));
+});
