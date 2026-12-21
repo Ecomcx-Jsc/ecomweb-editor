@@ -1026,7 +1026,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           if (!Object.keys(marks0 as object).length) return { ids: texts.map((x) => x.id), kind: "attrs", keys: ["style"], tab: "style", note: `căn chữ cột: ${str(want)}` };
         }
         const values = markValues(marks0);
-        return markText([...cells.values()].map((block) => ({ block, values })), o, i, label);
+        const done = markText([...cells.values()].map((block) => ({ block, values })), o, i, label);
+        return first === 1 ? { ...done, note: `${done.note ? done.note + "; " : ""}${cells.size} ô dữ liệu, dòng tiêu đề giữ nguyên` } : done;
       }
       // "giá trên 100" trên cột giá tính bằng đồng (35.000 ₫…): người nói nghĩ theo nghìn đồng → 100.000
       const nums = [...cells.values()].map((b) => price(cellText(b))).filter((n) => Number.isFinite(n) && n > 0);
