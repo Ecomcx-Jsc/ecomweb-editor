@@ -49,6 +49,17 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   const msg = fold(opts.message ?? "");
   const lines: string[] = [];
   const detail: BNode[] = [];
+  // Cụm người dùng trích ('…', "…", “…”): khối có cụm đó nằm ngoài phần cắt ngắn vẫn hiện đoạn quanh cụm, để AI không tưởng là không có
+  const quoted = [...(opts.message ?? "").matchAll(/['"“‘]([^'"”’]{2,80})['"”’]/g)].map((m) => m[1].trim().toLowerCase()).filter(Boolean);
+  const shown = (text: string, n: number) => {
+    const flat = text.replace(/\s+/g, " ").trim();
+    if (flat.length <= n) return flat;
+    const low = flat.toLowerCase();
+    const at = quoted.map((x) => low.indexOf(x)).find((k) => k >= n - 20);
+    if (at === undefined || at < 0) return cut(flat, n);
+    const from = Math.max(0, at - 30);
+    return `${flat.slice(0, Math.min(40, n)).trim()} … ${flat.slice(from, Math.min(flat.length, at + 90)).trim()}${at + 90 < flat.length ? "…" : ""}`;
+  };
   const wantType = (b: BNode) => {
     const t = registry.get(b.type);
     const names = [b.type, t?.title ?? ""].map(fold).filter((x) => x.length > 2);
@@ -118,7 +129,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
       const t = registry.get(b.type);
       const extra = b.type === "heading" ? `(h${b.attrs.level ?? 2})` : "";
       let text = "";
-      if (kindOf(b.type) === "text") text = ` ${q(cut(plain(b), selected.has(b.id) ? 300 : 90))}`;
+      if (kindOf(b.type) === "text") text = ` ${q(shown(plain(b), selected.has(b.id) ? 300 : 90))}`;
       else if (b.type === "button") text = ` ${q(cut(String(b.attrs.text ?? ""), 60))}${b.attrs.href ? ` → ${b.attrs.href}` : ""}`;
       else if (b.type === "image") text = ` ${String(b.attrs.src ?? "").split("/").pop() ?? ""}${b.attrs.alt ? ` alt=${q(cut(String(b.attrs.alt), 60))}` : ""}`;
       else if (kindOf(b.type) === "atom" && !t) text = " (plugin block)";
