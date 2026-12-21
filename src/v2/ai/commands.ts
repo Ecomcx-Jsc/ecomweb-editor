@@ -781,6 +781,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   return {
     "block.insert"(o, i, label) {
+      // Đoạn / mục chèn vào danh sách biểu tượng = thêm một mục của danh sách đó (mục lưu trong danh sách, không phải khối con)
+      const into = typeof ref(o.parent) === "string" ? store.block(ref(o.parent) as string) : null;
+      if (into?.type === "iconList" && /^(paragraph|listitem|item|)$/i.test(str(o.type)))
+        return (this as unknown as Record<string, (o: any, i: number, label: string) => CommandApplied>)["list.add_item"]({ list: into.id, text: o.text, items: o.items, ...(o.to === "start" ? { after: 0 } : {}) }, i, label);
       if (fold(str(o.type)) === "accordion" && !Array.isArray(o.children) && (typeof o.title === "string" || typeof o.text === "string")) {
         // Một câu hỏi = một mục: ngay sau một accordion thì thêm mục vào chính nó (không dựng accordion thứ hai), còn lại accordion mới có mục đó
         const nextTo = typeof ref(o.after) === "string" ? block(ref(o.after)) : null;
@@ -1041,7 +1045,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         return hit ? [{ block, values: hit.values }] : [];
       });
       const scaled = scale > 1 ? `mốc hiểu theo nghìn đồng: ${conditions.map((r) => `${r.op} ${r.value.toLocaleString("vi-VN")}`).join(", ")}` : "";
-      if (!targets.length) return { ids: [t.id], kind: "attrs", note: ["không có ô nào thỏa điều kiện", scaled].filter(Boolean).join("; ") };
+      // Không ô nào khớp = chưa đổi gì: báo lỗi kèm giá trị thật của cột để AI chọn lại mốc / dòng, không bao giờ "ok" khi bài không đổi
+      if (!targets.length) err(["không có ô nào thỏa điều kiện nên chưa đổi gì", `giá trị trong cột: ${[...cells.values()].map((b) => cellText(b)).filter(Boolean).slice(0, 12).join(", ")}`, scaled].filter(Boolean).join("; "));
       const r = markText(targets, o, i, label);
       return scaled ? { ...r, note: [r.note, scaled].filter(Boolean).join("; ") } : r;
     },
