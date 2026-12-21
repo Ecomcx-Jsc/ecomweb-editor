@@ -210,6 +210,15 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
     case "length": {
       if (typeof s === "number") return { value: `${s}px` };
       if (typeof s !== "string") return { error: "cần một cỡ (vd 16px)" };
+      // Viết tắt kiểu CSS cho đệm / lề ("0 0 16px 0", "8px 16px"): trên phải dưới trái, như ô 4 cạnh của Inspector
+      const parts = s.trim().toLowerCase().split(/\s+/);
+      if ((c.key === "padding" || c.key === "margin") && parts.length >= 2 && parts.length <= 4) {
+        const len = parts.map((p) => (/^-?\d{1,4}(\.\d{1,3})?$/.test(p) ? (p === "0" ? "0" : `${p}px`) : p));
+        if (len.every((p) => LENGTH_RE.test(p))) {
+          const [top, right = top, bottom = top, left = right] = len;
+          return { value: { top, right, bottom, left } };
+        }
+      }
       const t = s.replace(/\s+/g, "").toLowerCase();
       if (LENGTH_RE.test(t) || SIZE_PRESET.test(t)) return { value: t };
       if (/^-?\d{1,4}(\.\d{1,3})?$/.test(t)) return { value: `${t}px` };
@@ -789,7 +798,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       }
       const r = k.ops.insert({ parent: at.parent, index: at.index, block: s }, i, label);
       lastMade = r.ids[0] ?? lastMade;
-      return { ...r, note: `đã thêm ${s.type} (id ${r.ids[0]})` };
+      // Khối chứa (cột, nhóm, bảng, danh sách…) vừa thêm mà không có chữ / ảnh nào: báo lại, để câu trả lời không nói là đã có nội dung
+      const made = r.ids[0] ? store.block(r.ids[0]) : null;
+      const filled = (b: BNode): boolean => !!textOfBlock(b).trim() || ["src", "url", "heading", "title", "summary", "label"].some((key) => typeof b.attrs[key] === "string" && String(b.attrs[key]).trim())
+        || (b.content ?? []).some(filled);
+      const empty = made && kindOf(made.type) === "container" && !filled(made);
+      return { ...r, note: `đã thêm ${s.type} (id ${r.ids[0]})${empty ? " — còn trống" : ""}`, ...(empty ? { warnings: ["khối mới còn trống: chưa có chữ hay ảnh nào bên trong"] } : {}) };
     },
     "pattern.insert"(o, i, label) {
       const name = fold(str(o.name));

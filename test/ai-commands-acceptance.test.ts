@@ -150,6 +150,8 @@ const T: Task[] = [
     check: (s, r) => { ok(r); const d = B(s, "cols").attrs.columnsDirection as any; assert.equal(d?.mobile, "column"); assert.equal(d?.base, undefined); } },
   { name: "mở khoá (inner null) trên khối không có con", cmds: [{ op: "block.lock", id: "p1", move: true, remove: true }, { op: "block.lock", id: "p1", move: false, remove: false, inner: null }],
     check: (s, r) => { ok(r, 0); ok(r, 1); assert.equal(B(s, "p1").attrs.lock, undefined); } },
+  { name: "đệm viết tắt kiểu CSS → 4 cạnh", cmds: [{ op: "block.set", id: "p1", control: "padding", value: "0 0 16px 0" }], check: (s, r) => { ok(r); assert.match(JSON.stringify(B(s, "p1").attrs), /"top":"0","right":"0","bottom":"16px","left":"0"/); } },
+  { name: "chèn khối cột rỗng → cảnh báo còn trống", cmds: [{ op: "block.insert", type: "columns" }], check: (s, r) => { ok(r); assert.match(String((r.results?.[0] as any)?.warnings?.[0]), /còn trống/); } },
   { name: "cỡ chữ theo số cho một cụm → cỡ của thanh công cụ", cmds: [{ op: "mark.apply", id: "p1", find: "quán Mây", marks: { size: "24px" } }], check: (s, r) => { ok(r); assert.match(JSON.stringify(B(s, "p1").inline), /"size":"xlarge"/); assert.match(String((r.results?.[0] as any)?.warnings?.[0]), /gần nhất/); } },
   { name: "khối khoá xoá → lý do", cmds: [{ op: "block.remove", id: "grp" }], check: (s, r) => { fails(r, /khoá/); assert.ok(top(s).includes("grp")); } },
   { name: "ô không có → lý do", cmds: [{ op: "block.set", id: "p1", control: "Độ cong vũ trụ", value: 3 }], check: (_s, r) => fails(r, /không có ô/) },
