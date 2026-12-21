@@ -4,6 +4,7 @@ import { kindOf, makeBlock, type BNode } from "../core/model";
 import { patternBlocks, registeredPatterns } from "../core/patterns";
 import { blockActionsFor } from "../../shared/panel-store";
 import { mapBlock } from "../core/ops";
+import { canContain } from "../core/structure";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { addColumn, addRow, canMerge, canSplit, cellAt, cellRect, cellsInRect, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, splitCell, tableSize, toggleHeaderRow } from "../core/tables";
@@ -20,8 +21,8 @@ import { inlineNodes } from "../core/markdown";
  */
 export const AI_COMMAND_NAMES = [
   "pattern.insert", "pattern.create", "block.action", "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
-  "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
-  "table.add_row", "table.remove_row", "table.add_column", "table.rename_column", "table.remove_column", "table.set_cell", "table.clear_cells", "table.merge", "table.split", "table.header_row",
+  "block.wrap", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
+  "table.add_row", "table.remove_row", "table.sort", "table.add_column", "table.rename_column", "table.remove_column", "table.set_cell", "table.clear_cells", "table.merge", "table.split", "table.header_row",
   "list.add_item", "list.remove_item", "list.set_item", "list.indent", "list.outdent",
 ] as const;
 
@@ -80,6 +81,11 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
     out.push({ key, label, kind, ...(options?.length ? { options, optionLabels } : {}), ...(c?.responsive ? { perDevice: true } : {}), ...(c?.state ? { state: c.state } : {}),
       tab: c ? (c.tab === "settings" ? "settings" : "style") : "settings", target: "attr" });
   }
+  // Hàng cột: hướng xếp theo khổ (Inspector › Bố cục) — "xếp dọc 1 cột trên điện thoại" = column + device mobile
+  if (type === "columns" && !out.some((c) => c.key === "columnsDirection"))
+    out.push({ key: "columnsDirection", label: en ? "Direction (stack columns)" : "Hướng xếp (xếp dọc các cột)", kind: "enum", options: ["row", "column", "column-reverse"],
+      optionLabels: en ? { row: "Side by side", column: "Stacked", "column-reverse": "Stacked, reversed" } : { row: "Cạnh nhau", column: "Xếp dọc", "column-reverse": "Xếp dọc, đảo thứ tự" },
+      perDevice: true, tab: "settings", target: "attr" });
   if (t.supports?.style !== false) {
     for (const [key, vi, enLabel, kind, options] of STYLE_FIELDS)
       out.push({ key, label: en ? enLabel : vi, kind, ...(options ? { options } : {}), ...(RESPONSIVE.has(key) ? { perDevice: true } : {}), tab: ADVANCED_FIELDS.has(key) ? "advanced" : "style", target: "style" });
@@ -119,6 +125,64 @@ const COLOR_WORDS: Record<string, string> = {
   blue: "#1e88e5", "dark blue": "#0d47a1", "light blue": "#90caf9", teal: "#26a69a", tim: "#8e24aa", purple: "#8e24aa", hong: "#ec407a", pink: "#ec407a",
   nau: "#6d4c41", brown: "#6d4c41", "xam nhat": "#e0e0e0", "xam dam": "#424242", xam: "#9e9e9e", gray: "#9e9e9e", grey: "#9e9e9e", "light gray": "#e0e0e0", "dark gray": "#424242",
   den: "#000000", black: "#000000", trang: "#ffffff", white: "#ffffff", be: "#f5f5dc", beige: "#f5f5dc", kem: "#fffdd0",
+  // "nhạt" của từng họ màu = tông pastel dịu (hợp làm nền), không phải tên CSS chói (lightgreen #90ee90)
+  "xanh la nhat": "#c8e6c9", "xanh la cay nhat": "#c8e6c9", "xanh luc nhat": "#c8e6c9", "light green": "#c8e6c9", "pale green": "#c8e6c9", "pastel green": "#c8e6c9",
+  "hong nhat": "#f8bbd0", "light pink": "#f8bbd0", "pastel pink": "#f8bbd0", "do nhat": "#ffcdd2", "light red": "#ffcdd2",
+  "vang nhat": "#fff9c4", "light yellow": "#fff9c4", "cam nhat": "#ffe0b2", "light orange": "#ffe0b2",
+  "tim nhat": "#e1bee7", "light purple": "#e1bee7", "nau nhat": "#d7ccc8", "light brown": "#d7ccc8",
+};
+/** Tên màu CSS (tiếng Anh, viết liền) — mô hình hay gửi "light sky blue", "lightgreen". */
+const CSS_COLORS: Record<string, string> = {
+  aliceblue: "#f0f8ff", antiquewhite: "#faebd7", aqua: "#00ffff", aquamarine: "#7fffd4", azure: "#f0ffff", beige: "#f5f5dc", bisque: "#ffe4c4", black: "#000000",
+  blanchedalmond: "#ffebcd", blue: "#1e88e5", blueviolet: "#8a2be2", brown: "#a52a2a", burlywood: "#deb887", cadetblue: "#5f9ea0", chartreuse: "#7fff00", chocolate: "#d2691e",
+  coral: "#ff7f50", cornflowerblue: "#6495ed", cornsilk: "#fff8dc", crimson: "#dc143c", cyan: "#00ffff", darkblue: "#00008b", darkcyan: "#008b8b", darkgoldenrod: "#b8860b",
+  darkgray: "#a9a9a9", darkgreen: "#006400", darkgrey: "#a9a9a9", darkkhaki: "#bdb76b", darkmagenta: "#8b008b", darkolivegreen: "#556b2f", darkorange: "#ff8c00", darkorchid: "#9932cc",
+  darkred: "#8b0000", darksalmon: "#e9967a", darkseagreen: "#8fbc8f", darkslateblue: "#483d8b", darkslategray: "#2f4f4f", darkturquoise: "#00ced1", darkviolet: "#9400d3", deeppink: "#ff1493",
+  deepskyblue: "#00bfff", dimgray: "#696969", dodgerblue: "#1e90ff", firebrick: "#b22222", floralwhite: "#fffaf0", forestgreen: "#228b22", fuchsia: "#ff00ff", gainsboro: "#dcdcdc",
+  ghostwhite: "#f8f8ff", gold: "#ffd700", goldenrod: "#daa520", gray: "#9e9e9e", grey: "#9e9e9e", green: "#43a047", greenyellow: "#adff2f", honeydew: "#f0fff0", hotpink: "#ff69b4",
+  indianred: "#cd5c5c", indigo: "#4b0082", ivory: "#fffff0", khaki: "#f0e68c", lavender: "#e6e6fa", lavenderblush: "#fff0f5", lawngreen: "#7cfc00", lemonchiffon: "#fffacd",
+  lightblue: "#add8e6", lightcoral: "#f08080", lightcyan: "#e0ffff", lightgoldenrodyellow: "#fafad2", lightgray: "#d3d3d3", lightgreen: "#90ee90", lightgrey: "#d3d3d3", lightpink: "#ffb6c1",
+  lightsalmon: "#ffa07a", lightseagreen: "#20b2aa", lightskyblue: "#87cefa", lightslategray: "#778899", lightsteelblue: "#b0c4de", lightyellow: "#ffffe0", lime: "#00ff00", limegreen: "#32cd32",
+  linen: "#faf0e6", magenta: "#ff00ff", maroon: "#800000", mediumaquamarine: "#66cdaa", mediumblue: "#0000cd", mediumorchid: "#ba55d3", mediumpurple: "#9370db", mediumseagreen: "#3cb371",
+  mediumslateblue: "#7b68ee", mediumspringgreen: "#00fa9a", mediumturquoise: "#48d1cc", mediumvioletred: "#c71585", midnightblue: "#191970", mintcream: "#f5fffa", mistyrose: "#ffe4e1",
+  moccasin: "#ffe4b5", navajowhite: "#ffdead", navy: "#1a237e", oldlace: "#fdf5e6", olive: "#808000", olivedrab: "#6b8e23", orange: "#fb8c00", orangered: "#ff4500", orchid: "#da70d6",
+  palegoldenrod: "#eee8aa", palegreen: "#98fb98", paleturquoise: "#afeeee", palevioletred: "#db7093", papayawhip: "#ffefd5", peachpuff: "#ffdab9", peru: "#cd853f", pink: "#ec407a",
+  plum: "#dda0dd", powderblue: "#b0e0e6", purple: "#8e24aa", rebeccapurple: "#663399", red: "#e53935", rosybrown: "#bc8f8f", royalblue: "#4169e1", saddlebrown: "#8b4513", salmon: "#fa8072",
+  sandybrown: "#f4a460", seagreen: "#2e8b57", seashell: "#fff5ee", sienna: "#a0522d", silver: "#c0c0c0", skyblue: "#87ceeb", slateblue: "#6a5acd", slategray: "#708090", snow: "#fffafa",
+  springgreen: "#00ff7f", steelblue: "#4682b4", tan: "#d2b48c", teal: "#26a69a", thistle: "#d8bfd8", tomato: "#ff6347", turquoise: "#40e0d0", violet: "#ee82ee", wheat: "#f5deb3",
+  white: "#ffffff", whitesmoke: "#f5f5f5", yellow: "#fdd835", yellowgreen: "#9acd32", mint: "#98ff98", cream: "#fffdd0", peach: "#ffdab9", sky: "#87ceeb",
+};
+/** Họ màu tiếng Việt (đã bỏ dấu) → mã gốc; ghép được với nhạt/đậm/tươi. */
+const VI_BASES: Array<[RegExp, string]> = [
+  [/\bxanh (la|la cay|la ma|non|chuoi|com|le)\b/, "#43a047"], [/\bxanh (reu|oliu)\b/, "#6b8e23"], [/\bxanh (ngoc|mint|bac ha)\b/, "#26a69a"],
+  [/\bxanh (troi|da troi|bau troi)\b/, "#4fc3f7"], [/\bxanh (bien|lam|duong|nuoc bien|coban)\b/, "#1e88e5"], [/\bxanh (navy|than)\b/, "#1a237e"], [/\bxanh\b/, "#1e88e5"],
+  [/\bdo (do|tuoi|cam)\b/, "#e53935"], [/\bdo (man|ruou|bordeaux|do)\b/, "#8b0000"], [/\bdo\b/, "#e53935"], [/\b(cam|da cam)\b/, "#fb8c00"], [/\b(vang chanh|vang)\b/, "#fdd835"],
+  [/\b(hong phan|hong)\b/, "#ec407a"], [/\b(tim than|tim)\b/, "#8e24aa"], [/\b(nau|cafe|ca phe)\b/, "#6d4c41"], [/\b(xam|ghi|bac)\b/, "#9e9e9e"], [/\bden\b/, "#000000"],
+  [/\btrang\b/, "#ffffff"], [/\b(kem|be)\b/, "#fffdd0"],
+];
+const LIGHT_RE = /\b(nhat|nhe|pastel|light|pale|soft|lighter|sang|phot)\b/;
+const DARK_RE = /\b(dam|sam|toi|dark|deep|darker|dau|tham)\b/;
+const mix = (hex: string, to: number, by: number) => "#" + [1, 3, 5].map((p) => Math.round(parseInt(hex.slice(p, p + 2), 16) * (1 - by) + to * by).toString(16).padStart(2, "0")).join("");
+/** Tên màu bằng lời (đã bỏ dấu, thường): "light green", "xanh trời nhạt", "nhat - light green", "lightgreen" → mã hex; không nhận ra → null. */
+export function colorFromWords(f: string): string | null {
+  const words = f.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!words) return null;
+  const joined = words.replace(/ /g, "");
+  if (COLOR_WORDS[words]) return COLOR_WORDS[words];
+  if (CSS_COLORS[joined]) return CSS_COLORS[joined];
+  // một cụm tên CSS nằm trong câu ("nhat light green")
+  for (let n = 4; n >= 1; n--) {
+    const t = words.split(" ");
+    for (let s = 0; s + n <= t.length; s++) { const c = t.slice(s, s + n).join(""); if (c.length > 2 && CSS_COLORS[c]) return light(CSS_COLORS[c], t.filter((_, k) => k < s || k >= s + n).join(" ")); }
+  }
+  const vi = VI_BASES.find(([re]) => re.test(words));
+  return vi ? light(vi[1], words) : null;
+  function light(hex: string, rest: string) { return LIGHT_RE.test(rest) ? mix(hex, 255, 0.6) : DARK_RE.test(rest) ? mix(hex, 0, 0.35) : hex; }
+}
+const MARK_ALIASES: Record<string, string> = {
+  background: "highlight", backgroundcolor: "highlight", bg: "highlight", bgcolor: "highlight", highlightcolor: "highlight", mark: "highlight", tonen: "highlight", nen: "highlight",
+  textcolor: "color", fontcolor: "color", foreground: "color", colour: "color", mauchu: "color",
+  b: "bold", strong: "bold", i: "italic", em: "italic", u: "underline", strikethrough: "strike", linethrough: "strike", s: "strike", href: "link", url: "link",
 };
 const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/]{1,40}\))$/i;
 const LENGTH_RE = /^(0|-?\d{1,4}(\.\d{1,3})?(px|rem|em|%|vw|vh))$/;
@@ -139,6 +203,8 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
       if (b) return { value: brand[b] };
       if (COLOR_WORDS[f]) return { value: COLOR_WORDS[f] };
       if (/^[a-z][a-z0-9-]{0,30}$/.test(s) && brand[s] !== undefined) return { value: s };
+      const named = colorFromWords(f);
+      if (named) return { value: named };
       return { error: `“${s}” không phải màu (cần mã như #1a597b, tên màu, hoặc màu của website${Object.keys(brand).length ? ": " + Object.keys(brand).slice(0, 8).join(", ") : ""})` };
     }
     case "length": {
@@ -256,9 +322,14 @@ const PROSE = new Set(["paragraph", "heading", "bulletList", "orderedList", "quo
 export function commandHandlers(k: CommandKit): Record<string, (o: any, i: number, label: string) => CommandApplied> {
   const { store, registry, err } = k;
   const block = (id: unknown, what = "khối"): BNode => (typeof id === "string" && id ? k.docOf(id).block : err(`thiếu id ${what}`));
+  /** Khối vừa thêm ở lệnh trước trong cùng lượt: mô hình gọi "__PREV__" / "$prev" khi chưa biết id mới. */
+  let lastMade: string | null = null;
+  const ref = (v: unknown) => typeof v === "string" && PREV_REF.test(v.trim())
+    ? (lastMade ?? err("chưa có khối vừa thêm trong lượt này để đặt cạnh")) : v;
 
   /** Vị trí chèn: after / before (id khối), parent + index, to: "start" | "end". */
-  const place = (o0: any): { parent: string | null; index: number } => {
+  const place = (o1: any): { parent: string | null; index: number } => {
+    const o0 = { ...o1, after: ref(o1.after), before: ref(o1.before), parent: ref(o1.parent), target: ref(o1.target), anchor: ref(o1.anchor), id: ref(o1.id) };
     // Cách nói khác của mô hình: {position:"after", id|target|anchor} / {position:"end"}
     const anchor = o0.target ?? o0.anchor ?? o0.id;
     const o = o0.position === "after" && !o0.after ? { ...o0, after: anchor } : o0.position === "before" && !o0.before ? { ...o0, before: anchor }
@@ -285,8 +356,16 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   /** Mô tả khối mới từ ý: chữ, mục danh sách, dòng bảng, nút, cột. Trình soạn dựng phần còn lại. */
   const spec = (o: any): any => {
-    const type = typeName(o.type);
+    // "đường kẻ / divider / hr" = khối Khoảng cách có bật đường kẻ (như chọn trong Inspector)
+    const line = /^(divider|separator|hr|line|horizontal rule|duong ke|duong phan cach|duong ngan cach|ke ngang)$/.test(fold(str(o.type)));
+    const type = line ? "spacer" : typeName(o.type);
     const attrs = isObjLike(o.attrs) ? { ...o.attrs } : {};
+    if (line && registry.get("spacer")?.attributes?.line) attrs.line = true;
+    // Tên mục xổ ra / tab… có thể gửi thẳng: title / summary / name
+    for (const key of ["title", "summary"]) {
+      const given = o[key] ?? (key === "summary" ? o.title : undefined) ?? o.name;
+      if (attrs[key] === undefined && typeof given === "string" && registry.get(type)?.attributes?.[key]) attrs[key] = given;
+    }
     if (type === "heading" && o.level) attrs.level = Number(o.level);
     const text: string | undefined = typeof o.text === "string" ? o.text : undefined;
     const items: unknown[] | undefined = Array.isArray(o.items) ? o.items : undefined;
@@ -307,7 +386,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }
     if (type === "columns") {
       const cols: unknown[] = Array.isArray(o.columns) ? o.columns : Array.from({ length: Math.min(6, Math.max(2, Number(o.count) || 2)) }, () => "");
-      return { type, attrs, children: cols.map((c) => ({ type: "column", children: (Array.isArray(c) ? c : [c]).map((x) => (isObjLike(x) ? x : { type: "paragraph", text: str(x) })) })) };
+      return { type, attrs, children: cols.map((c) => ({ type: "column", children: (Array.isArray(c) ? c : [c]).map((x) => {
+        if (isObjLike(x)) return typeof (x as any).type === "string" ? spec(x) : x;
+        // Ô chỉ có ảnh Markdown "![alt](src)": một khối ảnh, không phải đoạn văn chứa chữ Markdown
+        const img = /^\s*!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)\s*$/.exec(str(x));
+        return img ? { type: "image", attrs: { src: img[2], alt: img[1] } } : { type: "paragraph", text: str(x) };
+      }) })) };
     }
     const kind = kindOf(type);
     if (kind === "container" && !o.children && text !== undefined) return { type, attrs, children: text.split(/\n{2,}/).map((x) => ({ type: "paragraph", text: x })) };
@@ -317,7 +401,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const key = ["text", "heading", "title", "label", "content", "caption", "summary"].find((k) => specs[k] && (specs[k].type ?? "string") === "string");
       if (key && attrs[key] === undefined) attrs[key] = text;
     }
-    return { type, attrs, ...(text !== undefined && kind === "text" ? { text } : {}), ...(Array.isArray(o.children) ? { children: o.children } : {}) };
+    return { type, attrs, ...(text !== undefined && kind === "text" ? { text } : {}), ...(Array.isArray(o.children) ? { children: o.children.map((c: any) => (isObjLike(c) && typeof c.type === "string" ? spec(c) : c)) } : {}) };
   };
 
   // ---------------- chữ
@@ -475,18 +559,22 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       }
       return null;
     };
-    return find(list, (x) => own(x) === f) ?? (f.length > 2 ? find(list, (x) => own(x).includes(f)) : null) ?? err(`không thấy mục “${str(v)}”`);
+    // Mô hình hay ghi kèm số thứ tự của dàn bài ("1.2. Thạch", "2) Trà"): bỏ số ở đầu rồi tìm theo chữ
+    const bare = fold(str(v).replace(/^\s*(\d+(?:\.\d+)*)[.)]?\s+/, ""));
+    return find(list, (x) => own(x) === f) ?? (bare !== f && bare ? find(list, (x) => own(x) === bare) : null)
+      ?? (f.length > 2 ? find(list, (x) => own(x).includes(f)) : null) ?? (bare.length > 2 && bare !== f ? find(list, (x) => own(x).includes(bare)) : null)
+      ?? err(`không thấy mục “${str(v)}”`);
   };
   const listRoot = (id: string) => { const loc = k.docOf(id); const top = [...loc.ancestors, id].map((a) => store.block(a)).find((b) => b && (b.type === "bulletList" || b.type === "orderedList")); return top ?? loc.block; };
   const iconItems = (b: BNode): Array<Record<string, unknown>> => (Array.isArray(b.attrs.items) ? b.attrs.items as Array<Record<string, unknown>> : []);
 
   // ---------------- ô điều khiển
-  const setControl = (b: BNode, o: any, i: number, label: string): CommandApplied => {
+  const setControl = (b: BNode, o: any, i: number, label: string, only?: "style"): CommandApplied => {
     const name = str(o.control ?? o.key ?? o.field).trim();
     if (!name) err("thiếu tên ô (control)");
     // Dàn bài ghi ô hover là "Màu nền (hover)": tên có "(hover)" / "(khi rê chuột)" cũng là ô hover
     const state = /re chuot|hover/.test(fold(str(o.state))) || /\((hover|khi rê chuột|rê chuột)\)/i.test(name) ? "hover" : undefined;
-    const list = aiControls(registry, b.type, k.lang);
+    const list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
     const c = findControl(list, name, state);
     if ("error" in c) err(c.error + (list.length ? "" : " (khối không có ô nào)"));
     const control = c as AiControl;
@@ -565,13 +653,31 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (!isObjLike(input) || Array.isArray(input) || !Object.keys(input as object).length) err("thiếu định dạng chữ");
     const marks = new Map<string, Record<string, unknown> | null>();
     const style: Record<string, unknown> = {};
-    for (const [name, raw] of Object.entries(input as object)) {
+    let warn: string | undefined;
+    for (const [given, raw0] of Object.entries(input as object)) {
+      // Tên gần đúng mô hình hay dùng: background/bg = tô nền chữ, textColor/fontColor = màu chữ, b/i/u…
+      const name = MARK_ALIASES[fold(given).replace(/[\s_-]+/g, "")] ?? given;
+      const raw = typeof raw0 === "string" && ["bold", "italic", "underline", "strike", "code"].includes(name) ? !/^(false|no|off|0|khong|bo)$/i.test(fold(raw0)) : raw0;
       if (name === "color" || name === "highlight") {
         const value = normalizeValue({ key: name, label: name, kind: "color", tab: "style", target: "style" }, raw, k.brand);
         if ("error" in value) return err(value.error);
         if (name === "color") style.color = value.value ?? null;
         else marks.set(name, value.value ? { color: value.value } : null);
       } else if (name === "size" || name === "transform") {
+        // Cỡ theo số ("20", "20px", "1.3em") trên một cụm chữ: cỡ gần nhất của thanh công cụ (so với chữ 16px)
+        if (name === "size" && raw !== null && !Object.hasOwn(TEXT_SIZES, str(raw))) {
+          const m = /^(\d+(?:\.\d+)?)\s*(px|em|rem)?$/.exec(str(raw).trim());
+          if (m) {
+            const ratio = m[2] === "em" || m[2] === "rem" ? Number(m[1]) : Number(m[1]) / 16;
+            const pick = Object.entries(TEXT_SIZES).map(([key, v]) => [key, parseFloat(String(v))] as const).sort((a, b) => Math.abs(a[1] - ratio) - Math.abs(b[1] - ratio))[0];
+            if (Math.abs(ratio - 1) < 0.07) { style[name] = null; continue; }
+            style[name] = pick[0];
+            const px = Math.round(pick[1] * 16);
+            // Cỡ gần đúng: báo lại để lời trả lời không nói "cỡ 20" khi chữ thật ≈19px
+            if (Math.abs(px - ratio * 16) >= 1) warn = `cụm chữ chỉ có các cỡ có sẵn: đã dùng cỡ gần nhất ≈${px}px (không phải đúng ${str(raw).trim()})`;
+            continue;
+          }
+        }
         const valid = name === "size" ? Object.hasOwn(TEXT_SIZES, str(raw)) : (TEXT_TRANSFORMS as readonly string[]).includes(str(raw));
         if (raw !== null && !valid) err("cỡ chữ hoặc kiểu chữ không hợp lệ");
         style[name] = raw;
@@ -586,7 +692,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         marks.set(name, raw ? {} : null);
       }
     }
-    return { marks, style };
+    return { marks, style, warn };
   };
   const markText = (targets: Array<{ block: BNode; values: ReturnType<typeof markValues> }>, o: any, i: number, label: string): CommandApplied => {
     const edits: { b: BNode; inline: RichNode[] }[] = [];
@@ -639,7 +745,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return { ids: targets.map((target) => target.block.id), kind: "attrs", note: "không có chữ cần đổi" };
     }
     for (const { b, inline } of edits) setInline(b, inline, label, i, "marks");
-    return { ids: edits.map(({ b }) => b.id), kind: "attrs", keys: ["marks"] };
+    const warnings = [...new Set(targets.map((target) => target.values.warn).filter((w): w is string => !!w))];
+    return { ids: edits.map(({ b }) => b.id), kind: "attrs", keys: ["marks"], ...(warnings.length ? { warnings } : {}) };
   };
 
   const price = (input: string): number => {
@@ -655,9 +762,33 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   return {
     "block.insert"(o, i, label) {
+      if (fold(str(o.type)) === "accordion" && !Array.isArray(o.children) && (typeof o.title === "string" || typeof o.text === "string")) {
+        // Một câu hỏi = một mục: ngay sau một accordion thì thêm mục vào chính nó (không dựng accordion thứ hai), còn lại accordion mới có mục đó
+        const nextTo = typeof ref(o.after) === "string" ? block(ref(o.after)) : null;
+        const item = { type: "details", title: o.title ?? o.summary, text: o.text };
+        if (nextTo?.type === "accordion") {
+          const r = k.ops.insert({ parent: nextTo.id, index: (nextTo.content ?? []).length, block: spec(item) }, i, label);
+          lastMade = nextTo.id;
+          return { ...r, note: `đã thêm 1 mục vào accordion ${nextTo.id}` };
+        }
+        o = { ...o, title: undefined, summary: undefined, text: undefined, children: [item] };
+      }
       const at = place(o);
-      const s = spec(o);
+      const parentType0 = at.parent ? block(at.parent).type : null;
+      // "Mục mới" gọi lẫn tab / mục xổ ra: theo đúng khối cha (accordion nhận details, tabs nhận tab)
+      const kind = str(o.type);
+      const s = spec(parentType0 === "accordion" && kind === "tab" ? { ...o, type: "details" } : parentType0 === "tabs" && kind === "details" ? { ...o, type: "tab" } : o);
+      // Chỗ chèn chỉ nhận khối con của loại này (thêm "nhóm nút" ngay sau một nút, "danh sách" cạnh một mục…):
+      // chèn các khối con vào đúng chỗ, như người dùng thêm một nút vào nhóm nút đang có
+      const parentType = at.parent ? block(at.parent).type : null;
+      if (!canContain(parentType, s.type) && Array.isArray(s.children) && s.children.length && s.children.every((c: any) => canContain(parentType, c.type))) {
+        const made: string[] = [];
+        s.children.forEach((child: any, n: number) => { made.push(...k.ops.insert({ parent: at.parent, index: at.index + n, block: child }, i, label).ids); });
+        lastMade = made[made.length - 1] ?? lastMade;
+        return { ids: made, kind: "insert", note: `đã thêm ${s.children.length} ${s.children[0].type} vào ${parentType}` };
+      }
       const r = k.ops.insert({ parent: at.parent, index: at.index, block: s }, i, label);
+      lastMade = r.ids[0] ?? lastMade;
       return { ...r, note: `đã thêm ${s.type} (id ${r.ids[0]})` };
     },
     "pattern.insert"(o, i, label) {
@@ -705,22 +836,36 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     "block.transform"(o, i, label) { return k.ops.transform({ id: ids(o)[0], to: typeName(o.to) }, i, label); },
     "block.move"(o, i, label) {
       const list = ids(o);
+      // "Đưa X vào Y" chỉ ghi parent: cuối khối Y
+      if (typeof o.parent === "string" && o.after === undefined && o.before === undefined && o.to !== "start") o = { ...o, to: "end" };
       if (o.to === "start" || o.to === "end") { const p = typeof o.parent === "string" ? o.parent : null; const len = (p ? block(p).content ?? [] : store.getState().docs[store.activeDocId].blocks).length; return k.ops.move({ ids: list, parent: p, index: o.to === "start" ? 0 : len }, i, label); }
       const target = typeof o.after === "string" ? o.after : typeof o.before === "string" ? o.before : err("cần after hoặc before (id khối đích) hoặc to: start|end");
       if (list.includes(target)) err("không chuyển khối tới cạnh chính nó");
       const loc = k.docOf(target);
       const parent = loc.parent?.id ?? null;
-      // Chỉ số trong danh sách cha sau khi bỏ các khối đang chuyển (moveBlocks tính như vậy)
-      const siblings = (loc.parent ? loc.parent.content! : store.getState().docs[loc.docId].blocks).filter((b) => !list.includes(b.id));
+      // moveBlocks nhận chỉ số TRƯỚC khi bỏ các khối đang chuyển (tự trừ phần đứng trước) → tính trên danh sách cha đầy đủ
+      const siblings = loc.parent ? loc.parent.content! : store.getState().docs[loc.docId].blocks;
       const at = siblings.findIndex((b) => b.id === target);
-      const r = k.ops.move({ ids: list, parent, index: typeof o.after === "string" ? at + 1 : at }, i, label);
+      const after = typeof o.after === "string";
+      const r = k.ops.move({ ids: list, parent, index: after ? at + 1 : at }, i, label);
+      // Kiểm kết quả thật: khối phải nằm đúng cạnh đích, không thì báo lỗi (không bao giờ ok giả)
+      const now = k.docOf(list[0]);
+      const row = now.parent ? now.parent.content! : store.getState().docs[now.docId].blocks;
+      const moved = row.findIndex((b) => b.id === list[0]), end = row.findIndex((b) => b.id === list[list.length - 1]), t = row.findIndex((b) => b.id === target);
+      if ((now.parent?.id ?? null) !== parent || (after ? moved !== t + 1 : end !== t - 1)) err("khối chưa tới đúng chỗ");
       return r;
     },
     "block.set"(o, i, label) {
       const list = ids(o);
       let last: CommandApplied | null = null;
       const notes: string[] = [];
-      for (const id of list) { last = setControl(block(id), o, i, label); if (last.note) notes.push(list.length > 1 ? `${id}: ${last.note}` : last.note); }
+      for (const id of list) {
+        // Ô riêng của khối không nhận (không theo khổ, không có kiểu rê chuột, chỉ nhận lựa chọn cố định) mà ô Kiểu dáng chung
+        // cùng tên làm được → dùng ô Kiểu dáng (người dùng cũng làm được như vậy trong tab Kiểu dáng)
+        try { last = setControl(block(id), o, i, label); }
+        catch (e) { try { last = setControl(block(id), o, i, label, "style"); } catch { throw e; } }
+        if (last.note) notes.push(list.length > 1 ? `${id}: ${last.note}` : last.note);
+      }
       return { ...last!, ids: list, note: notes.join("; ") };
     },
     "block.unwrap"(o, i, label) {
@@ -747,6 +892,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         if (o.remove !== undefined) lock.remove = o.remove;
         patch.lock = lock.move || lock.remove ? lock : undefined;
       }
+      // Mở khoá ("inner": null / false) trên khối không có khối con: không có gì bên trong để mở, bỏ qua
+      if ((o.inner === null || o.inner === false) && !before.content) o = { ...o, inner: undefined };
+      if (o.inner === false) o = { ...o, inner: null };
       if (o.inner !== undefined) {
         if (!before.content || !["all", "contentOnly", null].includes(o.inner)) err("khối hoặc kiểu khoá bên trong không hợp lệ");
         patch.templateLock = o.inner ?? undefined;
@@ -756,6 +904,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       store.setAttrs([before.id], patch);
       k.attrsChange(before.id, before, keys, label, i);
       return { ids: [before.id], kind: "attrs", keys };
+    },
+    // Gom các khối đang có vào một nhóm / khối cột (như chọn nhiều khối → Nhóm): giữ nguyên các khối, không chép lại
+    "block.wrap"(o, i, label) {
+      const list = ids(o);
+      const kind = /^(columns?|cot|2 cot|hai cot)$/.test(fold(str(o.block ?? o.type ?? o.into ?? "group"))) ? "columns" : "group";
+      const name = typeof (o.name ?? o.title) === "string" ? str(o.name ?? o.title).trim().slice(0, 80) : "";
+      const r = k.ops.wrap({ ids: list, block: kind, attrs: { ...(isObjLike(o.attrs) ? o.attrs : {}), ...(name ? { customName: name } : {}) } }, i, label);
+      return { ...r, note: `đã gom ${list.length} khối vào ${kind === "group" ? "nhóm" : "khối cột"}${name ? ` “${name}”` : ""} (id ${r.ids[0]})` };
     },
     "block.rename"(o, i, label) {
       if (typeof o.name !== "string") err("thiếu tên khối mới");
@@ -823,7 +979,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       };
       if (o.rules !== undefined && (!rules.length || rules.some((r) => !r || !Object.hasOwn(compare, r.op) || !Number.isFinite(r.value)))) err("điều kiện số không hợp lệ");
       const cells = new Map<string, BNode>();
-      const first = hasHeaderRow(t) && (o.header === false || rules.length) ? 1 : 0;
+      // Tô cả cột = các ô dữ liệu; dòng tiêu đề giữ nguyên trừ khi được nhờ rõ (header:true)
+      const alignOnly = isObjLike(o.marks) && Object.keys(o.marks as object).every((key) => key === "textAlign" || key === "align");
+      const first = hasHeaderRow(t) && (o.header === false || rules.length || (o.header !== true && !alignOnly)) ? 1 : 0;
       // Chỉ vài dòng ("giá của Trà đào"): row / rows = chữ ô đầu dòng hoặc số dòng, như các lệnh bảng khác
       const only = o.row !== undefined || Array.isArray(o.rows)
         ? new Set((Array.isArray(o.rows) ? o.rows : [o.row]).map((r: unknown) => rowIndex(t, r, -1)))
@@ -848,20 +1006,31 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const values = markValues(marks0);
         return markText([...cells.values()].map((block) => ({ block, values })), o, i, label);
       }
-      const conditions = rules.map((rule) => ({ ...rule, values: markValues(rule.marks) }));
+      // "giá trên 100" trên cột giá tính bằng đồng (35.000 ₫…): người nói nghĩ theo nghìn đồng → 100.000
+      const nums = [...cells.values()].map((b) => price(cellText(b))).filter((n) => Number.isFinite(n) && n > 0);
+      const scale = nums.length && nums.every((n) => n >= 1000) && rules.every((r) => r.value > 0 && r.value < 1000) ? 1000 : 1;
+      const conditions = rules.map((rule) => ({ ...rule, value: rule.value * scale, values: markValues(rule.marks) }));
       const targets = [...cells.values()].flatMap((block) => {
         const number = price(cellText(block));
         const hit = conditions.find((rule) => compare[rule.op](number, rule.value));
         return hit ? [{ block, values: hit.values }] : [];
       });
-      return targets.length ? markText(targets, o, i, label)
-        : { ids: [t.id], kind: "attrs", note: "không có ô nào thỏa điều kiện" };
+      const scaled = scale > 1 ? `mốc hiểu theo nghìn đồng: ${conditions.map((r) => `${r.op} ${r.value.toLocaleString("vi-VN")}`).join(", ")}` : "";
+      if (!targets.length) return { ids: [t.id], kind: "attrs", note: ["không có ô nào thỏa điều kiện", scaled].filter(Boolean).join("; ") };
+      const r = markText(targets, o, i, label);
+      return scaled ? { ...r, note: [r.note, scaled].filter(Boolean).join("; ") } : r;
     },
     "text.set"(o, i, label) {
       if (typeof o.text !== "string") err("thiếu text");
       const target = block(o.id);
       if (["bulletList", "orderedList", "iconList"].includes(target.type)) err("chọn tên hoặc số của mục cần sửa trong danh sách");
       if (["table", "tableRow"].includes(target.type)) err("chọn dòng và cột của ô cần sửa trong bảng");
+      // Mục xổ ra / tab: chữ người dùng thấy là tên mục (summary / title), không phải nội dung bên trong
+      const nameKey = kindOf(target.type) === "container" ? ["summary", "title"].find((key) => typeof registry.get(target.type)?.attributes?.[key] === "object") : undefined;
+      if (nameKey) {
+        const r = k.ops.set({ id: target.id, attrs: { [nameKey]: o.text } }, i, label);
+        return { ...r, keys: [nameKey], note: `tên mới: “${short(o.text)}” (nội dung bên trong giữ nguyên)` };
+      }
       const id = writeText(target, o.text, label, i);
       return { ids: [id], kind: "attrs", keys: ["text"], typeText: true, note: `chữ mới: “${short(o.text)}”` };
     },
@@ -891,11 +1060,18 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const specs = markdownSpecs(str(o.markdown ?? o.text));
       if (!specs.length) err("thiếu markdown");
       const blocks = store.getState().docs[store.activeDocId].blocks;
-      const old = blocks.filter((b) => PROSE.has(b.type));
-      const first = old.length ? blocks.indexOf(old[0]) : blocks.length;
+      let old = blocks.filter((b) => PROSE.has(b.type));
+      // Bài mới chỉ có khung (tiêu đề, chưa có đoạn chữ): viết TIẾP dưới khung, không xoá tiêu đề người dùng đã đặt
+      const shell = old.length > 0 && old.every((b) => b.type === "heading");
+      // Tiêu đề đầu bài giữ nguyên khi bản mới không mở bằng chính tiêu đề đó
+      const lead = old[0]?.type === "heading" && blocks.indexOf(old[0]) === 0 && specs[0]?.type !== "heading" ? old[0] : null;
+      if (shell) old = [];
+      else if (lead) old = old.slice(1);
+      const first = shell ? blocks.length : old.length ? blocks.indexOf(old[0]) : lead ? 1 : blocks.length;
       if (old.length) k.ops.remove({ ids: old.map((b) => b.id) }, i, label);
       const ids = specs.map((sp, n) => k.ops.insert({ parent: null, index: first + n, block: spec(sp) }, i, label).ids[0]);
-      return { ids, kind: "insert", typeText: true, note: `đã viết lại thân bài: ${ids.length} khối (giữ ${blocks.length - old.length} khối ảnh/bảng/khác)` };
+      const kept = blocks.length - old.length;
+      return { ids, kind: "insert", typeText: true, note: shell ? `đã viết ${ids.length} khối dưới tiêu đề có sẵn` : `đã viết lại thân bài: ${ids.length} khối (giữ ${kept} khối${lead ? " gồm tiêu đề đầu bài" : ""})` };
     },
     "section.write"(o, i, label) {
       const specs = markdownSpecs(str(o.markdown ?? o.text));
@@ -926,6 +1102,29 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const at = (nt.content ?? []).findIndex((x) => !old.has(x.id));
         const notes = fill(nt.content![at].content ?? [], texts);
         return `dòng ${at + 1}: ${rowLine(fresh(t.id), at)}${notes.length ? " — " + notes.join("; ") : ""}`;
+      });
+    },
+    // Sắp xếp dòng theo một cột (giá tăng / giảm, tên A→Z): đổi chỗ cả dòng, ô và định dạng đi theo; dòng tiêu đề đứng yên
+    "table.sort"(o, i, label) {
+      return tableEdit(o, i, label, (t, docId) => {
+        const column = colIndex(t, o.column ?? o.by, -1);
+        if (column < 0) err("thiếu cột để sắp xếp");
+        const rows = t.content ?? [];
+        const head = hasHeaderRow(t) ? 1 : 0;
+        if (rows.slice(head).some((r) => (r.content ?? []).some((c) => Number(c.attrs.rowspan ?? 1) > 1))) err("bảng có ô gộp theo dòng: tách ô trước khi sắp xếp");
+        const desc = /^(desc|giam|giam dan|z a|cao xuong thap|lon xuong nho|descending)$/.test(fold(str(o.order ?? o.dir ?? "asc")));
+        const body = rows.slice(head).map((r, n) => ({ r, n, text: cellText(cellAt(t, head + n, column)?.node ?? r) }));
+        const numeric = body.filter((x) => x.text.trim()).every((x) => Number.isFinite(price(x.text)));
+        const collator = new Intl.Collator(k.lang.startsWith("vi") ? "vi" : "en", { sensitivity: "base", numeric: true });
+        const sorted = [...body].sort((a, b) => {
+          if (!a.text.trim() || !b.text.trim()) return (a.text.trim() ? 0 : 1) - (b.text.trim() ? 0 : 1) || a.n - b.n; // ô trống xuống cuối
+          const d = numeric ? price(a.text) - price(b.text) : collator.compare(a.text, b.text);
+          return (desc ? -d : d) || a.n - b.n;
+        });
+        if (sorted.every((x, n) => x.n === n)) return "bảng đã đúng thứ tự này";
+        const next = [...rows.slice(0, head), ...sorted.map((x) => x.r)];
+        store.commit(docId, mapBlock(store.getState().docs[docId].blocks, t.id, (x) => ({ ...x, content: next })), { select: undefined });
+        return `đã sắp ${sorted.length} dòng theo cột ${column + 1} (${desc ? "giảm dần" : "tăng dần"}): ${sorted.map((x) => short(rowLine(t, head + x.n), 24)).join(" / ")}`;
       });
     },
     "table.remove_row"(o, i, label) {
@@ -1068,7 +1267,19 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         return { ...r, note: `danh sách có ${next.length} mục` };
       }
       let parent = list, index = list.content?.length ?? 0;
-      if (o.before !== undefined) { const x = itemOf(list, o.before); parent = x.list; index = x.index; }
+      // Mục con của một mục ("thêm con của Pudding"): vào danh sách con của mục đó (chưa có thì tạo, cùng kiểu danh sách)
+      const under = o.under ?? o.parentItem ?? o.child_of ?? o.childOf;
+      if (under !== undefined) {
+        const x = itemOf(list, under);
+        const sub = subList(x.item);
+        if (!sub) {
+          const r = k.ops.insert({ parent: x.item.id, index: x.item.content?.length ?? 1, block: { type: x.list.type, children: texts.map((text) => ({ type: "listItem", children: [{ type: "paragraph", text }] })) } }, i, label);
+          const made = store.block(r.ids[0])?.content?.map((c) => c.id) ?? r.ids;
+          return { ids: made, kind: "insert", note: `mục con của “${short(textOfBlock(x.item), 30)}”: ${texts.map((t) => short(t, 40)).join(" | ")}` };
+        }
+        parent = sub; index = sub.content?.length ?? 0;
+      }
+      else if (o.before !== undefined) { const x = itemOf(list, o.before); parent = x.list; index = x.index; }
       else if (o.after === 0 || o.after === "start") index = 0;
       else if (o.after !== undefined && o.after !== "last") { const x = itemOf(list, o.after); parent = x.list; index = x.index + 1; }
       const made: string[] = [];
@@ -1135,5 +1346,7 @@ export function commandTargets(o: Record<string, unknown>): string[] {
     ? ["id", "table", "list", "cell"]
     : ["id", "after", "before", "parent", "target", "anchor", ...(name === "block.copy_style" ? ["source"] : [])];
   return keys.map((key) => o[key]).concat(Array.isArray(o.ids) ? o.ids : [])
-    .filter((x): x is string => typeof x === "string" && !!x && x !== "last" && x !== "start" && x !== "end" && x !== "header");
+    .filter((x): x is string => typeof x === "string" && !!x && x !== "last" && x !== "start" && x !== "end" && x !== "header" && !PREV_REF.test(x.trim()));
 }
+/** "__PREV__" / "$prev": khối vừa thêm trong lượt (lệnh tự tra lúc chạy). */
+const PREV_REF = /^(_*prev(ious)?_*|\$prev|\$last|last_?inserted|_*new_*|\$new)$/i;

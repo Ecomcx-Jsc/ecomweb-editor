@@ -38,7 +38,7 @@ export type AiOp = Base & (
 export const AI_OP_NAMES = ["insert", "move", "remove", "set", "style", "text", "wrap", "duplicate", "transform", "variation", "blockStyle", "layout", "bind", ...AI_COMMAND_NAMES] as const;
 export const AI_MAX_OPS = 30;
 /** Thuộc tính chung mọi khối (không cần khai trong attributes). */
-const COMMON_ATTRS = ["anchor", "className", "blockStyle", "align"];
+const COMMON_ATTRS = ["anchor", "className", "blockStyle", "align", "customName"];
 
 export type AiChangeKind = "insert" | "move" | "attrs" | "remove";
 export interface AiChange {
