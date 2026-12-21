@@ -56,6 +56,8 @@ export interface AiChange {
   /** Tên các thuộc tính đổi (để mở đúng ô / tab). */
   keys: string[];
   status: "pending" | "kept" | "discarded";
+  /** Lần chạy (mỗi lần gọi runAiOps của phiên) đã tạo thay đổi này — "change.undo" trả lại đúng lần trước. */
+  run?: number;
 }
 
 export interface AiStepEvent { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string }
@@ -101,6 +103,8 @@ export class AiSession {
   changes: AiChange[] = [];
   private listeners = new Set<() => void>();
   mark = 0;
+  /** Số lần chạy lệnh AI trong phiên (đánh dấu thay đổi theo lần). */
+  runs = 0;
   skipped: AiRunResult["skipped"] = [];
   /** Khôi phục một thay đổi (vạch "Đã xoá · Khôi phục"); duyệt gán. */
   restore?: (ch: AiChange) => void;
@@ -158,7 +162,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     const key = `${c.kind}:${c.blockId}`;
     const hit = session.changes.find((x) => x.key === key && x.status === "pending");
     if (hit) { hit.keys = [...new Set([...hit.keys, ...(c.keys ?? [])])]; hit.label = c.label || hit.label; return hit; }
-    const ch: AiChange = { ...c, key, keys: c.keys ?? [], status: "pending", opIndex };
+    const ch: AiChange = { ...c, key, keys: c.keys ?? [], status: "pending", opIndex, run: session.runs };
     // Khối do AI vừa chèn rồi sửa tiếp: vẫn là "thêm", không thêm dấu "thuộc tính"
     if (c.kind === "attrs" && session.changes.some((x) => x.kind === "insert" && x.blockId === c.blockId && x.status === "pending")) return null;
     session.changes.push(ch);
@@ -600,6 +604,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   store.breakMerge();
   const mark = store.historyMark();
   if (!session.changes.length) session.mark = mark;
+  const run = ++session.runs;
   let applied = 0, aborted = false;
   const results: AiOpResult[] = [];
   fx?.begin?.(total, session, opts.signal);
@@ -609,6 +614,23 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     for (let i = 0; i < total; i++) {
       if (opts.signal?.aborted) { aborted = true; break; }
       if (fx?.gate && (await fx.gate()) === "stop") { aborted = true; break; }
+      // "Thôi / để lại / như cũ" ngay sau một lượt AI sửa: trả lại đúng các thay đổi còn chờ duyệt của lần chạy trước (như bấm Bỏ từng chỗ)
+      const raw = list[i] as Record<string, unknown> | null;
+      if (raw && typeof raw === "object" && (raw.op === "change.undo" || raw.cmd === "change.undo")) {
+        const label = typeof raw.label === "string" ? raw.label : "Hoàn tác thay đổi trước";
+        const earlier = session.pending.filter((c) => (c.run ?? 0) < run);
+        const last = Math.max(0, ...earlier.map((c) => c.run ?? 0));
+        const undo = (raw.all === true ? earlier : earlier.filter((c) => (c.run ?? 0) === last)).reverse();
+        if (!undo.length) { session.skipped.push({ index: i, label, reason: "không còn thay đổi nào của AI để trả lại" }); results.push({ index: i, ok: false, reason: "không còn thay đổi nào của AI để trả lại (đã giữ hoặc đã bỏ)" }); continue; }
+        const done = undo.filter((c) => revertChange(ctx, c));
+        for (const c of done) c.status = "discarded";
+        session.changes = session.changes.filter((c) => !done.includes(c));
+        if (!done.length) { results.push({ index: i, ok: false, reason: "khối đã bị sửa tiếp nên không trả lại được" }); continue; }
+        applied++;
+        results.push({ index: i, ok: true, note: `đã trả lại ${done.length} thay đổi: ${[...new Set(done.map((c) => c.label))].join("; ")}`, ids: done.map((c) => c.blockId) });
+        session.emit();
+        continue;
+      }
       const op = runner.normalize(list[i]);
       const label = (isObj(list[i]) && typeof (list[i] as { label?: unknown }).label === "string" ? (list[i] as { label: string }).label : undefined) || (ctx.labels?.lang === "en" ? "Edit block" : "Chỉnh sửa khối");
       const skip = (reason: string) => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };

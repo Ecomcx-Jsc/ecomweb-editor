@@ -21,7 +21,7 @@ import { inlineNodes } from "../core/markdown";
  */
 export const AI_COMMAND_NAMES = [
   "pattern.insert", "pattern.create", "block.action", "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
-  "block.wrap", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
+  "block.wrap", "change.undo", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
   "table.add_row", "table.remove_row", "table.sort", "table.add_column", "table.rename_column", "table.remove_column", "table.set_cell", "table.clear_cells", "table.merge", "table.split", "table.header_row",
   "list.add_item", "list.remove_item", "list.set_item", "list.indent", "list.outdent",
 ] as const;

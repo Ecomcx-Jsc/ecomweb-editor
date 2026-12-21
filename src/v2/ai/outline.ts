@@ -52,7 +52,13 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   const wantType = (b: BNode) => {
     const t = registry.get(b.type);
     const names = [b.type, t?.title ?? ""].map(fold).filter((x) => x.length > 2);
-    return names.some((n) => msg.includes(n)) || (b.type === "table" && /\bbang\b|\btable\b/.test(msg)) || (LISTS.has(b.type) && /danh sach|\blist\b|muc\b/.test(msg))
+    // "khối 2 cột" = cả hàng cột, không phải từng cột con
+    const manyCols = /\b(\d+|hai|ba|bon|nhieu) cot\b|\bcolumns\b/.test(msg);
+    if (b.type === "columns" && manyCols) return true;
+    if (b.type === "column" && manyCols) return false;
+    // Khớp theo ranh giới từ: "thanh" không phải "ảnh", "cotton" không phải "cột"
+    const said = (n: string) => new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(msg);
+    return names.some(said) || (b.type === "table" && /\bbang\b|\btable\b/.test(msg)) || (LISTS.has(b.type) && /danh sach|\blist\b|muc\b/.test(msg))
       || (b.type === "buttons" && /\bnut\b|button/.test(msg)) || (b.type === "image" && /\banh\b|hinh|image/.test(msg)) || (b.type === "heading" && /tieu de|heading/.test(msg));
   };
   const typeCount = new Map<string, number>();

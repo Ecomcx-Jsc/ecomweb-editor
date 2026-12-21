@@ -7,7 +7,7 @@ import { BlockTypeRegistry } from "../src/v2/core/registry";
 import { registerCoreBlocks } from "../src/v2/blocks";
 import { labelsV2 } from "../src/v2/labels";
 import { registerCoreBindingSources } from "../src/v2/core/bindings";
-import { revertChange, runAiOps, type AiRunResult } from "../src/v2/ai/run-ops";
+import { AiSession, revertChange, runAiOps, type AiRunResult } from "../src/v2/ai/run-ops";
 import { registerPattern, unregisterPattern } from "../src/shared/patterns";
 import { aiOutline } from "../src/v2/ai/outline";
 
@@ -433,4 +433,20 @@ test("table.mark theo dòng chỉ tô ô của dòng đó", async () => {
   assert.ok(B(store, "c10p").inline?.[0]?.marks?.some((m) => m.type === "bold"));
   assert.ok(B(store, "c30p").inline?.[0]?.marks?.some((m) => m.type === "bold"));
   assert.ok(!B(store, "c20p").inline?.[0]?.marks?.some((m) => m.type === "bold"));
+});
+
+test("change.undo: lượt sau trả lại đúng thay đổi của lượt AI trước (xoá → để lại)", async () => {
+  const { store, ctx } = setup();
+  const session = new AiSession();
+  await runAiOps(ctx, [{ op: "text.set", id: "h1", text: "Tiêu đề mới" }], {}, session);
+  const removed = await runAiOps(ctx, [{ op: "block.remove", id: "p4" }], {}, session);
+  assert.equal(removed.applied, 1);
+  assert.ok(!top(store).includes("p4"));
+  const back = await runAiOps(ctx, [{ op: "change.undo" }], {}, session);
+  assert.equal(back.results?.[0]?.ok, true);
+  assert.ok(top(store).includes("p4"));
+  // chỉ lần chạy trước: chữ tiêu đề của lần trước nữa vẫn giữ
+  assert.equal(inlineText(B(store, "h1").inline), "Tiêu đề mới");
+  const none = await runAiOps(ctx, [{ op: "change.undo" }], {}, new AiSession());
+  assert.equal(none.results?.[0]?.ok, false);
 });
