@@ -271,6 +271,8 @@ export function deviceOf(raw: unknown): "all" | "desktop" | "tablet" | "mobile" 
   if (!f || f === "all" || f === "base" || f === "moi kho" || f === "tat ca") return "all";
   return (DEVICE_WORDS[f] as "desktop" | "tablet" | "mobile" | undefined) ?? "all";
 }
+/** Giá trị trung tính cho khổ nhỏ khi chỉ đặt cho máy tính mà chưa có giá trị cũ (khổ nhỏ kế thừa máy tính nếu bỏ trống). */
+const NEUTRAL: Record<string, string> = { textAlign: "start", maxWidth: "none", textMaxWidth: "none", width: "auto", height: "auto", minHeight: "0", textTransform: "none", textDecoration: "none", fontStyle: "normal", letterSpacing: "normal", lineHeight: "normal" };
 const DEVICE_VI: Record<string, string> = { tablet: "máy tính bảng", mobile: "điện thoại", desktop: "máy tính" };
 
 // ---------------------------------------------------------------- bộ chạy lệnh
@@ -607,18 +609,22 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const map: Record<string, unknown> = isObjLike(current) && Object.keys(current as object).every((d) => ["base", "tablet", "mobile"].includes(d)) ? { ...(current as object) } : current === undefined ? {} : { base: current };
       let next: unknown = value;
       const notes: string[] = [];
+      const warns: string[] = [];
       if (control.perDevice && device !== "all") {
         const key = device === "desktop" ? "base" : device;
         if (value === undefined) delete map[key]; else map[key] = value;
         if (device === "desktop") {
           // Chỉ máy tính: tablet / điện thoại giữ đúng cái đang hiện
           const keep = (isObjLike(current) ? (current as any).base : current) ?? registry.get(b.type)?.attributes?.[control.key]?.default;
-          for (const d of ["tablet", "mobile"]) if (map[d] === undefined) { if (keep !== undefined) map[d] = keep; else notes.push(`${DEVICE_VI[d]} vẫn theo mặc định của giao diện`); }
+          for (const d of ["tablet", "mobile"]) if (map[d] === undefined) {
+            const k0 = keep ?? NEUTRAL[control.key];
+            if (k0 !== undefined) map[d] = k0; else warns.push(`${DEVICE_VI[d]} cũng nhận giá trị này (chưa có giá trị riêng để giữ)`);
+          }
         }
         next = Object.keys(map).length ? map : undefined;
       } else if (control.perDevice && device === "all" && isObjLike(current)) next = value; // mọi khổ: một giá trị chung
       const r = k.ops.set({ id: b.id, attrs: { [control.key]: next === undefined ? null : next } }, i, label);
-      return { ...r, tab: control.tab, note: `${control.label} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}${notes.length ? "; " + notes.join("; ") : ""}` };
+      return { ...r, tab: control.tab, note: `${control.label} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}${notes.length ? "; " + notes.join("; ") : ""}`, ...(warns.length ? { warnings: warns } : {}) };
     }
     // Trường Kiểu dáng
     if (device !== "all" && !RESPONSIVE.has(control.key) && control.key !== "hide") err(`“${control.label}” dùng chung mọi khổ màn hình, không đặt riêng cho ${DEVICE_VI[device]} được`);
@@ -638,6 +644,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const current = pathGet(style0, path);
     const baseNow = isObjLike(current) && ("base" in (current as object) || "tablet" in (current as object) || "mobile" in (current as object)) ? (current as any).base : current;
     const notes: string[] = [];
+    const warns: string[] = [];
     let r = k.ops.style({ id: b.id, device: device === "desktop" || device === "all" ? "base" : device, state, parts: { [control.key]: value ?? null } }, i, label);
     if (device === "all" && isObjLike(current) && ("tablet" in (current as object) || "mobile" in (current as object))) {
       // Mọi khổ: bỏ giá trị riêng của tablet / điện thoại để cả trang một màu
@@ -646,11 +653,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (device === "desktop") {
       for (const d of ["tablet", "mobile"]) {
         if (isObjLike(current) && (current as any)[d] !== undefined) continue;
-        if (baseNow !== undefined) r = k.ops.style({ id: b.id, device: d, state, parts: { [control.key]: baseNow } }, i, label);
-        else notes.push(`${DEVICE_VI[d]} vẫn theo mặc định của giao diện`);
+        const k0 = baseNow ?? (state ? undefined : NEUTRAL[control.key]);
+        if (k0 !== undefined) r = k.ops.style({ id: b.id, device: d, state, parts: { [control.key]: k0 } }, i, label);
+        else warns.push(`${DEVICE_VI[d]} cũng nhận giá trị này (chưa có giá trị riêng để giữ)`);
       }
     }
-    return { ...r, tab: control.tab, note: `${control.label}${state ? " (rê chuột)" : ""} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}${notes.length ? "; " + notes.join("; ") : ""}` };
+    return { ...r, tab: control.tab, note: `${control.label}${state ? " (rê chuột)" : ""} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}${notes.length ? "; " + notes.join("; ") : ""}`, ...(warns.length ? { warnings: warns } : {}) };
   };
 
   const markValues = (input: unknown, clear = false) => {
