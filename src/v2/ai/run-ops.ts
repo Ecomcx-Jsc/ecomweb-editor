@@ -621,7 +621,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         const earlier = session.pending.filter((c) => (c.run ?? 0) < run);
         const last = Math.max(0, ...earlier.map((c) => c.run ?? 0));
         const undo = (raw.all === true ? earlier : earlier.filter((c) => (c.run ?? 0) === last)).reverse();
-        if (!undo.length) { session.skipped.push({ index: i, label, reason: "không còn thay đổi nào của AI để trả lại" }); results.push({ index: i, ok: false, reason: "không còn thay đổi nào của AI để trả lại (đã giữ hoặc đã bỏ)" }); continue; }
+        if (!undo.length) { session.skipped.push({ index: i, label, reason: "không còn thay đổi nào của AI để trả lại" }); results.push({ index: i, ok: false, reason: "không còn thay đổi đang chờ duyệt để trả lại (đã giữ hoặc đã bỏ) — đặt lại đúng giá trị cũ (EARLIER VALUES) bằng lệnh thường" }); continue; }
         const done = undo.filter((c) => revertChange(ctx, c));
         for (const c of done) c.status = "discarded";
         session.changes = session.changes.filter((c) => !done.includes(c));
