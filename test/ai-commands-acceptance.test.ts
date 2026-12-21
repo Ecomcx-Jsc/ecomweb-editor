@@ -150,6 +150,7 @@ const T: Task[] = [
     check: (s, r) => { ok(r); const d = B(s, "cols").attrs.columnsDirection as any; assert.equal(d?.mobile, "column"); assert.equal(d?.base, undefined); } },
   { name: "mở khoá (inner null) trên khối không có con", cmds: [{ op: "block.lock", id: "p1", move: true, remove: true }, { op: "block.lock", id: "p1", move: false, remove: false, inner: null }],
     check: (s, r) => { ok(r, 0); ok(r, 1); assert.equal(B(s, "p1").attrs.lock, undefined); } },
+  { name: "căn chữ chỉ máy tính: dùng ô Kiểu dáng theo khổ, khổ nhỏ căn trái", cmds: [{ op: "block.set", id: "p1", control: "textAlign", value: "center", device: "desktop" }], check: (s, r) => { ok(r); assert.deepEqual((B(s, "p1").attrs.style as any)?.textAlign, { base: "center", tablet: "left", mobile: "left" }); } },
   { name: "chỉ máy tính, chưa có giá trị cũ: khổ nhỏ về trung tính (không kế thừa)", cmds: [{ op: "block.set", id: "p1", control: "textMaxWidth", value: "720px", device: "desktop" }], check: (s, r) => { ok(r); assert.deepEqual(B(s, "p1").attrs.textMaxWidth, { base: "720px", tablet: "none", mobile: "none" }); } },
   { name: "đệm viết tắt kiểu CSS → 4 cạnh", cmds: [{ op: "block.set", id: "p1", control: "padding", value: "0 0 16px 0" }], check: (s, r) => { ok(r); assert.match(JSON.stringify(B(s, "p1").attrs), /"top":"0","right":"0","bottom":"16px","left":"0"/); } },
   { name: "chèn khối cột rỗng → cảnh báo còn trống", cmds: [{ op: "block.insert", type: "columns" }], check: (s, r) => { ok(r); assert.match(String((r.results?.[0] as any)?.warnings?.[0]), /còn trống/); } },

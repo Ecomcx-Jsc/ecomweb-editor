@@ -272,7 +272,7 @@ export function deviceOf(raw: unknown): "all" | "desktop" | "tablet" | "mobile" 
   return (DEVICE_WORDS[f] as "desktop" | "tablet" | "mobile" | undefined) ?? "all";
 }
 /** Giá trị trung tính cho khổ nhỏ khi chỉ đặt cho máy tính mà chưa có giá trị cũ (khổ nhỏ kế thừa máy tính nếu bỏ trống). */
-const NEUTRAL: Record<string, string> = { textAlign: "start", maxWidth: "none", textMaxWidth: "none", width: "auto", height: "auto", minHeight: "0", textTransform: "none", textDecoration: "none", fontStyle: "normal", letterSpacing: "normal", lineHeight: "normal" };
+const NEUTRAL: Record<string, string> = { textAlign: "left", maxWidth: "none", textMaxWidth: "none", width: "auto", height: "auto", minHeight: "0", textTransform: "none", textDecoration: "none", fontStyle: "normal", letterSpacing: "normal", lineHeight: "normal" };
 const DEVICE_VI: Record<string, string> = { tablet: "máy tính bảng", mobile: "điện thoại", desktop: "máy tính" };
 
 // ---------------------------------------------------------------- bộ chạy lệnh
@@ -588,8 +588,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
     const c = findControl(list, name, state);
     if ("error" in c) err(c.error + (list.length ? "" : " (khối không có ô nào)"));
-    const control = c as AiControl;
     const device = deviceOf(o.device);
+    // Ô riêng của khối dùng chung mọi khổ mà lệnh nói một khổ: dùng ô cùng khoá ở Kiểu dáng (đặt riêng theo khổ được)
+    const control = device !== "all" && (c as AiControl).target === "attr" && !(c as AiControl).perDevice
+      ? list.find((x) => x.target === "style" && x.key === (c as AiControl).key && x.perDevice) ?? c as AiControl : c as AiControl;
     // "Ẩn trên khổ" = danh sách khổ; AI hay gửi value:true/false + device → cộng / bớt khổ đó vào cái đang có
     let raw = o.value;
     const flag = typeof raw === "boolean" ? raw : typeof raw === "string" && /^(true|false|an|hien|bat|tat|on|off|yes|no)$/.test(fold(raw)) ? /^(true|an|bat|on|yes)$/.test(fold(raw)) : null;
