@@ -951,3 +951,24 @@ test("căn giữa hàng nút gọi bằng layout.justify vẫn vào ô căn củ
   const r = await runAiOps({ store: t.store, registry }, [{ op: "block.set", id: row.id, control: "hoa van ky la", value: "x" }]);
   assert.match(r.results![0].reason!, /các ô có: .*align/);
 });
+
+test("chữ hàng tiêu đề màu trắng: nêu dòng không nêu cột = cả dòng, kể cả tiêu đề; nền đậm thì chữ tự đổi sang trắng", async () => {
+  const t = setup();
+  const colors = (r: number) => t.B("tb").content![r].content!.map((c) => JSON.stringify(c.content![0].inline ?? []).includes("#ffffff"));
+  ok(await runAiOps({ store: t.store, registry }, [{ op: "table.mark", table: "tb", rows: [1], marks: { color: "#ffffff" } }]));
+  assert.equal(colors(0).every(Boolean), true);
+  assert.equal(colors(1).some(Boolean), false);
+  const all = await runAiOps({ store: t.store, registry }, [{ op: "table.mark", table: "tb", marks: { color: "red" } }]);
+  assert.equal(all.results![0].ok, false);
+  ok(await runAiOps({ store: t.store, registry }, [{ op: "table.paint", table: "tb", rows: [1], background: "#1a597b" }]));
+  assert.equal(t.B("tb").content![0].content!.every((c) => (c.attrs.style as any).color.text === "#ffffff"), true);
+});
+
+test("đặt cỡ chữ đúng bằng cỡ trang đang hiện: vẫn làm được, không vỡ", async () => {
+  const t = setup([P("a", "A")]);
+  const el = { ownerDocument: { defaultView: { getComputedStyle: () => ({ getPropertyValue: () => "16px" }) }, documentElement: {} }, querySelectorAll: () => [] } as any;
+  // giống EditorUi: blockEl cần `this`
+  const ui = { canvas: el, blockEl(this: any) { return this.canvas; } };
+  const r = await runAiOps({ store: t.store, registry, ui }, [{ op: "block.set", id: "a", control: "fontSize", value: "16px" }], { fx: false });
+  assert.doesNotMatch(r.results![0].reason ?? "", /undefined/);
+});

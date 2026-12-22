@@ -73,7 +73,8 @@ export class EditorUi {
   openAiText: ((id: string, task?: AiTextRequest) => void) | null = null;
 
   /** Mở bảng Thuộc tính bên phải (AI mở đúng khối khi chỉnh thuộc tính); EditorShell gán. */
-  openInspector: (() => void) | null = null;
+  /** `show`: người dùng bấm để xem ô thiết lập → chuyển hẳn sang bảng đó, kể cả khi đang ở khung chat AI. */
+  openInspector: ((show?: boolean) => void) | null = null;
   /** Yêu cầu bảng Thuộc tính chuyển tab (AI mở đúng tab Cài đặt / Kiểu dáng / Nâng cao). */
   tabRequest: { tab: "settings" | "style" | "advanced"; n: number } | null = null;
   requestInspectorTab(tab: "settings" | "style" | "advanced") { this.tabRequest = { tab, n: (this.tabRequest?.n ?? 0) + 1 }; this.bump(); }

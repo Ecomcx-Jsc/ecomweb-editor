@@ -807,7 +807,7 @@ export async function revealControl(ui: EditorUi, blockId: string, key: string, 
     }
     ui.selectBlock?.(blockId);
     await frames(1);
-    ui.openInspector?.();
+    ui.openInspector?.(true);
     await frames(1);
     await inspectorOf(blockId);
     ui.requestInspectorTab(tab);

@@ -1379,8 +1379,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     "table.mark"(o, i, label) {
       const t = block(o.table ?? o.id, "bảng");
       if (t.type !== "table") err("khối này không phải bảng");
+      // Không nêu cột mà nêu dòng ("chữ hàng tiêu đề màu trắng") = cả dòng
+      const byRow = o.row !== undefined || Array.isArray(o.rows);
       const column = colIndex(t, o.column, -1);
-      if (column < 0) err("thiếu cột cần định dạng");
+      if (column < 0 && (!byRow || o.rules !== undefined)) err("thiếu cột cần định dạng");
       const rules: Array<{ op: string; value: number; marks: unknown }> = Array.isArray(o.rules) ? o.rules : [];
       const compare: Record<string, (a: number, b: number) => boolean> = {
         gt: (a, b) => a > b, lt: (a, b) => a < b, eq: (a, b) => a === b,
@@ -1390,16 +1392,18 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const cells = new Map<string, BNode>();
       // Tô cả cột = các ô dữ liệu; dòng tiêu đề giữ nguyên trừ khi được nhờ rõ (header:true)
       const alignOnly = isObjLike(o.marks) && Object.keys(o.marks as object).every((key) => key === "textAlign" || key === "align");
-      const first = hasHeaderRow(t) && (o.header === false || rules.length || (o.header !== true && !alignOnly)) ? 1 : 0;
       // Chỉ vài dòng ("giá của Trà đào"): row / rows = chữ ô đầu dòng hoặc số dòng, như các lệnh bảng khác
-      const only = o.row !== undefined || Array.isArray(o.rows)
+      const only = byRow
         ? new Set((Array.isArray(o.rows) ? o.rows : [o.row]).map((r: unknown) => rowIndex(t, r, -1)))
         : null;
       if (only?.has(-1)) err("thiếu dòng cần định dạng");
+      const first = hasHeaderRow(t) && !only?.has(0) && (o.header === false || rules.length || (o.header !== true && !alignOnly)) ? 1 : 0;
       for (let row = first; row < (t.content?.length ?? 0); row++) {
         if (only && !only.has(row)) continue;
-        const cell = cellAt(t, row, column);
-        if (cell) cells.set(cell.node.id, cell.node);
+        for (let at = column < 0 ? 0 : column; at <= (column < 0 ? tableSize(t).cols - 1 : column); at++) {
+          const cell = cellAt(t, row, at);
+          if (cell) cells.set(cell.node.id, cell.node);
+        }
       }
       if (!rules.length) {
         // Căn chữ cả cột (giống chọn các ô rồi bấm căn): là ô Kiểu dáng của chữ trong ô, không phải định dạng cụm chữ
@@ -1763,7 +1767,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           const own = hexColor(str(pathGet(now().attrs.style, "color.text")));
           const base = bases[index];
           const want = fg ?? (texts || (bg && !(own && contrast(base, own) >= 4.5))
-            ? distinctColor(preferredText ?? "#1f2937", value => contrast(base, value) >= 4.5, n) : undefined);
+            ? distinctColor(preferredText ?? (contrast(base, "#1f2937") >= 4.5 ? "#1f2937" : "#ffffff"), value => contrast(base, value) >= 4.5, n) : undefined);
           if (want) apply(now(), { slot: "style", path: "color.text" }, want, "all", label, i, "style", "");
         }
       }

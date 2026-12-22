@@ -910,7 +910,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             else if (changed) {
               // Lệnh sau trong đợt còn làm tiếp trên khối này (vd đặt kiểu chú thích rồi mới thêm chú thích) → giữ, chỉ nhắc
               const later = list.slice(i + 1).some((next) => isObj(next) && commandTargets(next).some((id) => targets.includes(id)));
-              if (alreadyShows(ctx.ui?.blockEl, act, targets)) res.note = [res.note, "trang vốn đã hiện đúng giá trị này, nay đặt hẳn cho khối"].filter(Boolean).join("; ");
+              if (alreadyShows(ctx.ui?.blockEl && ((id) => ctx.ui.blockEl(id)), act, targets)) res.note = [res.note, "trang vốn đã hiện đúng giá trị này, nay đặt hẳn cho khối"].filter(Boolean).join("; ");
               else if (later) (res.warnings ??= []).push(NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"]);
               else {
                 changed = false; unseen = true;
