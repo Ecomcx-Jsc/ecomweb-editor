@@ -28,6 +28,7 @@ import { useMsgs } from "../i18n";
 import { changedKeys, commitAttrs, hiddenLocs, projectAttrs } from "./one-home";
 import { HiddenLocs } from "./one-home-context";
 import { DeviceBar } from "./device-bar";
+import { PANEL_ORDER } from "./panel-order";
 import { Checkbox, Select, TextInput, Textarea } from "../../kit";
 
 // Nền của Nhóm / Cột nằm ở tab Kiểu dáng như bộ khối lớn; ảnh bìa: nền là nội dung chính nên ở Cài đặt
@@ -123,15 +124,20 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {/* Khối chứa: Nền là mục đầu của tab Kiểu dáng (như bộ khối lớn) */}
               {single && BG_FIRST.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
-              {single && (first.type === "group" || first.type === "columns") && <DividerSection key={`d${first.id}`} attrs={view} setAttrs={setAttrs} />}
               <StyleTab type={first.type} style={view.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="style"
                 variants={variants.length ? variants : undefined} variant={(view.blockStyle as string) ?? null} onVariantChange={(v) => setAttrs({ blockStyle: v ?? undefined })}
                 parts={hasParts}
                 lead={single && <>
-                  <PartsSections blockId={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />
-                  <BlockStyleSections type={first.type} attrs={view} setAttrs={setAttrs} device={device} legacyOnly={hasParts} />
+                  {(() => {
+                    // Thứ tự phần / mục riêng của khối theo panel-order (bảng: màu của cả bảng đứng trước từng loại ô)
+                    const parts = <PartsSections key="parts" blockId={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />;
+                    const own = <BlockStyleSections key="own" type={first.type} attrs={view} setAttrs={setAttrs} device={device} legacyOnly={hasParts} />;
+                    return PANEL_ORDER[first.type]?.blockFirst ? [own, parts] : [parts, own];
+                  })()}
                   {!BG_IN_SETTINGS.has(first.type) && !BG_FIRST.has(first.type) && (styleGroups(first.type, type).has("background") || !!(view.style as { background?: unknown } | undefined)?.background) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
                 </>} />
+              {/* Đường chia ít dùng: đứng sau màu và viền */}
+              {single && (first.type === "group" || first.type === "columns") && <DividerSection key={`d${first.id}`} attrs={view} setAttrs={setAttrs} />}
               {single && <PluginPanels type={first.type} attrs={view} setAttrs={setAttrs} tab="style" />}
             </div>
           ) : (

@@ -23,7 +23,7 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Nội dung bài viết.");
     await insp(page).getByRole("tab", { name: "Kiểu dáng" }).click();
-    const typo = insp(page).locator(".ecx-style-section").first();
+    const typo = insp(page).locator(".ecx-style-section", { hasText: "Kiểu chữ" }).first();
     await typo.getByRole("radio", { name: "Lớn", exact: true }).click();
     await insp(page).getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
     // Đổi khổ vẽ lại bảng phải trong ~300ms (khung soạn đổi cỡ liên tục): chờ đứng yên rồi mới bấm (WebKit chạy song song hay bấm trượt lúc này)
@@ -161,7 +161,6 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Nội dung bài viết.");
     await insp(page).getByRole("tab", { name: "Kiểu dáng" }).click();
-    await insp(page).getByRole("button", { name: "Màu", exact: true }).click();
     await insp(page).getByRole("button", { name: "Chữ Mặc định" }).click();
     await insp(page).getByRole("button", { name: "Chữ: accent" }).click();
     const btn = insp(page).getByRole("button", { name: "Chữ accent" });

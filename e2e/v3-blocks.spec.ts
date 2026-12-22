@@ -98,7 +98,7 @@ test.describe("v3: sửa lỗi bảng bên phải (báo cáo 13, mục 1)", () =
     expect((await find(page, "tabs")).attrs.initial).toBe(2);
     // ô rời mà phần chưa thay: khoảng giữa tiêu đề tab vẫn còn ở Kiểu dáng
     await tab(page, "Kiểu dáng");
-    await insp(page).getByRole("button", { name: "Tabs · tuỳ chọn khác" }).click();
+    await insp(page).getByRole("button", { name: "Tab · tuỳ chọn khác" }).click();
     await expect(insp(page).getByText("Khoảng giữa tiêu đề")).toHaveCount(1);
   });
 
@@ -107,7 +107,7 @@ test.describe("v3: sửa lỗi bảng bên phải (báo cáo 13, mục 1)", () =
     await expect(insp(page).getByText("Mở nhiều mục cùng lúc")).toBeVisible();
     await expect(insp(page).getByText("multiple", { exact: true })).toHaveCount(0);
     await tab(page, "Kiểu dáng");
-    await insp(page).getByRole("button", { name: "Accordion · tuỳ chọn khác" }).click();
+    await insp(page).getByRole("button", { name: "Mục mở / đóng · tuỳ chọn khác" }).click();
     await expect(insp(page).getByText("Khoảng giữa các mục")).toHaveCount(1);
   });
 
@@ -129,8 +129,8 @@ test.describe("v3: sửa lỗi bảng bên phải (báo cáo 13, mục 1)", () =
     await page.evaluate((x) => (window as any).__ecx.store.select([x]), btn.id);
     await tab(page, "Kiểu dáng");
     const i = insp(page);
-    if (await i.getByRole("radiogroup", { name: "Viết hoa chữ cái" }).count() === 0) await i.getByRole("button", { name: "Nút", exact: true }).click();
-    await i.getByRole("radiogroup", { name: "Viết hoa chữ cái" }).getByRole("radio").nth(1).click();
+    await i.getByRole("button", { name: "Thêm tuỳ chọn" }).first().click(); // viết hoa, giãn dòng: ô ít dùng của phần
+    await i.getByRole("radiogroup", { name: "Viết hoa" }).getByRole("radio").nth(1).click();
     await i.getByLabel("Giãn dòng").fill("2");
     const a = c.locator("a.ecx-button").first();
     await expect(a).toHaveCSS("text-transform", "uppercase");
@@ -163,8 +163,8 @@ test.describe("v3: sửa lỗi bảng bên phải (báo cáo 13, mục 1)", () =
     await page.evaluate((x) => (window as any).__ecx.store.select([x]), (await find(page, "button")).id);
     await tab(page, "Kiểu dáng");
     const i = insp(page);
+    await i.getByRole("button", { name: "Thêm tuỳ chọn" }).first().click(); // chữ chuyển màu: ô ít dùng
     const row = i.locator(".ecx-style-row", { hasText: "Chữ chuyển màu" }).first();
-    if (await row.count() === 0) await i.getByRole("button", { name: "Nút", exact: true }).click();
     await row.locator(".ecx-chip-swatch").last().click(); // tuỳ chỉnh: hai màu
     expect((await find(page, "button")).attrs.parts.button.style.textGradient).toMatch(/^linear-gradient\(/);
     await expect(c.locator("a.ecx-button").first()).toHaveCSS("background-clip", "text");
@@ -172,7 +172,6 @@ test.describe("v3: sửa lỗi bảng bên phải (báo cáo 13, mục 1)", () =
     await page.evaluate(() => (window as any).__ecx.store.insert("root", null, 0, [{ id: "g1", type: "group", attrs: {}, content: [{ id: "g1p", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "xem", marks: [{ type: "link", attrs: { href: "/x" } }] }] }] }], { select: true }));
     await page.evaluate(() => (window as any).__ecx.store.select(["g1"]));
     await tab(page, "Kiểu dáng");
-    await i.getByRole("button", { name: "Màu", exact: true }).click();
     await i.getByRole("button", { name: /^Màu liên kết/ }).click();
     await i.getByRole("button", { name: "Màu liên kết: accent" }).click();
     expect((await find(page, "group")).attrs.style.link).toEqual({ color: "accent" });
@@ -378,7 +377,7 @@ test("tabs: dọc, accordion trên điện thoại, icon + phụ đề của t�
     { id: "t1", type: "tab", attrs: { title: "Một" }, content: [{ id: "tp1", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "nội dung một" }] }] },
     { id: "t2", type: "tab", attrs: { title: "Hai" }, content: [{ id: "tp2", type: "paragraph", attrs: {}, inline: [{ type: "text", text: "nội dung hai" }] }] }] }], { focus: false }); s.select(["T"], { editing: null }); });
   await insp(page).getByRole("radio", { name: "Dọc" }).last().click();
-  await insp(page).getByRole("checkbox", { name: "Thành accordion trên điện thoại" }).check();
+  await insp(page).getByRole("checkbox", { name: "Trên điện thoại: xếp dọc, bấm để mở" }).check();
   expect((await find(page, "tabs")).attrs).toMatchObject({ orientation: "vertical", mobileAccordion: true });
   const tabs = c.locator(".ecx-tabs.is-vertical.has-mobile-accordion");
   await expect(tabs).toBeVisible();
@@ -406,7 +405,7 @@ test("accordion: 2 cột, icon dấu cộng bên trái, thẻ tiêu đề, FAQ",
   await insp(page).getByRole("radio", { name: "2 cột" }).last().click();
   await insp(page).getByRole("radio", { name: "Dấu cộng" }).last().click();
   await insp(page).getByRole("radiogroup", { name: "Vị trí icon" }).getByRole("radio", { name: "Trái" }).click();
-  await insp(page).getByRole("checkbox", { name: /FAQ Schema/ }).check();
+  await insp(page).getByRole("checkbox", { name: /Báo cho Google/ }).check();
   await insp(page).getByRole("tab", { name: "Nâng cao" }).click(); // thẻ tiêu đề là ô kỹ thuật
   await insp(page).getByRole("radio", { name: "h3" }).click();
   expect((await find(page, "accordion")).attrs).toMatchObject({ columns: 2, icon: "plus", iconSide: "left", titleTag: "h3", faq: true });
@@ -632,9 +631,10 @@ test("liên kết trong đoạn văn: không gạch chân, rê chuột mới g�
   await i.getByRole("tab", { name: "Kiểu dáng" }).click();
   await i.getByRole("button", { name: "Liên kết", exact: true }).click();
   const sec = i.locator(".ecx-style-section", { hasText: "Liên kết" }).last();
-  await sec.getByRole("radiogroup", { name: "Trang trí" }).getByRole("radio").first().click();
+  await sec.getByRole("button", { name: "Thêm tuỳ chọn" }).click(); // gạch chữ: ô ít dùng ở trạng thái thường
+  await sec.getByRole("radiogroup", { name: "Gạch chữ" }).getByRole("radio").first().click();
   await sec.getByRole("tab", { name: "Rê chuột" }).click();
-  await sec.getByRole("radiogroup", { name: "Trang trí" }).getByRole("radio").nth(1).click();
+  await sec.getByRole("radiogroup", { name: "Gạch chữ" }).getByRole("radio").nth(1).click();
   expect((await find(page, "paragraph")).attrs.parts.link).toMatchObject({ style: { textDecoration: "none" }, hover: { textDecoration: "underline" } });
 });
 

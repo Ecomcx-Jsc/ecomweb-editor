@@ -5,7 +5,8 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { labelsLegacy, type EditorLabels } from "../../shared/labels";
 import { useEditor } from "../context";
-import { settled, shownValue } from "../canvas/rendered";
+import { SIDE_PATHS, sidesNow, useNow } from "./now";
+import { PANEL_ORDER } from "./panel-order";
 import { ColorInput } from "./color-field";
 import { GradientField } from "./layout-panel";
 import { MotionPanel } from "./motion-panel";
@@ -209,37 +210,35 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
   const onlyLift = !["border.width", "border.style", "border.color", "radius", "shadow"].some(vis);
   const fxOk = groups.has("effects") || ["gradient", "shadow", "aspectRatio", "position"].some((k) => style[k] !== undefined);
   // Ô chưa đặt: gợi ý đúng giá trị đang hiện trên trang (theme / mặc định), đọc lại sau khi khung soạn vẽ xong
-  const [now, setNow] = useState<Record<string, string | undefined>>({});
-  useEffect(() => {
-    let live = true;
-    const el = hvId ? hvUi.blockEl(hvId) : null;
-    void settled(el).then(() => { if (live) setNow(Object.fromEntries(["fontSize", "lineHeight", "letterSpacing"].map((k) => [k, shownValue(hvId ? hvUi.blockEl(hvId) : null, k)]))); });
-    return () => { live = false; };
-  }, [hvId, hvUi, raw, device]);
+  const now = useNow(() => (hvId ? hvUi.blockEl(hvId) : null), ["fontSize", "lineHeight", "letterSpacing", "radius", "border.width", "width", "minHeight", ...SIDE_PATHS("padding"), ...SIDE_PATHS("margin")], [hvId, hvUi, raw, device]);
+  const order = PANEL_ORDER[type] ?? {};
   const colorAt = (k: string, label: string) => vis(k) && <div key={k} data-ecx-key={k}>{dim(k, <ColorInput label={label} value={shown(k)} overrides={RESPONSIVE.has(k) ? overridesOf(rawOf(k), device) : undefined} onChange={(v) => set(k, v)} />)}</div>;
   const shadows = ["sm", "md", "lg", "xl", ...Object.keys(presets?.shadows ?? {}).filter((x) => !["sm", "md", "lg", "xl"].includes(x))];
   const shadowSelect = (value: string | undefined, onPick: (v: string | undefined) => void, label: string, none = true) => (
     <Select aria-label={label} value={value ?? ""} onChange={(e) => onPick(e.target.value || undefined)}>
-      <option value="">—</option>{none && <option value="none">{lt.none}</option>}
+      <option value="">{t.default}</option>{none && <option value="none">{lt.none}</option>}
       {shadows.map((x) => <option key={x} value={x}>{sizeName(x)}</option>)}
     </Select>
   );
+  const gradientOk = !groups.has("background") && fxOk && allow("gradient") && vis("gradient");
+  const textGradientOk = allow("textGradient") && vis("textGradient");
   const appearance = `${shown("fontWeight") ?? ""}${shown("fontStyle") === "italic" ? "i" : ""}`;
 
   // Khối chứa (Section, Hàng, Cột, Nhóm…): Màu / Nền / Viền lên trước, Kiểu chữ xuống sau — việc người dùng cần trước hết; khối chữ thì ngược lại
   const typographySection = (
-    show("typography", TYPO) && <Section title={t.style_typography} modified={has(TYPO)} onReset={() => reset(TYPO)} moreOpen={has(["fontFamily", "letterSpacing", "textDecoration", "textTransform", "textShadow", "writingMode"])}
+    show("typography", TYPO) && <Section title={t.style_typography} modified={has(TYPO)} onReset={() => reset(TYPO)} defaultOpen={container ? undefined : true} moreOpen={has(["lineHeight", "fontFamily", "letterSpacing", "textDecoration", "textTransform", "textShadow", "writingMode"])}
         more={<>
+          {row("lineHeight", t.style_lineHeight, <ValueInput label={t.style_lineHeight} value={get("lineHeight")} inherited={inherited("lineHeight")} check={ok("lineHeight")} placeholder={now.lineHeight ?? "1.5"} onCommit={(v) => set("lineHeight", v == null ? undefined : Number(v))} />)}
           {row("fontFamily", t.style_fontFamily,
             <Select value={shown("fontFamily") ?? ""} aria-label={t.style_fontFamily} onChange={(e) => set("fontFamily", e.target.value || undefined)}>
               <option value="">{t.default}</option>
               {fonts.map((f) => <option key={f} value={f}>{(t as unknown as Record<string, string>)[`font_${f}`] ?? f}</option>)}
             </Select>)}
           {row("letterSpacing", t.style_letterSpacing, <ValueInput label={t.style_letterSpacing} value={get("letterSpacing")} inherited={inherited("letterSpacing")} check={ok("letterSpacing")} placeholder={now.letterSpacing ?? "1px, 0.05em"} onCommit={(v) => set("letterSpacing", v)} />)}
-          {row("decoration", t.style_decoration, <Seg label={t.style_decoration} value={shown("textDecoration")} onChange={(v) => set("textDecoration", v)}
-            options={[["none", "—", t.none], ["underline", "U̲", t.underlineText], ["line-through", "S̶", t.strikeText]]} />)}
-          {row("transform", t.style_transform, <Seg label={t.style_transform} value={shown("textTransform")} onChange={(v) => set("textTransform", v)}
-            options={[["none", "—", t.none], ["uppercase", "AB", t.upper], ["lowercase", "ab", t.lower], ["capitalize", "Ab", t.capitalize]]} />)}
+          {row("decoration", t.style_decoration, <Seg text label={t.style_decoration} value={shown("textDecoration")} onChange={(v) => set("textDecoration", v)}
+            options={[["none", t.none, t.none], ["underline", "U̲", t.underlineText], ["line-through", "S̶", t.strikeText]]} />)}
+          {row("transform", t.style_transform, <Seg text label={t.style_transform} value={shown("textTransform")} onChange={(v) => set("textTransform", v)}
+            options={[["none", t.none, t.none], ["uppercase", "AB", t.upper], ["lowercase", "ab", t.lower], ["capitalize", "Ab", t.capitalize]]} />)}
           {row("writingMode", lt.writingMode, <Seg label={lt.writingMode} value={style.writingMode ?? "horizontal"} onChange={(v) => set("writingMode", v === "vertical" ? "vertical" : undefined)}
             options={[["horizontal", lt.wmHorizontal, lt.wmHorizontal], ["vertical", lt.wmVertical, lt.wmVertical]]} />)}
           {allow("textShadow") && !onlyAlign && vis("textShadow") && <TextShadowRow style={style} set={set} device={device} inheritedLabel={t.inherited} />}
@@ -247,7 +246,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
         {row("fontSize", t.style_fontSize, <>
           <Seg label={t.style_fontSize} value={get("fontSize")} onChange={(v) => set("fontSize", v)} options={sizes.map((v) => [v, sizeName(v), presets?.fontSizes?.[v] ? `${sizeName(v)} · ${presets.fontSizes[v]}` : sizeName(v)] as [string, string, string])} />
           {/* Cỡ tuỳ chỉnh: ô số + đơn vị + thanh kéo (preset chọn ở hàng trên; giá trị clamp() cũ hiện làm gợi ý) */}
-          <UnitInput label={`${t.style_fontSize}: ${t.custom}`} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} placeholder={inherited("fontSize") ?? now.fontSize?.replace("px", "")} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
+          <UnitInput label={`${t.style_fontSize}: ${t.custom}`} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} placeholder={inherited("fontSize")} now={now.fontSize} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
         </>)}
         {row("appearance", t.style_appearance,
           <Select value={appearance} aria-label={t.style_appearance} onChange={(e) => {
@@ -257,20 +256,12 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
             <option value="">{t.default}</option>
             {WEIGHTS.flatMap((w) => [<option key={w} value={w}>{t[`weight_${w}` as keyof EditorLabels]}</option>, <option key={`${w}i`} value={`${w}i`}>{t[`weight_${w}` as keyof EditorLabels]} {t.italicSuffix}</option>])}
           </Select>)}
-        {row("lineHeight", t.style_lineHeight, <ValueInput label={t.style_lineHeight} value={get("lineHeight")} inherited={inherited("lineHeight")} check={ok("lineHeight")} placeholder={now.lineHeight ?? "1.5"} onCommit={(v) => set("lineHeight", v == null ? undefined : Number(v))} />)}
         {row("textAlign", t.textAlign, <Seg label={t.textAlign} value={get("textAlign")} onChange={(v) => set("textAlign", v)}
           options={[["left", AlignLeft, t.alignLeft], ["center", AlignCenter, t.alignCenter], ["right", AlignRight, t.alignRight], ["justify", AlignJustify, t.alignJustify]]} />)}
       </Section>
   );
   return (
     <div className="ecx-style-tab">
-      {part !== "advanced" && hvId && (
-        <label className="ecx-check-row ecx-hover-preview-toggle">
-          <input type="checkbox" role="switch" className="ecx-switch" checked={hvUi.previewHoverId === hvId} onChange={(e) => hvUi.setPreviewHover(e.target.checked ? hvId : null)} />
-          <span>{lt.hoverPreview}</span>
-        </label>
-      )}
-
       {part !== "advanced" && variants && variants.length > 0 && (
         <div className="ecx-style-row">
           <span className="ecx-field-label">{t.blockVariant}</span>
@@ -283,11 +274,13 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
         </div>
       )}
 
-      {parts && lead}
+      {(parts || order.blockFirst) && lead}
 
-      {!container && typographySection}
-
-      {show("color", ["color", "textGradient", "link"]) && <Section title={t.style_color} modified={has(["color", "textGradient", "link", "hover.color"])} onReset={() => reset(["color", "textGradient", "link", "hover.color"])}>
+      {show("color", ["color", "textGradient", "link"]) && <Section title={t.style_color} modified={has(["color", "textGradient", "link", "hover.color"])} onReset={() => reset(["color", "textGradient", "link", "hover.color"])} defaultOpen={order.openColor ? true : undefined}
+        moreOpen={has([...(gradientOk ? ["gradient"] : []), ...(textGradientOk ? ["textGradient"] : [])])} more={colorState === "normal" && (gradientOk || textGradientOk) ? <>
+          {gradientOk && <Row k="gradient" label={lt.gradient} device={device} overrides={overridesOf(rawOf("gradient"), device)} onReset={has(["gradient"]) ? () => reset(["gradient"]) : undefined}>{dim("gradient", <GradientField value={shown("gradient")} onChange={(v) => set("gradient", v)} />)}</Row>}
+          {textGradientOk && <Row k="textGradient" label={t.style_textGradient} device={device} overrides={overridesOf(rawOf("textGradient"), device)} onReset={has(["textGradient"]) ? () => reset(["textGradient"]) : undefined}>{dim("textGradient", <GradientField value={shown("textGradient")} onChange={(v) => set("textGradient", v)} />)}</Row>}
+        </> : undefined}>
         <StateTabs show={hoverOk} value={colorState} onChange={setColorState}>
         {hoverOk && colorState === "hover" ? <>
           {colorAt("hover.color.text", t.style_text)}
@@ -297,8 +290,6 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           {colorAt("color.text", t.style_text)}
           {/* Khối có ô Nền: màu nền / nền chuyển màu sửa ở đó (một chỗ) */}
           {!groups.has("background") && colorAt("color.background", t.style_background)}
-          {!groups.has("background") && fxOk && allow("gradient") && vis("gradient") && <Row k="gradient" label={lt.gradient} device={device} overrides={overridesOf(rawOf("gradient"), device)} onReset={has(["gradient"]) ? () => reset(["gradient"]) : undefined}>{dim("gradient", <GradientField value={shown("gradient")} onChange={(v) => set("gradient", v)} />)}</Row>}
-          {allow("textGradient") && vis("textGradient") && <Row k="textGradient" label={t.style_textGradient} device={device} overrides={overridesOf(rawOf("textGradient"), device)} onReset={has(["textGradient"]) ? () => reset(["textGradient"]) : undefined}>{dim("textGradient", <GradientField value={shown("textGradient")} onChange={(v) => set("textGradient", v)} />)}</Row>}
           {/* Khối chứa: màu liên kết của nội dung bên trong (Đoạn / Tiêu đề có mục Liên kết riêng) */}
           {container && allow("link") && colorAt("link.color", t.style_link)}
           {container && !hoverOk && allow("linkHover") && colorAt("link.hover", t.style_linkHover)}
@@ -306,32 +297,41 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
         </StateTabs>
       </Section>}
 
-      {!parts && lead}
+      {!container && typographySection}
+
+      {!(parts || order.blockFirst) && lead}
 
       {show("spacing", SPACING) && <Section title={t.style_spacing} modified={has(SPACING)} onReset={() => reset(SPACING)}>
-        {allow("padding") && vis("padding") && <div data-ecx-key="padding"><SpacingControl kind="padding" device={device} overrides={overridesOf(style.padding, device)} onReset={has(["padding"]) ? () => reset(["padding"]) : undefined} label={t.style_padding} steps={spaces} value={get("padding")} inherited={inherited("padding")} onChange={(v) => set("padding", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} /></div>}
-        {allow("margin") && vis("margin") && <div data-ecx-key="margin"><SpacingControl kind="margin" device={device} overrides={overridesOf(style.margin, device)} onReset={has(["margin"]) ? () => reset(["margin"]) : undefined} label={t.style_margin} steps={spaces} value={get("margin")} inherited={inherited("margin")} onChange={(v) => set("margin", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} /></div>}
+        {allow("padding") && vis("padding") && <div data-ecx-key="padding"><SpacingControl kind="padding" device={device} overrides={overridesOf(style.padding, device)} onReset={has(["padding"]) ? () => reset(["padding"]) : undefined} label={t.style_padding} steps={spaces} value={get("padding")} now={sidesNow(now, "padding")} inherited={inherited("padding")} onChange={(v) => set("padding", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} /></div>}
+        {allow("margin") && vis("margin") && <div data-ecx-key="margin"><SpacingControl kind="margin" device={device} overrides={overridesOf(style.margin, device)} onReset={has(["margin"]) ? () => reset(["margin"]) : undefined} label={t.style_margin} steps={spaces} value={get("margin")} now={sidesNow(now, "margin")} inherited={inherited("margin")} onChange={(v) => set("margin", v)} labels={{ vertical: ct.vertical, horizontal: ct.horizontal, top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft, link: t.linkSides, unlink: t.unlinkSides }} /></div>}
       </Section>}
 
       {/* Cấu trúc: kích thước khối (rộng, rộng tối đa, cao tối thiểu, tỉ lệ khung), khe giữa khối con */}
       {inPart("spacing") && allow("structure") && (groups.has("spacing") || has(STRUCTURE)) && <Section title={ct.structure} modified={has(STRUCTURE)} onReset={() => reset(STRUCTURE)} defaultOpen={has(STRUCTURE)}>
         {structure}
         {(["width", "maxWidth", "minHeight", ...(container ? ["gap" as const] : [])] as const).map((k) =>
-          row(k, t[`style_${k}`], <ValueInput label={t[`style_${k}`]} value={get(k)} inherited={inherited(k)} check={ok(k)} placeholder={k === "gap" ? "md, 24px" : "100%, 640px, 60vh"} onCommit={(v) => set(k, v)} />))}
+          row(k, t[`style_${k}`], <ValueInput label={t[`style_${k}`]} value={get(k)} inherited={inherited(k)} check={ok(k)} placeholder={(k === "width" || k === "minHeight" ? now[k] : undefined) ?? (k === "gap" ? "md, 24px" : "100%, 640px, 60vh")} onCommit={(v) => set(k, v)} />))}
         {container && ([["zIndex", -1, 9999], ["grow", 0, 10], ["order", -10, 10]] as const).map(([k, min, max]) =>
           row(k, ct[k], <TextInput type="number" min={min} max={max} step={1} aria-label={ct[k]} value={get(k) ?? ""} placeholder={inherited(k)}
             onChange={(e) => set(k, e.target.value === "" ? undefined : Number(e.target.value))} />))}
         {container && allow("order") && <p className="ecx-field-help">{ct.orderHelp}</p>}
         {fxOk && row("aspectRatio", lt.ratio,
           <Select aria-label={lt.ratio} value={style.aspectRatio ?? ""} onChange={(e) => set("aspectRatio", e.target.value || undefined)}>
-            <option value="">—</option>
+            <option value="">{t.default}</option>
             {["1/1", "4/3", "3/2", "16/9", "21/9", "3/4", "2/3", "9/16"].map((r) => <option key={r} value={r}>{r.replace("/", ":")}</option>)}
           </Select>)}
       </Section>}
 
       {inPart("border") && allow("border") && (groups.has("border") || fxOk || has(["border", "radius"]) || !!(style.hover?.border || style.hover?.shadow || style.hover?.lift)) && <Section title={t.style_border} modified={has(["border", "radius", "shadow", "hover.border", "hover.shadow", "hover.lift"])}
         onReset={() => reset(["border", "radius", "shadow", "hover.border", "hover.shadow", "hover.lift"])}
-        defaultOpen={has(["border", "radius", "shadow"])}>
+        defaultOpen={has(["border", "radius", "shadow"])}
+        moreOpen={has(["border.style", "shadow"])} more={hoverOk && (borderState === "hover" || onlyLift) ? undefined : <>
+          {(groups.has("border") || has(["border", "radius"])) && <>
+            {row("borderStyle", t.style_borderStyle, <Seg text label={t.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)}
+              options={[["solid", t.border_solid, t.border_solid], ["dashed", t.border_dashed, t.border_dashed], ["dotted", t.border_dotted, t.border_dotted], ["double", t.border_double, t.border_double]]} />)}
+          </>}
+          {fxOk && row("shadow", lt.shadow, shadowSelect(shown("shadow"), (v) => set("shadow", v), lt.shadow))}
+        </>}>
         <StateTabs show={hoverOk && !onlyLift} value={borderState} onChange={setBorderState}>
         {hoverOk && (borderState === "hover" || onlyLift) ? <>
           {colorAt("hover.border.color", t.style_borderColor)}
@@ -339,13 +339,10 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           <Checkbox data-ecx-key="hover.lift" checked={!!shown("hover.lift")} onChange={(e) => set("hover.lift", e.target.checked ? true : device !== "base" && effectiveValue(rawOf("hover.lift"), "base") ? false : undefined)} label={lt.lift} />
         </> : <>
           {(groups.has("border") || has(["border", "radius"])) && <>
-            {allow("borderWidth") && vis("border.width") && <FourInput label={t.style_borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={shown("border.width")} inherited={inherited("border.width")} device={device} overrides={overridesOf(rawOf("border.width"), device)} max={20} units={["px", "em", "rem"]} onReset={has(["border.width"]) ? () => reset(["border.width"]) : undefined} onChange={(v) => set("border.width", v)} />}
-            {row("borderStyle", t.style_borderStyle, <Seg label={t.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)}
-              options={[["solid", "—", t.border_solid], ["dashed", "- -", t.border_dashed], ["dotted", "···", t.border_dotted], ["double", "═", t.border_double]]} />)}
+            {allow("radius") && vis("radius") && <FourInput label={t.style_radius} corners keys={["topLeft", "topRight", "bottomRight", "bottomLeft"]} keyLabels={{ topLeft: ct.cornerTopLeft, topRight: ct.cornerTopRight, bottomRight: ct.cornerBottomRight, bottomLeft: ct.cornerBottomLeft }} value={shown("radius")} now={now.radius} inherited={inherited("radius")} device={device} overrides={overridesOf(rawOf("radius"), device)} max={60} units={["px", "%", "em", "rem"]} onReset={has(["radius"]) ? () => reset(["radius"]) : undefined} onChange={(v) => set("radius", v)} />}
+            {allow("borderWidth") && vis("border.width") && <FourInput label={t.style_borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={shown("border.width")} now={now["border.width"]} inherited={inherited("border.width")} device={device} overrides={overridesOf(rawOf("border.width"), device)} max={20} units={["px", "em", "rem"]} onReset={has(["border.width"]) ? () => reset(["border.width"]) : undefined} onChange={(v) => set("border.width", v)} />}
             {allow("borderColor") && colorAt("border.color", t.style_borderColor)}
-            {allow("radius") && vis("radius") && <FourInput label={t.style_radius} corners keys={["topLeft", "topRight", "bottomRight", "bottomLeft"]} keyLabels={{ topLeft: ct.cornerTopLeft, topRight: ct.cornerTopRight, bottomRight: ct.cornerBottomRight, bottomLeft: ct.cornerBottomLeft }} value={shown("radius")} inherited={inherited("radius")} device={device} overrides={overridesOf(rawOf("radius"), device)} max={60} units={["px", "%", "em", "rem"]} onReset={has(["radius"]) ? () => reset(["radius"]) : undefined} onChange={(v) => set("radius", v)} />}
           </>}
-          {fxOk && row("shadow", lt.shadow, shadowSelect(shown("shadow"), (v) => set("shadow", v), lt.shadow))}
         </>}
         </StateTabs>
       </Section>}
@@ -388,6 +385,13 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
             onChange={(e) => set("hide", e.target.checked ? [...(style.hide ?? []), d] : (style.hide ?? []).filter((x) => x !== d))} /> {t[`hide_${d}`]}</label>
         ))}
       </Section>}
+
+      {part !== "advanced" && hvId && (
+        <label className="ecx-check-row ecx-hover-preview-toggle">
+          <input type="checkbox" role="switch" className="ecx-switch" checked={hvUi.previewHoverId === hvId} onChange={(e) => hvUi.setPreviewHover(e.target.checked ? hvId : null)} />
+          <span>{lt.hoverPreview}</span>
+        </label>
+      )}
     </div>
   );
 }

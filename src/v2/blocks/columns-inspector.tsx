@@ -97,6 +97,21 @@ export function ColumnsInspector({ block, attrs, setAttrs }: BlockEditProps) {
   // Đặt rộng tối đa mà chưa có lề → lề trái / phải tự động để hàng nằm giữa (lề đã đặt thì giữ)
   const setRowMax = (v: string | undefined) => setAttrs({ style: normalizeStyle({ ...rowStyle, maxWidth: mapDevice(rowStyle.maxWidth as Responsive<string>, device, v), ...(v && !rowStyle.margin ? { margin: { base: { left: "auto", right: "auto" } } } : {}) }) ?? undefined });
 
+  // Cách xếp trên điện thoại chỉnh ngay ở khổ Máy tính (cùng thuộc tính với hình chọn bố cục khi đang ở khổ Điện thoại — ở đó ẩn hàng này)
+  const directions = attrs.columnsDirection as Responsive<string> | undefined;
+  const phone = atDevice<string>(directions, "mobile");
+  const stacks = attrs.stack !== false;
+  const phoneRow = device === "base" && n > 1 && (
+    <Row k="columnsDirection" key="phone" label={t.onPhone} onReset={phone ? () => setAttrs({ columnsDirection: withDevice(directions, "mobile", undefined) }) : undefined}>
+      <div role="radiogroup" aria-label={t.onPhone} className="ecx-seg is-text">
+        {([[stacks ? undefined : "column", t.stack], ["column-reverse", t.stackReverse], [stacks ? "row" : undefined, t.sideBySide]] as Array<[string | undefined, string]>).map(([v, name], i) => {
+          const on = phone === v || (stacks && v === undefined && phone === "column") || (!stacks && v === undefined && phone === "row");
+          return <button key={name} type="button" role="radio" aria-checked={on} tabIndex={on || i === 0 ? 0 : -1} className={cx("ecx-seg-btn", on && "is-active")} onClick={() => setAttrs({ columnsDirection: withDevice(directions, "mobile", v) })}>{name}</button>;
+        })}
+      </div>
+    </Row>
+  );
+
   return (
     <>
     <Section title={t.secLayout} defaultOpen>
@@ -121,7 +136,7 @@ export function ColumnsInspector({ block, attrs, setAttrs }: BlockEditProps) {
         </div>
         {device === "base" && !LAYOUTS[n]?.some((w) => same(widths, w)) && <p className="ecx-field-help">{t.custom}: {widths.map((x) => `${Math.round(x)}%`).join(" / ")}</p>}
       </Row>
-      {(["columnsGap", "columnsRowGap"] as const).map((k) => (
+      {([["columnsGap"], ["phone"], ["columnsRowGap"]] as const).map(([k]) => k === "phone" ? phoneRow : (
         <Row k={k} key={k} label={k === "columnsGap" ? t.gap : t.rowGap} device={device} onReset={gap(k) !== undefined ? () => setGap(k, undefined) : undefined}>
           <Seg label={k === "columnsGap" ? t.gap : t.rowGap} value={spaces.includes(gap(k) ?? "") ? gap(k) : undefined} onChange={(v) => setGap(k, v)}
             options={spaces.map((s) => [s, sizeName(s), sizeName(s)] as [string, string, string])} />

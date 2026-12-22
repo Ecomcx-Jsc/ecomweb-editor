@@ -115,7 +115,7 @@ const OWN: Record<string, OneHome[]> = {
       .map(([key, [name, p]]) => one(attr(key), part(name, p), style(`_.${key}`))),
     one(style("fontWeight"), part("cell", "fontWeight")),
   ],
-  tableOfContents: [...inherited("title", "fontFamily", "fontStyle")],
+  tableOfContents: [...inherited("title", "textAlign")],
   tabs: [
     ...legacy("panel", { padding: "tabsContentPadding" }),
     ...legacy("tab", { "color.background": "tabsTitleBg", "color.text": "tabsTitleColor", "active.color.text": "tabsActiveColor", "active.color.background": "tabsActiveBg" }),

@@ -21,6 +21,7 @@ for (let shard = 0; shard < SHARDS; shard++) test(`không có hai ô làm cùng 
     const VALUE: Record<string, unknown[]> = { color: ["#e53935"], length: ["37px"], gradient: ["linear-gradient(135deg, #1e88e5 0%, #e53935 100%)"], shadow: ["0 6px 18px rgba(0,0,0,.4)"], textShadow: ["2px 3px 4px #e53935"], boolean: [true] };
     const nest = (path: string, v: unknown) => path.split(".").reverse().reduce<unknown>((inner, key) => ({ [key]: inner }), v);
     const merge = (a: any, b: any): any => (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(b) ? Object.keys(b).reduce((o, key) => ({ ...o, [key]: merge(a[key], b[key]) }), { ...a }) : b);
+    const heading = () => ({ ...rows.find((r: any) => r.blockType === "heading").make().find((b: any) => b.type === "heading"), id: "one-home-h" });
     const same: Array<{ type: string; value: unknown; keys: string[]; labels: string[] }> = [];
     let tried = 0;
     for (const type of types) {
@@ -29,7 +30,8 @@ for (let shard = 0; shard < SHARDS; shard++) test(`không có hai ô làm cùng 
       for (const c of k.aiControls(registry, type)) {
         if (c.state || /^(motion|place|position|schedule|transform)\./.test(c.path ?? c.key)) continue;
         for (const value of c.kind === "enum" ? c.options ?? [] : VALUE[c.kind] ?? []) {
-          store.commit("root", row.make());
+          // Mục lục không có tiêu đề nào thì chỉ còn mỗi tên: cả khối và "tên" trông như một
+          store.commit("root", type === "tableOfContents" ? [...row.make(), heading()] : row.make());
           const attrs = store.block(id)?.attrs;
           if (!attrs) break;
           await frame();
