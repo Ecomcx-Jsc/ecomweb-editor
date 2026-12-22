@@ -121,6 +121,7 @@ export const STYLE_FIELDS: readonly FieldSpec[] = [
 
 /** Lá của BlockStyle không cần ô riêng cho AI — mỗi mục phải nói lý do (test phủ đọc). */
 export const STYLE_FIELD_EXCEPTIONS: Record<string, string> = {
+  force: "trình soạn tự ghi khi theme đè kiểu của khối (forceOverTheme), không phải ô người dùng hay AI đặt",
   "background.imageSet": "trình soạn tự ghi các cỡ ảnh khi chọn ảnh từ thư viện, không phải ô người dùng gõ",
 };
 

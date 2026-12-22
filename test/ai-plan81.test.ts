@@ -494,6 +494,25 @@ test("receipts say what really happened: contents of each column, text colour is
   assert.doesNotMatch(bold.note ?? "", /màu CHỮ/);
 });
 
+test("common ways a model phrases an edit do what was asked", async () => {
+  const { run, B, style, css } = setup();
+  ok(await run({ op: "block.set", ids: ["p1", "p2"], control: "color.text", colors: "auto" }));
+  assert.ok(style("p1").color.text && style("p2").color.text && style("p1").color.text !== style("p2").color.text);
+  assert.equal((await run({ op: "block.set", id: "p1", control: "color.text" })).results[0].ok, false);
+  assert.ok(style("p1").color.text);
+  ok(await run({ op: "block.set", id: "p1", control: "margin", value: { top: "4px" } }));
+  ok(await run({ op: "block.set", ids: ["p1", "p2"], control: "margin", value: { bottom: "16px" } }));
+  assert.deepEqual(style("p1").margin, { top: "4px", bottom: "16px" });
+  assert.match(css("p2"), /margin-bottom: ?16px/);
+  ok(await run({ op: "block.set", id: "bt", control: "shadow", value: "#ff69b4" }, { op: "block.set", id: "bt", control: "text", value: "Đặt" }));
+  const size = await run({ op: "block.set", id: "bt", control: "shadow", value: "lg" });
+  assert.match(size.results[0].warnings!.join(), /màu bóng đặt trước đó đã mất/);
+  ok(await run({ op: "block.set", id: "bt", control: "shadow", value: "none" }));
+  assert.doesNotMatch(css("bt"), /#ff69b4/);
+  const made = [(await run({ op: "block.transform", id: "p1", to: "heading" })).results[0], (await run({ op: "block.transform", id: "p2", to: "h3" })).results[0]];
+  assert.deepEqual(made.map((r) => B(r.ids![0]).attrs.level), [2, 3]);
+});
+
 test("columns accept explicit children and parse Markdown lists", async () => {
   const { run, top } = setup();
   ok(await run({ op: "block.insert", type: "columns", children: [

@@ -4,6 +4,7 @@ import { blockAssets, blockControls, blockReadyFns, onBlockPanelsChange } from "
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { createPortal } from "react-dom";
+import { forceOverTheme, settled } from "./rendered";
 import { DEFAULT_BREAKPOINTS, FRAME_WIDTH, frameFit } from "./fit";
 import { DocBlocks, TailOverlay } from "./block-list";
 import { BLOCKS_MIME, blocksFromClipboard, serializeBlocks } from "../core/clipboard";
@@ -162,6 +163,7 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   useMoveAnimation(doc);
   useTableRangeSelect(doc);
   const hasRange = useRangeHighlight(doc);
+  useForceOverTheme(doc);
   // Đang sửa trang trong template: gốc = template (class template như website), class nội dung chỉ ở khối "Nội dung bài" bên trong
   const framed = !focus && viewId !== activeId;
   const rootClass = framed ? (host.canvasTemplateClass ?? "ecx-template") : [contentClassName, host.canvasContentClass].filter(Boolean).join(" ");
@@ -663,6 +665,34 @@ export function zoomIn(store: { getState(): { selection: { ids: string[] } } }, 
   ui.setZoomOut(false);
   const id = store.getState().selection.ids[0];
   if (id) requestAnimationFrame(() => ui.blockEl(id)?.scrollIntoView({ block: "center" }));
+}
+
+/** Người dùng vừa chỉnh kiểu của khối đang chọn mà theme đang đè: ép đúng thuộc tính đó để chỉnh là thấy đổi. */
+function useForceOverTheme(doc: Document) {
+  const { store } = useEditor();
+  useEffect(() => {
+    const last = new Map<string, unknown>();
+    const timers = new Map<string, number>();
+    const look = () => {
+      const { ids, editing } = store.getState().selection;
+      for (const id of editing ? [...ids, editing] : ids) {
+        const attrs = store.block(id)?.attrs;
+        // Lần đầu thấy khối chỉ ghi nhớ; hoàn tác / làm lại trả đúng bản cũ nên không sửa thêm
+        if (last.has(id) && attrs && last.get(id) !== attrs && !store.canRedo) {
+          clearTimeout(timers.get(id));
+          timers.set(id, window.setTimeout(async () => {
+            const el = () => doc.querySelector(`[data-ecx-block="${CSS.escape(id)}"]`);
+            await settled(el());
+            forceOverTheme(store, id, el());
+          }, 150));
+        }
+        last.set(id, attrs);
+      }
+    };
+    look();
+    const stop = store.subscribe(look);
+    return () => { stop(); timers.forEach((t) => clearTimeout(t)); };
+  }, [store, doc]);
 }
 
 /**

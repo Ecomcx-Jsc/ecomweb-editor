@@ -739,6 +739,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const home = c.target === "style" ? homeOf(b.type, locKey(l)) : undefined;
     if (home && home[0] !== locKey(l)) l = parseLoc(home[0]);
 
+    const lostTint: string[] = [];
     // Bóng: lựa chọn có sẵn vào ô bóng; bóng có màu ghi thành một quy tắc CSS riêng của khối (đánh dấu để thay / gỡ được)
     if (path === "shadow") {
       const css = isObjLike(value) ? (value as { css: string }).css : undefined;
@@ -755,12 +756,16 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         k.attrsChange(b.id, b, ["style", "customCss"], label, i);
         return { ...r, keys: ["style", "customCss"], note: `${c.label}${hover ? " (rê chuột)" : ""} = ${css}${b.type === "button" ? " (trên nút)" : ""}` };
       }
-      if (custom !== current) b = { ...b, attrs: { ...b.attrs, style: pathSet(b.attrs.style, "customCss", custom || undefined) } };
+      if (custom !== current) {
+        b = { ...b, attrs: { ...b.attrs, style: pathSet(b.attrs.style, "customCss", custom || undefined) } };
+        if (value !== undefined && value !== "none") lostTint.push("màu bóng đặt trước đó đã mất vì vừa chọn bóng có sẵn; cần cả màu lẫn cỡ thì gửi một lần, vd value {x:0,y:12,blur:32,color:\"#ff69b4\"}");
+      }
     }
     if (value === false && !["layout.wrap"].includes(path)) value = undefined;
     if (value === "none" && /^motion\.(in|hover|loop|parallax)$/.test(path)) value = undefined;
     if (value === "horizontal" && path === "writingMode") value = undefined;
-    return thicken(apply(b, l, value, device === "all" && c.perDevice ? "all" : device, c.label, i, c.tab, shown()), b.id, path === "border.style" ? value : undefined, i, label);
+    const done = thicken(apply(b, l, value, device === "all" && c.perDevice ? "all" : device, c.label, i, c.tab, shown()), b.id, path === "border.style" ? value : undefined, i, label);
+    return lostTint.length ? { ...done, warnings: [...(done.warnings ?? []), ...lostTint] } : done;
   };
   /** Viền kép mỏng hơn 3px nhìn như viền liền: đặt kèm bề dày 3px và nói rõ. */
   const thicken = (r: CommandApplied, id: string, style: unknown, i: number, label: string): CommandApplied => {
@@ -1005,7 +1010,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     },
     "block.remove"(o, i, label) { return k.ops.remove({ ids: ids(o) }, i, label); },
     "block.duplicate"(o, i, label) { const r = k.ops.duplicate({ id: ids(o)[0] }, i, label); return { ...r, note: `bản sao id ${r.ids[0]}` }; },
-    "block.transform"(o, i, label) { return k.ops.transform({ id: ids(o)[0], to: typeName(o.to) }, i, label); },
+    "block.transform"(o, i, label) { 
+      const named = /^(?:h|heading|tieu de(?: cap)?)\s*([1-6])$/.exec(fold(str(o.to)));
+      const level = Number(named?.[1] ?? o.level ?? (isObjLike(o.attrs) ? (o.attrs as { level?: unknown }).level : undefined)) || undefined;
+      return k.ops.transform({ id: ids(o)[0], to: named ? "heading" : typeName(o.to), ...(level ? { level } : {}) }, i, label);
+    },
     "block.move"(o, i, label) {
       const list = ids(o);
       // "Đưa X vào Y" chỉ ghi parent: cuối khối Y
@@ -1035,7 +1044,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const { value, ...fields } = o;
         o = { ...fields, [nested[0]]: value[nested[0]] };
       }
-      const values = blockSetValues(o, list.length);
+      // "colors" (tên dùng ở list.paint / table.paint): "auto" = mỗi khối một màu riêng
+      if (Object.hasOwn(o, "colors") && !["value", "values", "cycle", "ramp"].some((key) => Object.hasOwn(o, key))) {
+        const { colors, ...fields } = o;
+        o = { ...fields, values: Array.isArray(colors) ? colors : [] };
+      }
+      const auto = Array.isArray(o.values) && !o.values.length;
+      if (!auto && !["value", "values", "cycle", "ramp"].some((key) => Object.hasOwn(o, key))) err("thiếu value (null = về mặc định)", "invalid_value");
+      const values = auto ? Array(list.length).fill(undefined) as unknown[] : blockSetValues(o, list.length);
       if (Array.isArray(o.values) && o.values.length < values.length) {
         const control = findControl(aiControls(registry, block(list[0]).type, k.lang), str(o.control ?? o.key ?? o.field), o.state);
         if (!("error" in control) && control.kind === "color") {
@@ -1061,7 +1077,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const warnings = new Set<string>();
       let failure: (Error & { code?: string }) | undefined;
       for (const [index, id] of list.entries()) {
-        const command = { ...o, value: values[index] };
+        const control = str(o.control ?? o.key ?? o.field);
+        const sides = (control === "margin" || control === "padding") && isObjLike(values[index]) ? pathGet(block(id).attrs.style, control) : undefined;
+        const command = { ...o, value: isObjLike(sides) ? { ...sides, ...values[index] as object } : values[index] };
         try {
           const target = block(id);
           try { last = setControl(target, command, i, label); }
