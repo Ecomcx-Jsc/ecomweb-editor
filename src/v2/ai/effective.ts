@@ -16,7 +16,8 @@ export function ownCssProps(css: unknown): Set<string> {
   const out = new Set<string>();
   if (typeof css !== "string") return out;
   const clean = scopeCustomCss(css, ".x").css.replace(/@[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
-  for (const m of clean.matchAll(/(?:^|\})\s*\.x\{([^}]*)\}/g))
+  // Khối nút: quy tắc viết dạng `.x:is(a), .x a` cũng là "chính nó"
+  for (const m of clean.matchAll(/(?:^|\})\s*\.x(?::is\(a\),\.x a)?\{([^}]*)\}/g))
     for (const d of m[1].split(";")) { const p = d.split(":")[0].trim().toLowerCase(); if (p) out.add(p); }
   return out;
 }
@@ -71,14 +72,18 @@ function effective(b: BNode, filled: boolean, specs?: Specs): unknown {
   if (filled) delete (style.color as Obj | undefined)?.text;
   attrs.style = Object.keys(style).length ? style : undefined;
   const parts = normalizeParts(attrs.parts);
+  // CSS riêng của nút trúng chính nút: nó che cả kiểu của phần "nút"
+  const custom = b.type === "button" ? ownCssProps((b.attrs.style as Obj | undefined)?.customCss) : new Set<string>();
+  const uncovered = (s: Obj) => Object.entries(CSS_PROPS).reduce((out, [path, props]) => (props.some((p) => custom.has(p)) ? (pathSet(out, path, undefined) ?? {}) as Obj : out), s);
   attrs.parts = parts ? Object.fromEntries(Object.entries(parts).map(([name, p]) =>
-    [name, Object.fromEntries(Object.entries(p).map(([state, s]) => [state, state === "hidden" ? s : effectiveStyle(s)]))])) : undefined;
+    [name, Object.fromEntries(Object.entries(p).map(([state, s]) => [state, state === "hidden" ? s : state === "style" ? uncovered(effectiveStyle(s)) : effectiveStyle(s)]))])) : undefined;
   return { id: b.id, type: b.type, attrs, inline: b.inline && (gradientText ? stripMarks(b.inline) : b.inline), content: b.content?.map((c) => effective(c, gradientText, specs)) };
 }
 
 const stable = (v: unknown): string => {
   if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (isObj(v)) return `{${Object.keys(v).filter((k) => v[k] !== undefined && !(isObj(v[k]) && !Object.values(v[k] as Obj).some((x) => x !== undefined))).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
+  // Đối tượng rỗng (kể cả rỗng sau khi bỏ phần bị che) = như không có
+  if (isObj(v)) return `{${Object.keys(v).sort().flatMap((k) => { const x = v[k] === undefined ? "{}" : stable(v[k]); return x === "{}" ? [] : [`${JSON.stringify(k)}:${x}`]; }).join(",")}}`;
   return JSON.stringify(v ?? null);
 };
 export const visibleSignature = (blocks: BNode[], specs?: Specs): string => stable(blocks.map((b) => effective(b, false, specs)));

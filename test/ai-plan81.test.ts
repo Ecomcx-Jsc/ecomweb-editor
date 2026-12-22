@@ -14,6 +14,7 @@ import { blockControls } from "../src/shared/panel-store";
 import { AiSession, runAiOps } from "../src/v2/ai/run-ops";
 import { aiOutline } from "../src/v2/ai/outline";
 import { changeRows } from "../src/v2/ai/describe";
+import { buildSection } from "../src/v2/ai/build";
 
 /**
  * Ca nghiệm thu plan 81 (plans/81/ca-nghiem-thu.json) phía trình soạn: "AI giả" gửi lệnh một mô hình tốt sẽ gửi;
@@ -306,4 +307,26 @@ test("màu cụm chữ bị chữ chuyển màu che: nói đúng thứ đang che
   const r = await run({ op: "mark.apply", id: "p1", marks: { color: "#000000" } });
   assert.equal(r.results![0].code, "covered");
   assert.match(r.results![0].reason!, /chuyển màu/);
+});
+
+test("u1: phần dựng section cũng trả lại được (theo lượt và về ban đầu)", async () => {
+  const { store } = setup();
+  const g = globalThis as { window?: unknown };
+  const had = g.window;
+  g.window = { matchMedia: () => ({ matches: true }), setTimeout };
+  try {
+    const start = JSON.stringify(store.getState().docs.root.blocks);
+    const built = await buildSection({ store, registry, ui: {} as never }, { block: { type: "group", children: [{ type: "paragraph", text: "Dựng" }] }, parent: null, index: 0 });
+    assert.equal(built.applied, 1);
+    ok(await runAiOps({ store, registry }, [{ op: "change.undo", scope: "turn" }]));
+    assert.equal(JSON.stringify(store.getState().docs.root.blocks), start);
+  } finally { g.window = had; }
+});
+
+test("CSS riêng của nút đang đặt nền thì đổi màu nền nút báo bị che, không nói đã làm", async () => {
+  const { run } = setup();
+  ok(await run({ op: "block.set", id: "bt", control: "customCss", value: "background: #000000" }));
+  const r = await run({ op: "block.set", id: "bt", control: "color.background", value: "đỏ" });
+  assert.equal(r.results![0].code, "covered");
+  assert.match(r.results![0].reason!, /CSS riêng/);
 });

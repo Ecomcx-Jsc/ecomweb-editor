@@ -701,7 +701,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           if (!changed) {
             const o = op as unknown as Record<string, unknown>;
             const target = typeof o.id === "string" ? store.block(o.id) : (o.ids as string[] | undefined)?.map((id) => store.block(id)).find(Boolean);
-            const field = res.keys?.[0] === "style" ? res.keys[1] : undefined;
+            const button = target?.type === "button" && res.keys?.[0] === "parts";
+            const field = res.keys?.[0] === "style" ? res.keys[1] : button && typeof (o.control ?? o.key) === "string" ? String(o.control ?? o.key) : undefined;
             const cover = !dataChanged ? null : field ? coveredBy(target?.attrs.style, field)
               : (target?.attrs.style as { textGradient?: unknown } | undefined)?.textGradient ? "chữ chuyển màu (textGradient) của khối đang che màu vừa đặt — bỏ textGradient trước" : null;
             rollback();

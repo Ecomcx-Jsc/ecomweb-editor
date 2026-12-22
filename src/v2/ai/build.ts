@@ -22,6 +22,8 @@ const frames = (n = 1) => new Promise<void>((r) => { const go = (k: number) => r
 
 /** Khối lá (không có khối con) theo thứ tự tài liệu. */
 const leaves = (n: BNode, out: BNode[] = []): BNode[] => { if (n.content?.length) n.content.forEach((c) => leaves(c, out)); else out.push(n); return out; };
+import { aiHistory, snapshot } from "./history";
+
 /** Bản "khung": khối chữ rỗng (chữ sẽ chạy sau), còn lại giữ nguyên. */
 const frameOf = (n: BNode): BNode => (n.content?.length ? { ...n, content: n.content.map(frameOf) } : kindOf(n.type) === "text" ? { ...n, inline: [] } : n);
 const setInline = (n: BNode, byId: Map<string, BNode["inline"]>): BNode => (n.content?.length ? { ...n, content: n.content.map((c) => setInline(c, byId)) } : byId.has(n.id) ? { ...n, inline: byId.get(n.id) } : n);
@@ -42,6 +44,9 @@ export async function buildSection(ctx: AiRunContext & { ui: EditorUi }, spec: A
   const list = parentId ? store.block(parentId)?.content ?? [] : doc.blocks;
   const index = Math.max(0, Math.min(Number.isInteger(spec.index) ? spec.index! : list.length, list.length));
   store.breakMerge();
+  // Dựng section cũng là một lượt AI: "trả lại" / "về ban đầu" phải gỡ được nó
+  const history = aiHistory(store);
+  const before = snapshot(store), turns = history.turns.length;
   const mark = store.historyMark();
   session.mark = mark;
   const total = leaves(root).length;
@@ -131,6 +136,9 @@ export async function buildSection(ctx: AiRunContext & { ui: EditorUi }, spec: A
     cursor?.hide();
     window.setTimeout(() => cursor?.remove(), 600);
     store.collapseHistory(mark);
+    // Đợt sửa sau tự kiểm thuộc cùng lượt dựng này
+    history.turns.length = turns;
+    if (JSON.stringify(snapshot(store)) !== JSON.stringify(before)) history.turns.push({ run: session.runs, before, after: snapshot(store), undone: new Set() });
     session.emit();
   }
 }
