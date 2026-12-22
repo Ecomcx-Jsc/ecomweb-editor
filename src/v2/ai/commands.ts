@@ -272,7 +272,7 @@ export function deviceOf(raw: unknown): "all" | "desktop" | "tablet" | "mobile" 
   return (DEVICE_WORDS[f] as "desktop" | "tablet" | "mobile" | undefined) ?? "all";
 }
 /** Giá trị trung tính cho khổ nhỏ khi chỉ đặt cho máy tính mà chưa có giá trị cũ (khổ nhỏ kế thừa máy tính nếu bỏ trống). */
-const NEUTRAL: Record<string, string> = { textAlign: "start", maxWidth: "none", textMaxWidth: "none", width: "auto", height: "auto", minHeight: "0", textTransform: "none", textDecoration: "none", fontStyle: "normal", letterSpacing: "normal", lineHeight: "normal" };
+const NEUTRAL: Record<string, string> = { textAlign: "left", maxWidth: "none", textMaxWidth: "none", width: "auto", height: "auto", minHeight: "0", textTransform: "none", textDecoration: "none", fontStyle: "normal", letterSpacing: "normal", lineHeight: "normal" };
 const DEVICE_VI: Record<string, string> = { tablet: "máy tính bảng", mobile: "điện thoại", desktop: "máy tính" };
 
 // ---------------------------------------------------------------- bộ chạy lệnh
@@ -329,6 +329,50 @@ export function markdownSpecs(md: string): any[] {
 }
 /** Khối chữ (bài viết lại thay được); ảnh, bảng, nút, khối plugin… giữ nguyên. */
 const PROSE = new Set(["paragraph", "heading", "bulletList", "orderedList", "quote", "blockquote", "listItem"]);
+
+/** Select a snapshot in document order (or preserve the order of explicit IDs). */
+export function blockSetTargets(o: Record<string, unknown>, roots: BNode[]): string[] {
+  const selectors = ["id", "ids", "range", "all"].filter((key) => Object.hasOwn(o, key));
+  if (selectors.length !== 1) throw new Error("block.set requires exactly one of id, ids, range or all");
+  if ("id" in o || "ids" in o) {
+    const list = "id" in o ? [o.id] : o.ids;
+    if (!Array.isArray(list) || !list.length || list.some((id) => typeof id !== "string" || !id) || new Set(list).size !== list.length)
+      throw new Error("block.set requires distinct block IDs");
+    return list;
+  }
+  const rows: BNode[] = [];
+  const walk = (nodes: BNode[]) => { for (const node of nodes) { rows.push(node); if (node.content) walk(node.content); } };
+  walk(roots);
+  if (typeof o.all === "string" && o.all) return rows.filter((row) => row.type === o.all).map((row) => row.id);
+  const range = o.range as { from?: unknown; to?: unknown; type?: unknown } | undefined;
+  const start = rows.findIndex((row) => row.id === range?.from);
+  const end = rows.findIndex((row) => row.id === range?.to);
+  if (start < 0 || end < start || (range?.type !== undefined && typeof range.type !== "string"))
+    throw new Error("block.set requires range endpoints in document order");
+  return rows.slice(start, end + 1).filter((row) => range?.type === undefined || row.type === range.type).map((row) => row.id);
+}
+
+function blockSetValues(o: Record<string, unknown>, count: number): unknown[] {
+  const modes = ["value", "values", "cycle", "ramp"].filter((key) => Object.hasOwn(o, key));
+  if (modes.length > 1) throw new Error("block.set accepts one value, values, cycle or ramp");
+  if (!modes.length || modes[0] === "value") return Array(count).fill(o.value);
+  if (modes[0] !== "ramp") {
+    const sequence = o[modes[0]];
+    if (!Array.isArray(sequence) || !sequence.length) throw new Error("block.set requires a non-empty sequence");
+    return Array.from({ length: count }, (_, index) => sequence[index % sequence.length]);
+  }
+  const { from, to, step } = (o.ramp ?? {}) as { from?: number; to?: number; step?: number };
+  if (typeof from !== "number" || typeof to !== "number" || !Number.isFinite(from) || !Number.isFinite(to)
+    || (step !== undefined && (typeof step !== "number" || !Number.isFinite(step) || step <= 0)))
+    throw new Error("block.set ramp requires finite numeric endpoints and a positive step when supplied");
+  const distance = Math.abs(to - from);
+  return Array.from({ length: count }, (_, index) => {
+    if (index === 0) return from;
+    if (step === undefined) return index === count - 1 ? to : from * (1 - index / (count - 1)) + to * (index / (count - 1));
+    const offset = step * index;
+    return offset >= distance ? to : Number((from + Math.sign(to - from) * offset).toPrecision(15));
+  });
+}
 
 export function commandHandlers(k: CommandKit): Record<string, (o: any, i: number, label: string) => CommandApplied> {
   const { store, registry, err } = k;
@@ -588,10 +632,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
     const c = findControl(list, name, state);
     if ("error" in c) err(c.error + (list.length ? "" : " (khối không có ô nào)"));
-    const control = c as AiControl;
     const device = deviceOf(o.device);
+    // Ô riêng của khối dùng chung mọi khổ mà lệnh nói một khổ: dùng ô cùng khoá ở Kiểu dáng (đặt riêng theo khổ được)
+    const control = device !== "all" && (c as AiControl).target === "attr" && !(c as AiControl).perDevice
+      ? list.find((x) => x.target === "style" && x.key === (c as AiControl).key && x.perDevice) ?? c as AiControl : c as AiControl;
     // "Ẩn trên khổ" = danh sách khổ; AI hay gửi value:true/false + device → cộng / bớt khổ đó vào cái đang có
     let raw = o.value;
+    if (o.ramp && control.kind === "length" && typeof raw === "number") raw = Number(raw.toFixed(3));
     const flag = typeof raw === "boolean" ? raw : typeof raw === "string" && /^(true|false|an|hien|bat|tat|on|off|yes|no)$/.test(fold(raw)) ? /^(true|an|bat|on|yes)$/.test(fold(raw)) : null;
     if (control.kind === "devices" && flag !== null) {
       const now = Array.isArray(pathGet(isObjLike(b.attrs.style) ? b.attrs.style : {}, control.key)) ? pathGet(b.attrs.style, control.key) as string[] : Array.isArray(b.attrs[control.key]) ? b.attrs[control.key] as string[] : [];
@@ -878,17 +925,34 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return r;
     },
     "block.set"(o, i, label) {
-      const list = ids(o);
-      let last: CommandApplied | null = null;
-      const notes: string[] = [];
-      for (const id of list) {
-        // Ô riêng của khối không nhận (không theo khổ, không có kiểu rê chuột, chỉ nhận lựa chọn cố định) mà ô Kiểu dáng chung
-        // cùng tên làm được → dùng ô Kiểu dáng (người dùng cũng làm được như vậy trong tab Kiểu dáng)
-        try { last = setControl(block(id), o, i, label); }
-        catch (e) { try { last = setControl(block(id), o, i, label, "style"); } catch { throw e; } }
-        if (last.note) notes.push(list.length > 1 ? `${id}: ${last.note}` : last.note);
+      const list = blockSetTargets(o, store.getState().docs[store.activeDocId].blocks);
+      if (!list.length) err("block.set found no matching blocks");
+      const nested = isObjLike(o.value) ? Object.keys(o.value) : [];
+      if (nested.length === 1 && ["ramp", "cycle", "values"].includes(nested[0]) && !Object.hasOwn(o, nested[0])) {
+        const { value, ...fields } = o;
+        o = { ...fields, [nested[0]]: value[nested[0]] };
       }
-      return { ...last!, ids: list, note: notes.join("; ") };
+      const values = blockSetValues(o, list.length);
+      let last: CommandApplied | undefined;
+      const applied: string[] = [];
+      const warnings = new Set<string>();
+      let reason: string | undefined;
+      for (const [index, id] of list.entries()) {
+        const command = { ...o, value: values[index] };
+        try {
+          const target = block(id);
+          try { last = setControl(target, command, i, label); }
+          catch (e) { try { last = setControl(target, command, i, label, "style"); } catch { throw e; } }
+          applied.push(id);
+          for (const warning of last.warnings ?? []) warnings.add(warning);
+        } catch (error) {
+          reason ??= (error as Error).message;
+        }
+      }
+      if (!last) err(reason ?? "block.set could not edit any blocks");
+      return { ...last!, ids: applied, warnings: [...warnings],
+        note: list.length === 1 ? last!.note : k.lang === "en" ? `${applied.length}/${list.length} blocks` : `${applied.length}/${list.length} khối`,
+        ...(reason ? { partialReason: reason } : {}) };
     },
     "block.unwrap"(o, i, label) {
       return k.ops.unwrap(o, i, label);

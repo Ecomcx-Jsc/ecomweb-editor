@@ -48,6 +48,8 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   const selected = new Set(opts.selection ?? []);
   const msg = fold(opts.message ?? "");
   const lines: string[] = [];
+  const paragraphCount = (nodes: BNode[]): number => nodes.reduce((count, node) =>
+    count + Number(node.type === "paragraph") + paragraphCount(node.content ?? []), 0);
   const detail: BNode[] = [];
   // Cụm người dùng trích ('…', "…", “…”): khối có cụm đó nằm ngoài phần cắt ngắn vẫn hiện đoạn quanh cụm, để AI không tưởng là không có
   const quoted = [...(opts.message ?? "").matchAll(/['"“‘]([^'"”’]{2,80})['"”’]/g)].map((m) => m[1].trim().toLowerCase()).filter(Boolean);
@@ -142,7 +144,8 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   };
   walk(doc?.blocks ?? [], 0, false);
 
-  const out: string[] = ["OUTLINE (id type \"text\"; * = selected):", ...lines];
+  const batchHint = `block.set: all:"paragraph" targets ${paragraphCount(doc?.blocks ?? [])} paragraphs in document order. Use range:{from,to,type?} (inclusive) or ids:[…] for a subset. Use ramp:{from,to,step?}, values:[…] or cycle:[…] for differing values.`;
+  const out: string[] = [batchHint, "OUTLINE (id type \"text\"; * = selected):", ...lines];
   const picked = detail.slice(0, opts.maxDetail ?? 4);
   for (const b of picked) {
     const t = registry.get(b.type);

@@ -8,7 +8,7 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
-import { AI_COMMAND_NAMES, commandHandlers, commandTargets } from "./commands";
+import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets } from "./commands";
 
 /** Điều khiển nằm ở tab Kiểu dáng: chữ, màu, nền, viền (+ hover); còn lại (khoảng cách, bố cục, biến đổi, dính, chuyển động, ẩn hiện…) ở tab Nâng cao. Theo khoá đầu tiên. */
 const STYLE_TAB_HEADS = new Set(["fontFamily", "fontSize", "lineHeight", "letterSpacing", "fontWeight", "fontStyle", "textDecoration", "textTransform", "textAlign", "textShadow", "writingMode", "textGradient", "textIconColor", "textIconSize", "textIconGap", "textStrokeWidth", "textStrokeColor", "textBlend", "color", "link", "gradient", "background", "border", "radius", "shadow", "hover"]);
@@ -62,7 +62,7 @@ export interface AiChange {
 
 export interface AiStepEvent { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string }
 /** Kết quả thật của từng op / lệnh (trả lại cho AI trong cùng vòng). */
-export interface AiOpResult { index: number; ok: boolean; reason?: string; note?: string; warnings?: string[]; ids?: string[] }
+export interface AiOpResult { index: number; ok: boolean; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number }
 export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[]; results?: AiOpResult[] }
 export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false }
 export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string>; /** Lưu khối thành mẫu (như menu khối → Tạo mẫu: mở hộp đặt tên của ứng dụng). */ createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null> }
@@ -70,6 +70,7 @@ export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry;
 /** Kết quả áp một op (cho hiệu ứng). */
 export interface AiApplied {
   ids: string[];
+  partialReason?: string;
   kind: AiChangeKind;
   /** Khối chữ vừa chèn / sửa: chữ đầy đủ để chạy chữ. */
   typeText?: boolean;
@@ -631,10 +632,19 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         session.emit();
         continue;
       }
-      const op = runner.normalize(list[i]);
+      let op = runner.normalize(list[i]);
       const label = (isObj(list[i]) && typeof (list[i] as { label?: unknown }).label === "string" ? (list[i] as { label: string }).label : undefined) || (ctx.labels?.lang === "en" ? "Edit block" : "Chỉnh sửa khối");
       const skip = (reason: string) => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
       if (!op) { skip("thao tác không hợp lệ"); continue; }
+      const blockSet = String(op.op) === "block.set";
+      if (blockSet) {
+        const command = op as unknown as Record<string, unknown>;
+        try {
+          const ids = blockSetTargets(command, store.getState().docs[store.activeDocId].blocks);
+          const { id, range, all, ...fields } = command;
+          op = { ...fields, ids } as unknown as AiOp;
+        } catch (error) { skip((error as Error).message); continue; }
+      }
       // Khối người dùng vừa sửa: bỏ op nhắm tới
       const touched = fx?.touched?.();
       if (touched?.size) {
@@ -652,7 +662,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         if (res) {
           applied++;
           if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
-          results.push({ index: i, ok: true, ...(res.note ? { note: res.note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
+          const partial = typeof res.partialReason === "string" ? res.partialReason : undefined;
+          results.push({ index: i, ok: partial === undefined, ...(partial ? { reason: partial } : {}), ...(blockSet ? { appliedCount: res.ids.length } : {}), ...(res.note ? { note: res.note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
           opts.onStep?.({ index: i, total, label, status: "done" });
         }
         else skip("bỏ qua");

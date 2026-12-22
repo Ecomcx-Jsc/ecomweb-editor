@@ -151,6 +151,7 @@ const T: Task[] = [
   { name: "mở khoá (inner null) trên khối không có con", cmds: [{ op: "block.lock", id: "p1", move: true, remove: true }, { op: "block.lock", id: "p1", move: false, remove: false, inner: null }],
     check: (s, r) => { ok(r, 0); ok(r, 1); assert.equal(B(s, "p1").attrs.lock, undefined); } },
   { name: "chỉ máy tính, chưa có giá trị cũ: khổ nhỏ về trung tính (không kế thừa)", cmds: [{ op: "block.set", id: "p1", control: "textMaxWidth", value: "720px", device: "desktop" }], check: (s, r) => { ok(r); assert.deepEqual(B(s, "p1").attrs.textMaxWidth, { base: "720px", tablet: "none", mobile: "none" }); } },
+  { name: "căn chữ chỉ trên máy tính → ô Kiểu dáng theo khổ", cmds: [{ op: "block.set", id: "p1", control: "textAlign", value: "center", device: "desktop" }], check: (s, r) => { ok(r); assert.deepEqual((B(s, "p1").attrs.style as any)?.textAlign, { base: "center", tablet: "left", mobile: "left" }); } },
   { name: "đệm viết tắt kiểu CSS → 4 cạnh", cmds: [{ op: "block.set", id: "p1", control: "padding", value: "0 0 16px 0" }], check: (s, r) => { ok(r); assert.match(JSON.stringify(B(s, "p1").attrs), /"top":"0","right":"0","bottom":"16px","left":"0"/); } },
   { name: "chèn khối cột rỗng → cảnh báo còn trống", cmds: [{ op: "block.insert", type: "columns" }], check: (s, r) => { ok(r); assert.match(String((r.results?.[0] as any)?.warnings?.[0]), /còn trống/); } },
   { name: "cỡ chữ theo số cho một cụm → cỡ của thanh công cụ", cmds: [{ op: "mark.apply", id: "p1", find: "quán Mây", marks: { size: "24px" } }], check: (s, r) => { ok(r); assert.match(JSON.stringify(B(s, "p1").inline), /"size":"xlarge"/); assert.match(String((r.results?.[0] as any)?.warnings?.[0]), /gần nhất/); } },
@@ -452,4 +453,44 @@ test("change.undo: lượt sau trả lại đúng thay đổi của lượt AI t
   assert.equal(inlineText(B(store, "h1").inline), "Tiêu đề mới");
   const none = await runAiOps(ctx, [{ op: "change.undo" }], {}, new AiSession());
   assert.equal(none.results?.[0]?.ok, false);
+});
+
+for (const count of [72, 300]) {
+  test(`block.set ramps and cycles across all ${count} paragraphs`, async () => {
+    const { store, ctx } = setup();
+    const paragraphs = Array.from({ length: count }, (_, index) => P(`long${index}`, `Paragraph ${index}`));
+    store.commit("root", [paragraphs[0], makeBlock("group", {}, paragraphs.slice(1))]);
+    const sizes = await runAiOps(ctx, [{ op: "block.set", all: "paragraph", control: "fontSize", ramp: { from: 14, to: 32 } }]);
+    ok(sizes);
+    assert.equal(sizes.results[0].appliedCount, count);
+    const value = (id: string, key: string) => (B(store, id).attrs.style as Record<string, any>)[key];
+    const ramp = paragraphs.map(({ id }) => parseFloat(value(id, "fontSize")?.base ?? value(id, "fontSize")));
+    assert.equal(ramp[0], 14);
+    assert.equal(ramp.at(-1), 32);
+    assert.ok(ramp.every((size, index) => !index || size > ramp[index - 1]));
+    const colors = await runAiOps(ctx, [{ op: "block.set", all: "paragraph", control: "color.text", cycle: ["primary", "#821e44", "#126944"] }]);
+    ok(colors);
+    assert.equal(colors.results[0].appliedCount, count);
+    const palette = paragraphs.map(({ id }) => value(id, "color")?.text);
+    assert.ok(palette.every((color, index) => color && (!index || JSON.stringify(color) !== JSON.stringify(palette[index - 1]))));
+    assert.match(aiOutline(store, ctx.registry), new RegExp(`targets ${count} paragraphs`));
+    assert.deepEqual(paragraphs.map(({ id }) => inlineText(B(store, id).inline)), paragraphs.map(b => inlineText(b.inline)));
+  });
+}
+
+test("block.set supports filtered inclusive ranges, stepped ramps and repeating explicit values", async () => {
+  const { store, ctx } = setup();
+  store.commit("root", [P("a", "A"), makeBlock("heading", {}, "Skip"), P("b", "B"), P("c", "C"), P("d", "D")]);
+  const ramp = await runAiOps(ctx, [{ op: "block.set", range: { from: "a", to: "c", type: "paragraph" }, control: "fontSize", ramp: { from: 20, to: 14, step: 4 } }]);
+  ok(ramp);
+  const style = (id: string) => B(store, id).attrs.style as Record<string, any> | undefined;
+  const sizes = ["a", "b", "c", "d"].map(id => style(id)?.fontSize?.base ?? style(id)?.fontSize);
+  assert.deepEqual(sizes, ["20px", "16px", "14px", undefined]);
+  const colors = await runAiOps(ctx, [{ op: "block.set", ids: ["c", "b", "a"], control: "color.text", values: ["#112233", "#445566"] }]);
+  ok(colors);
+  assert.deepEqual(["a", "b", "c"].map(id => style(id)?.color?.text?.base ?? style(id)?.color?.text), ["#112233", "#445566", "#112233"]);
+  const partial = await runAiOps(ctx, [{ op: "block.set", ids: ["a", "b", "c"], control: "color.text", values: ["#223344", "invalid-color-123"] }]);
+  assert.equal(partial.results[0].ok, false);
+  assert.equal(partial.results[0].appliedCount, 2);
+  assert.deepEqual(partial.results[0].ids, ["a", "c"]);
 });
