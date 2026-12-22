@@ -15,6 +15,7 @@ import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
+import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
 import { clearCells, deleteRow, selectedCellRect, tableContext } from "../core/tables";
 import { insertSibling, now, richViews } from "../text/rich-text";
@@ -45,7 +46,7 @@ const SRC_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 
 /** Khung soạn: iframe mang CSS của website → soạn thấy đúng phông, màu, khoảng cách; media query theo bề rộng thiết bị. */
 export function Canvas({ device: deviceProp, className, contentClassName = "ecx-content", before, header, fluid, after, preview, readOnly, stylePreviewCss }: CanvasProps) {
-  const { ui, labels, host, prefs } = useEditor();
+  const { store, ui, labels, host, prefs } = useEditor();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -126,6 +127,7 @@ export function Canvas({ device: deviceProp, className, contentClassName = "ecx-
   const zoom = fit * zo;
   const reportFit = preview || device !== "desktop" ? 1 : fit;
   useEffect(() => { if (!preview) ui.setFrameFit(reportFit); }, [ui, preview, reportFit]);
+  useEffect(() => { if (doc && !preview) return watchScrollMotion(doc, store); }, [doc, preview, store]);
   const style = zoom === 1 ? { width: width ? `${width}px` : "100%" }
     : { width: width ? `${width}px` : `${100 / zoom}%`, height: wrapH > 0 && device === "desktop" ? `${wrapH / zoom}px` : `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: device === "desktop" ? "top left" : "top center", flex: "none" };
   return (

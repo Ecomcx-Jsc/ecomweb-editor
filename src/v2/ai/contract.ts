@@ -207,6 +207,7 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["change.undo/block", { op: "change.undo", scope: "block", id: "tb" }, "table"],
   ["change.undo/session-block", { op: "change.undo", scope: "session", id: "tb" }, "table"],
   ["change.undo/session", { op: "change.undo", scope: "session" }, "paragraph"],
+  ["view/go", { op: "view", do: "go", ids: ["p"] }, "paragraph"],
   ["insert", { op: "insert", index: 0, block: { type: "paragraph", text: "Đầu bài" } }, "paragraph"],
   ["move", { op: "move", ids: ["p"], index: 0 }, "paragraph"],
   ["remove", { op: "remove", ids: ["p"] }, "paragraph"],

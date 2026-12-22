@@ -5,6 +5,7 @@ import type { EditorStore } from "../core/store";
 import { messages } from "../../i18n";
 import { diffWords } from "../text/ai-diff";
 import { aiControls } from "./commands";
+import { MOTION_LABELS } from "./values";
 import type { AiChange } from "./run-ops";
 
 /**
@@ -81,6 +82,10 @@ export function readable(v: unknown, key = "", lang = "vi"): string {
   if (v === undefined || v === null || v === "") return "—";
   if (typeof v === "boolean") return v ? (vi ? "bật" : "on") : vi ? "tắt" : "off";
   if (isDeviceValue(v)) return Object.entries(v as Record<string, unknown>).map(([d, x]) => `${DEVICE_LABEL[d]?.[vi ? 0 : 1] ?? d}: ${readable(x, key, lang)}`).join(" · ");
+  if (typeof v === "string" && /gradient\(/i.test(v)) {
+    const hues = [...new Set((v.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi) ?? []).map((c) => colorName(c, lang)))];
+    return hues.length ? `${hues.slice(0, 4).join(", ")}${hues.length > 4 ? "…" : ""}` : vi ? "nhiều màu" : "several colours";
+  }
   if (typeof v === "string" && looksColor(key, v)) return `${colorName(v, lang)} (${v.toUpperCase()})`;
   if (typeof v === "object") return vi ? "Đã đặt" : "Set";
   const s = String(v);
@@ -98,6 +103,10 @@ const OPTION_TEXT: Record<string, [string, string]> = {
   sm: ["Nhẹ", "Small"], md: ["Vừa", "Medium"], lg: ["Đậm", "Large"], xl: ["Rất đậm", "Extra large"],
   body: ["Phông nội dung", "Body font"], heading: ["Phông tiêu đề", "Heading font"], mono: ["Phông đều nét", "Monospace"],
   compact: ["Chặt", "Compact"], roomy: ["Rộng", "Roomy"],
+  fast: ["Nhanh", "Fast"], slow: ["Chậm", "Slow"],
+  relative: ["Lệch khỏi chỗ cũ", "Offset"], absolute: ["Đặt tự do", "Free"], fixed: ["Ghim trên màn hình", "Pinned to screen"],
+  "top left": ["Góc trên trái", "Top left"], "top right": ["Góc trên phải", "Top right"], "bottom left": ["Góc dưới trái", "Bottom left"], "bottom right": ["Góc dưới phải", "Bottom right"],
+  guest: ["Khách chưa đăng nhập", "Signed-out visitors"], user: ["Người đã đăng nhập", "Signed-in users"],
 };
 function optionText(value: string, lang: string): string {
   const vi = !lang.startsWith("en");
@@ -107,7 +116,7 @@ function optionText(value: string, lang: string): string {
   const hints = messages("hints", lang) as Record<string, unknown>;
   const found = style[value] ?? hints[`value.${value}`];
   if (typeof found === "string" && found) return found;
-  return /^[\d.]+$/.test(value) ? value : vi ? "Đã chọn" : "Selected";
+  return /^[\d.]+(\/[\d.]+)?$/.test(value) ? value : vi ? "Đã chọn" : "Selected";
 }
 
 // ---------------------------------------------------------------- chữ
@@ -157,7 +166,7 @@ export function changeRows(ctx: Ctx, ch: AiChange): ChangeRow[] {
       if (isDeviceValue(value)) return Object.entries(value as Record<string, unknown>)
         .map(([d, v]) => `${DEVICE_LABEL[d][vi ? 0 : 1]}: ${display(v)}`).join(" · ");
       if (c?.kind === "enum" && value != null && value !== "") {
-        const label = c.optionLabels?.[String(value)];
+        const label = c.optionLabels?.[String(value)] ?? MOTION_LABELS[c.path ?? c.key]?.[vi ? 0 : 1]?.[String(value)];
         if (label && label !== String(value)) return label;
         return optionText(String(value), lang);
       }

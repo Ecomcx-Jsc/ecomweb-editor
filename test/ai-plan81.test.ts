@@ -696,7 +696,7 @@ test("image display width accepts percentages and px; color values cannot replac
     ok(await run({ op: "block.set", id: "bt", control: "color.text", value: "#000000" }));
     const paint = await run({ op: "block.set", id: "bt", control: "text", value });
     ok(paint);
-    assert.match(paint.results[0].warnings?.join(" ") ?? "", /color\.text.*text\.set/);
+    assert.match(paint.results[0].note ?? "", /color\.text.*text\.set/);
     assert.equal(B("bt").attrs.text, "Đặt bàn");
     assert.match(css("bt"), /(?:^|[;{])color:#ffffff(?:[!;}])/);
   }
@@ -959,7 +959,8 @@ test("chữ hàng tiêu đề màu trắng: nêu dòng không nêu cột = cả 
   assert.equal(colors(0).every(Boolean), true);
   assert.equal(colors(1).some(Boolean), false);
   const all = await runAiOps({ store: t.store, registry }, [{ op: "table.mark", table: "tb", marks: { color: "red" } }]);
-  assert.equal(all.results![0].ok, false);
+  assert.equal(all.results![0].ok, true); // không nêu dòng / cột = cả bảng, như table.paint
+  assert.equal(colors(0).some(Boolean), false);
   ok(await runAiOps({ store: t.store, registry }, [{ op: "table.paint", table: "tb", rows: [1], background: "#1a597b" }]));
   assert.equal(t.B("tb").content![0].content!.every((c) => (c.attrs.style as any).color.text === "#ffffff"), true);
 });

@@ -20,6 +20,8 @@ import { SectionAdder } from "./ui/section-adder";
 import { AiWrite } from "./ui/ai";
 import { AiReview } from "./ai/review-ui";
 import { AiStage } from "./ai/fx";
+import { motionBlocks } from "./canvas/scroll-motion";
+import { showOnPage } from "./ai/view";
 import { runAiOps, AiSession, type AiRunOptions } from "./ai/run-ops";
 import { buildSection, type AiBuildOptions, type AiBuildSpec } from "./ai/build";
 import { prefersReducedMotion } from "./ai/fx";
@@ -116,8 +118,12 @@ export function EditorProvider({ store: given, value, kind, title, host = {}, la
   ui.runAiOps = async (ops: unknown[], opts: AiRunOptions = {}) => {
     const session = newSession();
     const stage = opts.fx === undefined && typeof document !== "undefined" ? new AiStage({ store, ui, labels: allLabels }) : null;
+    const was = new Map(motionBlocks(store).map((x) => [x.id, JSON.stringify(x.motion)]));
     const res = await runAiOps(aiCtx, ops, { ...opts, fx: opts.fx ?? stage ?? false }, session);
     if (session.pending.length) ui.setAiSession(session); else if (ui.aiSession === session) ui.setAiSession(null);
+    // AI vừa đặt hiệu ứng: chạy thử ngay như khi người dùng tự chọn ở bảng thiết lập
+    const moved = motionBlocks(store).filter((x) => was.get(x.id) !== JSON.stringify(x.motion)).map((x) => x.id);
+    if (moved.length) window.setTimeout(() => showOnPage(aiCtx, { do: "play", ids: moved }), 150);
     return res;
   };
   ui.runAiBuild = async (spec: AiBuildSpec, opts: AiBuildOptions = {}) => {
