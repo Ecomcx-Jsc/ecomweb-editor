@@ -595,3 +595,10 @@ test("giá trị AI hay gửi: tên hiệu ứng khác, bật trống, một mà
   const cols = store.getState().docs.root.blocks.at(-1)!;
   assert.equal(cols.content![1].content![0].type, "image");
 });
+
+test("cột ghi tên loại khối thành đúng khối; chữ thường vẫn là đoạn văn", async () => {
+  const { run, store } = setup([P("p", "Chữ")]);
+  await run({ op: "block.insert", type: "columns", after: "p", columns: [["bulletList"], ["image"], ["Giới thiệu"]] } as any);
+  const cols = store.getState().docs.root.blocks.at(-1)!;
+  assert.deepEqual(cols.content!.map((c) => c.content![0].type), ["bulletList", "image", "paragraph"]);
+});

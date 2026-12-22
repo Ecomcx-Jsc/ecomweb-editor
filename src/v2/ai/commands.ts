@@ -218,7 +218,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
 
   const columnChild = (child: unknown): any => {
-    const node = isObjLike(child) ? child as Record<string, unknown> : { type: "paragraph", text: str(child) };
+    // Cột chỉ ghi tên loại khối ("image", "bulletList"): là khối đó, không phải đoạn văn mang chữ ấy
+    const named = typeof child === "string" && /^[a-z]+(?:[A-Z][a-z]+)*$/.test(child.trim()) && child.trim() !== "text" ? registry.get(child.trim()) : null;
+    const node = isObjLike(child) ? child as Record<string, unknown> : named ? { type: named.name } : { type: "paragraph", text: str(child) };
     if (node.type === "paragraph" && typeof node.text === "string") {
       const image = /^\s*!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)\s*$/.exec(node.text);
       if (image) return { type: "image", attrs: { src: image[2], alt: image[1] } };
