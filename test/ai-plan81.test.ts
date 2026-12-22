@@ -942,3 +942,12 @@ test("chỉ điền chỗ trống: ô đã có dữ liệu giữ nguyên dù AI 
   const later = await runAiOps({ store: t.store, registry }, [{ ...again, text: "đè" }], { revision: "m2" }, session);
   assert.equal(later.results![0].ok, false);
 });
+
+test("căn giữa hàng nút gọi bằng layout.justify vẫn vào ô căn của nút; ô lạ thì kể các ô có thật", async () => {
+  const t = setup();
+  ok(await runAiOps({ store: t.store, registry }, [{ op: "block.insert", type: "buttons", to: "end", as: "nut", children: [{ type: "button", attrs: { text: "A" } }] }, { op: "block.set", id: "nut", control: "layout.justify", value: "center" }]));
+  const row = t.store.getState().docs[Object.keys(t.store.getState().docs)[0]].blocks.at(-1)!;
+  assert.equal(row.attrs?.align, "center");
+  const r = await runAiOps({ store: t.store, registry }, [{ op: "block.set", id: row.id, control: "hoa van ky la", value: "x" }]);
+  assert.match(r.results![0].reason!, /các ô có: .*align/);
+});

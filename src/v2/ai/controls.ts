@@ -208,7 +208,14 @@ function findIn(list: AiControl[], name: string, state: string | undefined, main
   const byLabel = byFull.length ? byFull : list.filter((c) => c.target !== "part" && fold(c.label) === want);
   // Khớp gần đúng chỉ trên ô của cả khối; ô của một phần phải gọi đủ nhãn hoặc khoá
   const loose = byLabel.length ? byLabel : want.length > 2 ? list.filter((c) => c.target !== "part" && (fold(c.label).includes(want) || want.includes(fold(c.label)))) : [];
-  if (!loose.length) return { error: `khối này không có ô “${name}”` };
+  if (!loose.length) {
+    // "layout.justify" trên hàng nút: khối có ô căn riêng của nó
+    const own = /^(layout\.)?(justify(content)?|align(items)?)$/i.test(name) ? list.find((c) => c.target === "attr" && !c.state && c.key === "align") : undefined;
+    if (own) return own;
+    // Kể các ô khối thật sự có để AI chọn lại, khỏi kết luận nhầm là "không làm được"
+    const keys = list.filter((c) => c.target !== "part" && !c.state).sort((a, b) => Number(b.target === "attr") - Number(a.target === "attr")).map((c) => c.key);
+    return { error: `khối này không có ô “${name}”${keys.length ? `; các ô có: ${keys.slice(0, 40).join(", ")}` : ""}` };
+  }
   const pick = loose.filter((c) => (state === "hover" ? c.state === "hover" : !c.state));
   const pool = pick.length ? pick : loose;
   // Cùng nhãn ở ô riêng của khối và ở Kiểu dáng chung: ô riêng thắng (như Inspector đặt ô riêng lên đầu)
