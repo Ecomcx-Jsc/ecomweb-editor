@@ -1588,7 +1588,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         .filter((key) => !only && fresh(t.id).attrs[key] !== undefined);
       if (covering.length) k.ops.set({ id: t.id, attrs: Object.fromEntries(covering.map((key) => [key, null])) }, i, label);
       for (const key of covering) bare.push(key);
-      return { ids: [t.id], kind: "attrs", keys: ["content"], tab: "style", note: `đã tô ${seen.size} ô theo ${by === "row" ? "dòng" : by === "column" ? "cột" : "từng ô"}${bare.length ? "; đã gỡ màu chung của bảng đang che" : ""}` };
+      return { ids: [t.id], kind: "attrs", keys: ["content"], tab: "style", note: `đã tô ${by === "cell" ? `${seen.size} ô` : `${groups.size} ${by === "row" ? "dòng" : "cột"} (số ${[...groups.keys()].map(key => +key.slice(1) + 1).join(", ")}${by === "row" && hasHeaderRow(t) ? "; dòng 1 là tiêu đề" : ""})`}${bare.length ? "; đã gỡ màu chung của bảng đang che" : ""}` };
     },
     "table.row_height"(o, i, label) {
       return tableEdit(o, i, label, (t, docId) => {

@@ -488,6 +488,8 @@ test("receipts say what really happened: contents of each column, text colour is
   assert.match(columns.note!, /cột 1 = paragraph \+ paragraph; cột 2 = image \(trống\)/);
   const [mark] = (await run({ op: "table.mark", table: "tb", column: 1, marks: { color: "#aa0000" } })).results;
   assert.match(mark.note!, /màu CHỮ, chưa đổi nền/);
+  const [painted] = (await run({ op: "table.paint", table: "tb", by: "row", rows: [1], background: "#ffee00" })).results;
+  assert.match(painted.note!, /đã tô 1 dòng \(số 1/);
   const [bold] = (await run({ op: "table.mark", table: "tb", column: 1, marks: { bold: true } })).results;
   assert.doesNotMatch(bold.note ?? "", /màu CHỮ/);
 });
