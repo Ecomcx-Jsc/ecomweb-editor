@@ -339,5 +339,13 @@ export const v2 = {
   aiOpsAttrs: "Settings",
   aiOpsRemoved: "Deleted",
   aiOpsMarker: "AI change: {kind}",
+  aiReviewWas: "was {v}",
+  aiReviewUnset: "not set before",
+  aiReviewNew: "new",
+  aiReviewByAi: "Changed by AI",
+  aiReviewUndo: "Undo",
+  aiReviewUndoOne: "Undo this",
+  aiReviewBefore: "Showing the version before AI edits",
+  aiReviewBack: "Back to the new version",
   aiOpsBuilding: "AI is building a section…",
 };

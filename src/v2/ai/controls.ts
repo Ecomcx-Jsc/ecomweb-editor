@@ -91,7 +91,7 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
   const out: AiControl[] = [];
   for (const [key, spec] of Object.entries(attributes)) {
     const c = core[key];
-    if (SKIP_ATTRS.has(key) || (!c && (spec.type === "json" || spec.control === "hidden"))) continue;
+    if (SKIP_ATTRS.has(key) || (type !== "column" || key !== "width") && (!c && (spec.type === "json" || spec.control === "hidden"))) continue;
     const hint = hintOf(type, key);
     const label = hintText(hint, "label", lang) || (c && styleLabels[key]) || (spec.label && !spec.label.startsWith("%") ? spec.label : undefined) || str(attrLabels[key]) || key;
     const kind = attrKind(spec, c, key);
@@ -99,10 +99,15 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
     const optionLabels = c?.type === "enum"
       ? Object.fromEntries((c.options ?? []).filter((o) => typeof o !== "string").map((o) => [(o as { value: string }).value, (o as { label?: string }).label]))
       : Object.fromEntries((options ?? []).map((o, i) => [o, spec.enumLabels?.[i] ?? optionLabel(hint, o, lang)]));
-    out.push({ key, label, kind, ...(options?.length ? { options, optionLabels } : {}), ...(c?.responsive ? { perDevice: true } : {}), ...(c?.state ? { state: c.state } : {}),
+    const intrinsic = type === "image" && (key === "width" || key === "height");
+    const width = type === "column" && key === "width" ? (en ? "Column width (%)" : "Bề rộng cột (%)") : undefined;
+    out.push({ key: intrinsic ? (key === "width" ? "intrinsicWidth" : "intrinsicHeight") : key,
+      label: width ?? (intrinsic ? (en ? `Intrinsic image ${key} (px)` : `Kích thước ảnh gốc ${key} (px)`) : label), kind,
+      ...(intrinsic ? { path: key } : {}), ...(options?.length ? { options, optionLabels } : {}), ...(c?.responsive ? { perDevice: true } : {}), ...(c?.state ? { state: c.state } : {}),
       tab: c ? (c.tab === "settings" ? "settings" : "style") : key === "anchor" || key === "className" ? "advanced" : "settings", target: "attr",
       section: c?.section ?? (key === "anchor" || key === "className" ? "advanced" : "settings") });
   }
+  if (type === "columns") out.push({ key: "widths", kind: "text", label: en ? "Column ratios (array)" : "Tỉ lệ cột (mảng số)", tab: "settings", target: "attr", section: "columns" });
   // Hàng cột: hướng xếp theo khổ (Inspector › Bố cục) — "xếp dọc 1 cột trên điện thoại" = column + device mobile
   if (type === "columns" && !out.some((c) => c.key === "columnsDirection"))
     out.push({ key: "columnsDirection", label: en ? "Direction (stack columns)" : "Hướng xếp (xếp dọc các cột)", kind: "enum", options: ["row", "column", "column-reverse"],
@@ -115,14 +120,18 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
     const hidden = (path: string) => !allow(HIDE_ID[path] ?? HIDE_PREFIX.find(([p]) => path.startsWith(p))?.[1] ?? path);
     const tabOf = (s: FieldSpec) => (STYLE_TAB.has(s.group) ? "style" : "advanced") as "style" | "advanced";
     for (const s of STYLE_FIELDS) {
+      if (type === "column" && ["width", "grow"].includes(s.path)) continue;
       if (hidden(s.path) || !(homed.has(s.path) || groupOk(s.group, type, groups, t.kind))) continue;
       // Trùng khoá với ô riêng của khối (vd "width" của ảnh): ô Kiểu dáng gọi bằng "style.<khoá>"
-      const key = out.some((c) => c.target === "attr" && c.key === s.path) ? `style.${s.path}` : s.path;
+      const key = (type === "image" && s.path === "width") || out.some((c) => c.target === "attr" && c.key === s.path) ? `style.${s.path}` : s.path;
       out.push({ key, path: s.path, label: en ? s.en : s.vi, kind: s.kind, ...(s.options ? { options: [...s.options] } : {}), ...(isResponsivePath(s.path) ? { perDevice: true } : {}), tab: tabOf(s), target: "style", section: s.group });
     }
     for (const [name, spec] of partsFor(blockControls(), type)) out.push(...partControls(name, spec, lang));
   }
-  return oneHome(type, out);
+  const controls = oneHome(type, out);
+  const imageWidth = type === "image" ? controls.find((c) => c.key === "imageWidth") : undefined;
+  if (imageWidth) (imageWidth.aliases ??= []).push({ ...imageWidth, key: "width", aliases: undefined });
+  return controls;
 }
 
 /** Mỗi nhóm ONE_HOME chỉ còn ô chính; ô cũ đi theo làm bí danh. */
@@ -199,7 +208,14 @@ function findIn(list: AiControl[], name: string, state: string | undefined, main
   const byLabel = byFull.length ? byFull : list.filter((c) => c.target !== "part" && fold(c.label) === want);
   // Khớp gần đúng chỉ trên ô của cả khối; ô của một phần phải gọi đủ nhãn hoặc khoá
   const loose = byLabel.length ? byLabel : want.length > 2 ? list.filter((c) => c.target !== "part" && (fold(c.label).includes(want) || want.includes(fold(c.label)))) : [];
-  if (!loose.length) return { error: `khối này không có ô “${name}”` };
+  if (!loose.length) {
+    // "layout.justify" trên hàng nút: khối có ô căn riêng của nó
+    const own = /^(layout\.)?(justify(content)?|align(items)?)$/i.test(name) ? list.find((c) => c.target === "attr" && !c.state && c.key === "align") : undefined;
+    if (own) return own;
+    // Kể các ô khối thật sự có để AI chọn lại, khỏi kết luận nhầm là "không làm được"
+    const keys = list.filter((c) => c.target !== "part" && !c.state).sort((a, b) => Number(b.target === "attr") - Number(a.target === "attr")).map((c) => c.key);
+    return { error: `khối này không có ô “${name}”${keys.length ? `; các ô có: ${keys.slice(0, 40).join(", ")}` : ""}` };
+  }
   const pick = loose.filter((c) => (state === "hover" ? c.state === "hover" : !c.state));
   const pool = pick.length ? pick : loose;
   // Cùng nhãn ở ô riêng của khối và ở Kiểu dáng chung: ô riêng thắng (như Inspector đặt ô riêng lên đầu)

@@ -19,6 +19,8 @@ import { mediaAttrs, readableMediaName } from "./media-actions";
 import type { MediaKind } from "../../shared/types";
 import { Button, Checkbox, Select, TextInput, Textarea } from "../../kit";
 import { useHidden } from "./one-home-context";
+import { PANEL_ORDER, inOrder } from "./panel-order";
+import { MoreButton } from "./style-controls";
 
 export const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -226,19 +228,26 @@ export function AttrForm({ type, attrs, onChange, technical = false }: { type: B
   const hidden = useHidden();
   // Khối plugin: nhãn "%khoá%" dịch bằng hàm dịch đăng ký cùng khối (namespace của plugin); không có thì dịch của host
   const translate = blockOptions(type.name).translate ?? host.translate;
-  const entries = Object.entries(type.attributes ?? {})
+  const order = technical ? {} : PANEL_ORDER[type.name] ?? {};
+  const [showMore, setShowMore] = useState(false);
+  const all = Object.entries(type.attributes ?? {})
     .map(([k, s]) => [k, s, hintOf(type.name, k)] as const)
     .filter(([k, s, h]) => !(TARGET_KEYS.includes(k) && type.attributes?.href && controlOf(type.attributes.href) === "url" && TARGET_KEYS.find((x) => type.attributes?.[x]) === k) && !type.layoutOwns?.includes(k) && !HIDDEN_ATTRS.has(k) && controlOf(s) !== "hidden" && h.control !== "hidden" && !hidden(`attr:${k}`) && TECHNICAL.has(k) === technical && (!h.when || h.when(attrs)));
-  if (!entries.length) return null;
+  const changedFrom = (k: string, spec: BlockAttrSpec) => { const v = attrs[k]; return !(v === undefined || v === null || v === "" || JSON.stringify(v) === JSON.stringify(spec.default)); };
+  const ordered = inOrder(all, ([k]) => k, order.attrs);
+  const later = ordered.filter(([k]) => order.moreAttrs?.includes(k));
+  // Ô ít dùng đã có giá trị thì hiện luôn; vẫn là con trực tiếp của .ecx-form (AI và bài kiểm tìm theo đó)
+  const open = showMore || later.some(([k, s]) => !order.quietAttrs?.includes(k) && changedFrom(k, s));
+  const entries = [...ordered.filter(([k]) => !order.moreAttrs?.includes(k)), ...(open ? later : [])];
+  if (!all.length) return null;
   const resetLabel = String(messages("controls", lang).reset ?? "Reset");
   return (
     <div className="ecx-form">
       {entries.map(([k, spec, hint]) => {
         const node = field(k, spec, hint);
         // Ô đã đổi khác mặc định: nút ↶ về mặc định (như ô của tab Kiểu dáng)
-        const v = attrs[k];
         if (!node) return node;
-        const changed = !(v === undefined || v === null || v === "" || JSON.stringify(v) === JSON.stringify(spec.default));
+        const changed = changedFrom(k, spec);
         const label = hintText(hint, "label", lang) ?? attrLabel(k, spec, lang, translate);
         // Luôn bọc cùng một cấu trúc: đổi cấu trúc giữa lúc kéo thanh trượt thì React dựng lại ô → mất thao tác kéo
         return (
@@ -248,6 +257,7 @@ export function AttrForm({ type, attrs, onChange, technical = false }: { type: B
           </div>
         );
       })}
+      {!open && later.length > 0 && <MoreButton onClick={() => setShowMore(true)} />}
     </div>
   );
 
@@ -281,7 +291,7 @@ export function AttrForm({ type, attrs, onChange, technical = false }: { type: B
             return (
               <Field key={k} label={label}>
                 <Select value={value == null ? "" : String(value)} onChange={(e) => set(parse(e.target.value))}>
-                  {spec.default === undefined && <option value="">—</option>}
+                  {spec.default === undefined && <option value="">{lang === "vi" ? "Mặc định" : "Default"}</option>}
                   {opts().map(([v, text]) => <option key={v} value={v}>{text}</option>)}
                 </Select>
                 {help}

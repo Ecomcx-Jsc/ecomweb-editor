@@ -73,17 +73,28 @@ export class EditorUi {
   openAiText: ((id: string, task?: AiTextRequest) => void) | null = null;
 
   /** Mở bảng Thuộc tính bên phải (AI mở đúng khối khi chỉnh thuộc tính); EditorShell gán. */
-  openInspector: (() => void) | null = null;
+  /** `show`: người dùng bấm để xem ô thiết lập → chuyển hẳn sang bảng đó, kể cả khi đang ở khung chat AI. */
+  openInspector: ((show?: boolean) => void) | null = null;
   /** Yêu cầu bảng Thuộc tính chuyển tab (AI mở đúng tab Cài đặt / Kiểu dáng / Nâng cao). */
   tabRequest: { tab: "settings" | "style" | "advanced"; n: number } | null = null;
   requestInspectorTab(tab: "settings" | "style" | "advanced") { this.tabRequest = { tab, n: (this.tabRequest?.n ?? 0) + 1 }; this.bump(); }
   /** Đợt thay đổi của AI đang chờ duyệt (dấu lề + thanh dưới). */
   aiSession: AiSession | null = null;
+  /** Thay đổi của AI đang được soi: dòng (khối), một thiết lập trong dòng, khối thứ mấy của dòng gộp. */
+  aiFocus: { group: string; item?: string; at: number } | null = null;
+  setAiFocus(f: EditorUi["aiFocus"]) { this.aiFocus = f; this.reviewTick++; this.reviewChanged(); }
+  /** Ứng dụng có thanh duyệt riêng trong khung chat → trình soạn không vẽ thanh dưới. */
+  aiDocked = false;
+  setAiDocked(v: boolean) { if (this.aiDocked !== v) { this.aiDocked = v; this.reviewTick++; this.reviewChanged(); } }
+  /** Đang xem bản trước khi AI sửa (chỉ xem, bài không đổi). */
+  aiShowBefore = false;
+  setAiShowBefore(v: boolean) { this.aiShowBefore = v; this.reviewTick++; this.reviewChanged(); }
+  private reviewTick = 0;
   /** Cao của khối vừa bị AI xoá (vạch "Đã xoá" co từ đó xuống 30px). */
   aiTombHeights = new Map<string, number>();
   private reviewListeners = new Set<() => void>();
   subscribeAiReview = (l: () => void) => { this.reviewListeners.add(l); return () => { this.reviewListeners.delete(l); }; };
-  getAiReviewVersion = () => (this.aiSession ? this.aiSession.version + 1 : 0);
+  getAiReviewVersion = () => (this.aiSession ? this.aiSession.version + 1 : 0) + this.reviewTick * 1e6;
   setAiSession(s: AiSession | null) { this.aiSession = s; this.reviewChanged(); }
   reviewChanged() { this.reviewListeners.forEach((l) => l()); }
   /** API cho ứng dụng: chạy op / dựng section do AI đề xuất (EditorProvider gán). */

@@ -340,5 +340,13 @@ export const v2 = {
   aiOpsAttrs: "Thuộc tính",
   aiOpsRemoved: "Xoá",
   aiOpsMarker: "Thay đổi của AI: {kind}",
+  aiReviewWas: "trước là {v}",
+  aiReviewUnset: "trước chưa đặt",
+  aiReviewNew: "mới thêm",
+  aiReviewByAi: "AI đã đổi",
+  aiReviewUndo: "Trả lại",
+  aiReviewUndoOne: "Trả lại chỗ này",
+  aiReviewBefore: "Đang xem bản trước khi AI sửa",
+  aiReviewBack: "Về bản mới",
   aiOpsBuilding: "AI đang dựng section…",
 };

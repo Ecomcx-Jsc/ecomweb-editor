@@ -26,7 +26,8 @@ for (let shard = 0; shard < SHARDS; shard++) test(`ô nào báo đã đổi thì
       const before = k.renderedSignature(ui.canvasDoc.body);
       const res = (await x.ai.run([row.command], { fx: false })).results?.[0]; await frame();
       const after = k.renderedSignature(ui.canvasDoc.body);
-      const kind = res?.ok ? (before === after ? "báo sai" : "đổi") : "nói thật chưa thấy";
+      // Trang vốn đã hiện đúng giá trị đó: lệnh đặt hẳn cho khối và nói rõ như vậy, không phải báo sai
+      const kind = res?.ok ? (before !== after ? "đổi" : /vốn đã hiện/.test(res.note ?? "") ? "vốn đã đúng" : "báo sai") : "nói thật chưa thấy";
       seen.push({ id: row.id, kind, value: row.command.value, why: res?.reason });
     }
     return seen;

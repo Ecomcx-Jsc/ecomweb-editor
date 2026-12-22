@@ -1,9 +1,9 @@
-import { DEVICES, deviceValue, isSafeUrl, resolveIcon, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
+import { DEVICES, deviceValue, isSafeUrl, resolveIcon, sizedImage, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
 import { kindOf, makeBlock, type BNode } from "../core/model";
 import { patternBlocks, registeredPatterns } from "../core/patterns";
 import { blockActionsFor } from "../../shared/panel-store";
-import { mapBlock } from "../core/ops";
-import { canContain, PAGE_THEME_BLOCKS } from "../core/structure";
+import { flatten, mapBlock } from "../core/ops";
+import { canContain, ruleOf, PAGE_THEME_BLOCKS } from "../core/structure";
 import { sampleBlock } from "./samples";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
@@ -17,6 +17,8 @@ import { Transform } from "prosemirror-transform";
 import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
 import { inlineNodes } from "../core/markdown";
 import { ownCssProps } from "./effective";
+import { columnWidth, isColorValue } from "./values";
+import type { AiTreeSpec } from "./run-ops";
 
 /**
  * Lệnh ý định cho AI (plan 78): đúng những gì người dùng bấm trong trình soạn — thêm / xoá dòng, cột, ô bảng (core/tables.ts),
@@ -53,6 +55,8 @@ const STYLE_HOVER = new Set(["color.text", "color.background", "border.color", "
 
 // ---------------------------------------------------------------- bộ chạy lệnh
 export interface CommandKit {
+  /** Lệnh mang onlyEmpty: dừng nếu khối / ô đã có dữ liệu từ trước. */
+  keepFilled(o: Record<string, unknown>, id: string): void;
   store: EditorStore;
   registry: BlockTypeRegistry;
   lang: string;
@@ -66,7 +70,7 @@ export interface CommandKit {
 }
 export interface CommandApplied { ids: string[]; kind: "insert" | "move" | "attrs" | "remove"; note?: string; warnings?: string[]; keys?: string[]; tab?: "settings" | "style" | "advanced"; [k: string]: unknown }
 
-const textOfBlock = (b: BNode | undefined): string => {
+export const textOfBlock = (b: BNode | undefined): string => {
   if (!b) return "";
   if (b.inline) return b.inline.map((c) => (c.type === "text" ? c.text ?? "" : c.type === "hardBreak" ? " " : "")).join("");
   if (typeof b.attrs.text === "string") return b.attrs.text;
@@ -186,13 +190,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   const { store, registry, err } = k;
   const block = (id: unknown, what = "khối"): BNode => (typeof id === "string" && id ? k.docOf(id).block : err(`thiếu id ${what}`));
   /** Khối vừa thêm ở lệnh trước trong cùng lượt: mô hình gọi "__PREV__" / "$prev" khi chưa biết id mới. */
-  let lastMade: string | null = null;
-  const ref = (v: unknown) => typeof v === "string" && PREV_REF.test(v.trim())
-    ? (lastMade ?? err("chưa có khối vừa thêm trong lượt này để đặt cạnh")) : v;
 
   /** Vị trí chèn: after / before (id khối), parent + index, to: "start" | "end". */
   const place = (o1: any): { parent: string | null; index: number } => {
-    const o0 = { ...o1, after: ref(o1.after), before: ref(o1.before), parent: ref(o1.parent), target: ref(o1.target), anchor: ref(o1.anchor), id: ref(o1.id) };
+    const o0 = o1;
     // Cách nói khác của mô hình: {position:"after", id|target|anchor} / {position:"end"}
     const anchor = o0.target ?? o0.anchor ?? o0.id;
     const o = o0.position === "after" && !o0.after ? { ...o0, after: anchor } : o0.position === "before" && !o0.before ? { ...o0, before: anchor }
@@ -201,6 +202,21 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const bf = typeof o.before === "string" && o.before ? (() => { const l = k.docOf(o.before); return { parent: l.parent?.id ?? null, index: l.index }; })() : null;
     // Cả after lẫn before mà chỉ hai chỗ khác nhau: không đoán, trả lý do để AI chọn một
     if (at && bf && (at.parent !== bf.parent || at.index !== bf.index)) err(`“after” (${o.after}) và “before” (${o.before}) chỉ hai chỗ khác nhau: chỉ dùng một`);
+    if (o.inside !== undefined) {
+      const id = typeof o.inside === "string" && o.inside ? o.inside : err("inside cần id khối chứa");
+      if (kindOf(block(id).type) !== "container") err("inside cần id khối chứa");
+      if (o.parent !== undefined && o.parent !== id) err("inside và parent chỉ hai khối khác nhau");
+      if (o.at !== undefined && (o.at !== "start" && o.at !== "end" || o.to !== undefined || o.index !== undefined))
+        err("at chỉ nhận start hoặc end và là vị trí duy nhất");
+      if (o.after !== undefined && o.before !== undefined) err("chỉ dùng một before hoặc after");
+      if (o.after !== undefined && !at || o.before !== undefined && !bf) err("before/after cần id khối con");
+      const near = at ?? bf;
+      if (near && (near.parent !== id || o.at !== undefined || o.to !== undefined || o.index !== undefined))
+        err("before/after phải chỉ một khối con trực tiếp của inside và là vị trí duy nhất");
+      if (near) return near;
+      return { parent: id, index: (o.at ?? o.to) === "start" ? 0 : block(id).content?.length ?? 0 };
+    }
+    if (o.at !== undefined) err("at cần đi cùng inside");
     if (at) return at;
     if (bf) return bf;
     const parent = typeof o.parent === "string" && o.parent ? o.parent : null;
@@ -209,81 +225,188 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return { parent, index: Number.isInteger(o.index) ? Math.min(o.index, list.length) : list.length };
   };
 
-  const typeName = (raw: unknown): string => {
+  const ONLY_CHILD: Record<string, string> = { accordion: "details", tabs: "tab", columns: "column", bulletList: "listItem", orderedList: "listItem", buttons: "button", table: "tableRow" };
+  const typeName = (raw: unknown, parent?: string): string => {
     const s = str(raw).trim();
     if (registry.get(s)) return s;
     const f = fold(s);
     const hit = registry.all().find((t) => fold(t.name) === f || fold(t.title ?? "") === f);
+    // "accordionItem", "faq_item", "tabPanel"…: khối chứa chỉ nhận đúng một loại con thì tên lạ chính là loại đó
+    if (!hit && parent && ONLY_CHILD[parent] && registry.get(ONLY_CHILD[parent])) return ONLY_CHILD[parent];
     return hit ? hit.name : err(`không có loại khối “${s}”`);
   };
 
-  const columnChild = (child: unknown): any => {
-    // Cột chỉ ghi tên loại khối ("image", "bulletList"): là khối đó, không phải đoạn văn mang chữ ấy
-    const named = typeof child === "string" && /^[a-z]+(?:[A-Z][a-z]+)*$/.test(child.trim()) && child.trim() !== "text" ? registry.get(child.trim()) : null;
-    const node = isObjLike(child) ? child as Record<string, unknown> : named ? { type: named.name } : { type: "paragraph", text: str(child) };
-    if (node.type === "paragraph" && typeof node.text === "string") {
-      const image = /^\s*!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)\s*$/.exec(node.text);
-      if (image) return { type: "image", attrs: { src: image[2], alt: image[1] } };
-      if (/^\s*(?:[-*•]|\d+[.)])\s+/.test(node.text)) {
-        const [list, ...extra] = markdownSpecs(node.text);
-        if (!extra.length && (list?.type === "bulletList" || list?.type === "orderedList")) return spec(list);
-      }
-    }
-    return spec(node);
+  const widthsOf = (raw: unknown, count: number): number[] => {
+    raw = widthValues(raw);
+    if (!Array.isArray(raw) || !count || raw.length !== count)
+      err(say(`widths cần đúng ${count} tỉ lệ, một số dương cho mỗi cột.`,
+        `widths needs exactly ${count} ratios, one positive number per column.`), "invalid_value");
+    const weights = (raw as unknown[]).map((x) => typeof x === "number" || typeof x === "string" ? Number(String(x).trim().replace(/%$/, "")) : NaN);
+    const total = weights.reduce((a, b) => a + b, 0);
+    if (!Number.isFinite(total) || weights.some((x) => !Number.isFinite(x) || x <= 0))
+      err("widths chỉ nhận số dương hoặc phần trăm", "invalid_value");
+    return weights.map((x) => 100 * (x / total));
   };
 
-  /** Mô tả khối mới từ ý: chữ, mục danh sách, dòng bảng, nút, cột. Trình soạn dựng phần còn lại. */
-  /** Mô hình đôi khi gửi khối dưới dạng chuỗi JSON: đọc ra khối thay vì in nguyên chuỗi vào bài. */
-  const unjson = (x: any): any => {
-    if (typeof x !== "string" || !/^\s*\{[\s\S]*"(?:type|markdown)"[\s\S]*\}\s*$/.test(x)) return x;
-    try { return JSON.parse(x); } catch { return x; }
-  };
-  const spec = (o: any): any => {
-    // "đường kẻ / divider / hr" = khối Khoảng cách có bật đường kẻ (như chọn trong Inspector)
+  /** Chuẩn hóa mọi cách viết tắt thành cùng một cây trước khi kiểm cấu trúc. */
+  const spec = (o: any, warnings: string[] = [], path = "", parent?: string, inserting = true): AiTreeSpec => {
+    if (typeof o === "string") {
+      if (parent === "column" && /^\s*\{[\s\S]*"type"[\s\S]*\}\s*$/.test(o)) {
+        let parsed: unknown;
+        try { parsed = JSON.parse(o); } catch { /* Giữ nguyên chữ nếu không phải JSON. */ }
+        if (isObjLike(parsed)) return spec(parsed, warnings, path, parent, inserting);
+      }
+      if (parent === "column" && store.block(o)) return { ref: o };
+      if (parent === "column" && registry.get(o) && o !== "text") return spec({ type: o }, warnings, path, parent, inserting);
+      if (parent === "column") {
+        const image = /^\s*!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)\s*$/.exec(o);
+        if (image) return spec({ type: "image", attrs: { src: image[2], alt: image[1] } }, warnings, path, parent, inserting);
+        const parsed = markdownSpecs(o);
+        if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, path, parent, inserting);
+      }
+      return { type: "paragraph", text: o };
+    }
+    if (!isObjLike(o)) return err(`${path}: cần mô tả khối`);
+    if (typeof o.id === "string" && o.type === undefined && Object.keys(o).length === 1) return { ref: o.id };
     const line = /^(divider|separator|hr|line|horizontal rule|duong ke|duong phan cach|duong ngan cach|ke ngang)$/.test(fold(str(o.type)));
-    const type = line ? "spacer" : typeName(o.type);
-    const attrs = isObjLike(o.attrs) ? { ...o.attrs } : {};
-    if (line && registry.get("spacer")?.attributes?.line) attrs.line = true;
-    // Tên mục xổ ra / tab… có thể gửi thẳng: title / summary / name
-    for (const key of ["title", "summary"]) {
-      const given = o[key] ?? (key === "summary" ? o.title : undefined) ?? o.name;
-      if (attrs[key] === undefined && typeof given === "string" && registry.get(type)?.attributes?.[key]) attrs[key] = given;
-    }
-    if (type === "heading" && o.level) attrs.level = Number(o.level);
-    const text: string | undefined = typeof o.text === "string" ? o.text : undefined;
-    const items: unknown[] | undefined = Array.isArray(o.items) ? o.items : undefined;
-    if (type === "bulletList" || type === "orderedList") {
-      const list = items ?? (text ? text.split(/\n+/).map((x) => x.replace(/^\s*([-*•]|\d+[.)])\s*/, "")).filter(Boolean) : [""]);
-      return { type, attrs, children: list.map((x) => ({ type: "listItem", children: [{ type: "paragraph", text: str(isObjLike(x) ? (x as any).text : x) }] })) };
-    }
-    if (type === "table") {
-      const rows: unknown[][] = Array.isArray(o.rows) ? o.rows.map((r: unknown) => (Array.isArray(r) ? r : [r])) : [["", ""], ["", ""]];
-      const header = o.header !== false && rows.length > 1;
-      const width = Math.max(...rows.map((r) => r.length));
-      return { type, attrs, children: rows.map((r, ri) => ({ type: "tableRow", children: Array.from({ length: width }, (_, ci) => ({ type: header && ri === 0 ? "tableHeader" : "tableCell", children: [{ type: "paragraph", text: str(r[ci]) }] })) })) };
-    }
-    if (type === "buttons" || type === "button") {
-      const list = Array.isArray(o.buttons) ? o.buttons : items ?? [{ text: text ?? str(attrs.text), href: o.href ?? attrs.href }];
-      const kids = list.map((b: any) => ({ type: "button", attrs: { ...(type === "button" ? attrs : {}), text: str(isObjLike(b) ? b.text : b), ...(isObjLike(b) && b.href ? { href: b.href } : {}) } }));
-      return { type: "buttons", attrs: type === "buttons" ? attrs : {}, children: kids };
-    }
-    if (type === "columns") {
-      if (Array.isArray(o.children)) return { type, attrs, children: o.children.map((child: any) =>
-        isObjLike(child) && child.type === "column" ? spec(child) : spec({ type: "column", children: Array.isArray(child) ? child : [child] })) };
-      const cols: unknown[] = Array.isArray(o.columns) ? o.columns : Array.from({ length: Math.min(6, Math.max(2, Number(o.count ?? o.columns ?? attrs.columns) || 2)) }, () => "");
-      return { type, attrs, children: cols.map(c => spec({ type: "column", children: Array.isArray(c) ? c : [c] })) };
-    }
-    if (type === "column" && Array.isArray(o.children))
-      return { type, attrs, children: o.children.map((child: any) => columnChild(unjson(child))) };
+    const type = line ? "spacer" : typeName(o.type, parent);
+    o = liftTreeAttrs(o, type, registry);
     const kind = kindOf(type);
-    if (kind === "container" && !o.children && text !== undefined) return { type, attrs, children: text.split(/\n{2,}/).map((x) => ({ type: "paragraph", text: x })) };
-    if (kind === "atom" && text !== undefined) {
-      // Khối nguyên (cả khối plugin): chữ vào ô chữ chính của khối (text / heading / title…) nếu chưa đặt
-      const specs = registry.get(type)?.attributes ?? {};
-      const key = ["text", "heading", "title", "label", "content", "caption", "summary"].find((k) => specs[k] && (specs[k].type ?? "string") === "string");
-      if (key && attrs[key] === undefined) attrs[key] = text;
+    const here = path || type;
+    if (parent === "column" && type === "paragraph" && Object.keys(o).every((key) => key === "type" || key === "text")
+        && typeof o.text === "string" && /^\s*(?:[-*•]|\d+[.)])\s+/.test(o.text)) {
+      const parsed = markdownSpecs(o.text);
+      if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, here, parent, inserting);
     }
-    return { type, attrs, ...(text !== undefined && kind === "text" ? { text } : {}), ...(Array.isArray(o.children) ? { children: o.children.map((c: any) => (isObjLike(c) && typeof c.type === "string" ? spec(c) : c)) } : {}) };
+    const attrs = isObjLike(o.attrs) ? { ...o.attrs } : {};
+    if (o.attrs !== undefined && !isObjLike(o.attrs)) err(`${here}.attrs: cần đối tượng`);
+    if (line && registry.get("spacer")?.attributes?.line) attrs.line = true;
+    const used = new Set(["type", "attrs"]);
+    const attributes = registry.get(type)?.attributes ?? {};
+    const childKeys = ["children", ...(
+      type === "columns" ? ["columns"] : type === "tabs" ? ["tabs"] : type === "table" ? ["rows"]
+        : type === "buttons" ? ["buttons", "items"]
+        : ["accordion", "bulletList", "orderedList"].includes(type) ? ["items"] : []
+    )];
+    for (const key of Object.keys(attributes)) {
+      if (o[key] === undefined || key === "text" || childKeys.includes(key)) continue;
+      if (!Object.hasOwn(attrs, key)) attrs[key] = o[key];
+      used.add(key);
+    }
+    for (const key of ["title", "name"]) {
+      const target = ["summary", "title"].find((k) => attributes[k] && attrs[k] === undefined);
+      if (!used.has(key) && target && typeof o[key] === "string") {
+        attrs[target] = o[key];
+        used.add(key);
+      }
+    }
+    const text: string | undefined = typeof o.text === "string" ? o.text : undefined;
+    const childFields = TREE_KEYS.filter((key) => o[key] !== undefined && !used.has(key));
+    if (childFields.length > 1) err(`${here}: chỉ gửi một trong ${childFields.join(", ")}`);
+    const field = childFields[0];
+    const single = (value: any, childType: string, title = false) =>
+      isObjLike(value) ? { ...value, type: value.type ?? childType }
+        : { type: childType, ...(title && typeof value === "string" ? { title: value } : Array.isArray(value) ? { children: value } : { text: typeof value === "number" ? String(value) : value }) };
+    let children: any[] | undefined;
+    if (field === "children") {
+      if (!Array.isArray(o.children) || kind !== "container") err(`${here}.children: cần danh sách khối con của khối chứa`);
+      children = o.children;
+    } else if (type === "columns" && (field === "columns" || !field)) {
+      if (Array.isArray(o.columns)) children = o.columns.map((x: any) => isObjLike(x) && x.type === "column" ? x : { type: "column", children: Array.isArray(x) ? x : [x] });
+      else {
+        const count = o.count ?? o.columns ?? attrs.columns ?? (widthValues(o.widths)?.length ?? 2);
+        if (!Number.isInteger(Number(count)) || Number(count) < 1 || Number(count) > 6) err(`${here}: cần số cột từ 1 đến 6`);
+        children = Array.from({ length: Number(count) }, () => ({ type: "column" }));
+        used.add("count");
+        delete attrs.columns;
+      }
+    } else if ((type === "tabs" && field === "tabs") || (type === "accordion" && field === "items")) {
+      if (!Array.isArray(o[field])) err(`${here}.${field}: cần danh sách`);
+      children = o[field].map((x: any) => single(x, type === "tabs" ? "tab" : "details", true));
+    } else if ((type === "bulletList" || type === "orderedList") && (!field || field === "items")) {
+      if (field && !Array.isArray(o.items)) err(`${here}.items: cần danh sách`);
+      const items = o.items ?? (text ? text.split(/\n+/).map((x) => x.replace(/^\s*([-*•]|\d+[.)])\s*/, "")).filter(Boolean) : [""]);
+      children = items.map((x: any) => single(x, "listItem"));
+      if (!field && text !== undefined) used.add("text");
+    } else if (type === "table" && (!field || field === "rows")) {
+      if (field && !Array.isArray(o.rows)) err(`${here}.rows: cần danh sách`);
+      const rows: unknown[][] = (o.rows ?? [["", ""], ["", ""]]).map((r: unknown) => Array.isArray(r) ? r : [r]);
+      const width = Math.max(...rows.map((r) => r.length));
+      const header = o.header !== false && rows.length > 1;
+      used.add("header");
+      children = rows.map((r, ri) => ({ type: "tableRow", children: Array.from({ length: width }, (_, ci) =>
+        single(r[ci] ?? "", header && ri === 0 ? "tableHeader" : "tableCell")) }));
+    } else if (type === "buttons" && (!field || field === "buttons" || field === "items")) {
+      if (field && !Array.isArray(o[field])) err(`${here}.${field}: cần danh sách`);
+      children = (field ? o[field] : [{ text: text ?? "", href: o.href }]).map((x: any) => single(x, "button"));
+      if (!field) { used.add("text"); used.add("href"); }
+    } else if (!field && kind === "container" && text !== undefined) {
+      children = text.split(/\n{2,}/).map((x) => ({ type: "paragraph", text: x }));
+      used.add("text");
+    }
+    if (field && children !== undefined) used.add(field);
+    if (field && children === undefined) err(`${here}.${field}: khối này không nhận trường đó`);
+    if (children && field && !children.length && (text?.trim() || ruleOf(type)?.removeWhenEmpty || field !== "children"))
+      err(`${here}.${field}: khối chứa rỗng`);
+    if (kind === "text" && text !== undefined) used.add("text");
+    if (kind === "atom" && text !== undefined) {
+      const key = ["text", "heading", "title", "label", "content", "caption", "summary"].find((k) => attributes[k] && (attributes[k].type ?? "string") === "string");
+      if (key && attrs[key] === undefined) { attrs[key] = text; used.add("text"); }
+    }
+    if (type === "column" && attrs.width != null) attrs.width = columnWidth(attrs.width) ?? err(`${here}.attrs.width: cần phần trăm từ 0 đến 100`);
+    if (type === "columns" && field === "children" && o.widths !== undefined && children?.length) {
+      const isType = (child: unknown, want: string) => {
+        if (typeof child !== "object" || child === null || !("type" in child)) return false;
+        const name = fold(str(child.type));
+        return name === want || !!name && name === fold(registry.get(want)?.title ?? "");
+      };
+      const explicit = children.filter((child) => isType(child, "column")).length;
+      if (explicit !== children.length) {
+        const count = widthValues(o.widths)?.length ?? 0;
+        if (count < 1 || count > 6) err(say(
+          `${here}.widths: cần từ 1 đến 6 tỉ lệ dương.`,
+          `${here}.widths: provide 1 to 6 positive ratios.`), "invalid_value");
+        const groups: unknown[][] = [];
+        if (!explicit) {
+          let group: unknown[] = [];
+          for (const child of children) {
+            if (group.length === 0) groups.push(group);
+            group.push(child);
+            if (count !== 1 && (children.length === count || !isType(child, "heading"))) group = [];
+          }
+        }
+        if (groups.length !== count) err(say(
+          `${here}.widths: không xác định được cách chia khối con thành ${count} cột. Hãy gửi đúng ${count} khối column, mỗi cột có children riêng.`,
+          `${here}.widths: cannot group the children into ${count} columns. Send exactly ${count} explicit column blocks with their own children.`), "invalid_value");
+        children = groups.map((group) => ({ type: "column", children: group }));
+      }
+    }
+    let kids = children?.map((child, i) => {
+      const parsed = spec(child, warnings, `${here}.children[${i}]`, type, inserting);
+      // Nút đứng riêng được bọc bằng vỏ của chính loại khối, giống thao tác chèn trên canvas.
+      if ("type" in parsed && parsed.type === "button" && !canContain(type, parsed.type) && canContain(type, "buttons"))
+        return { type: "buttons", children: [parsed] };
+      return parsed;
+    });
+    if (type === "columns" && o.widths !== undefined) {
+      const count = kids?.length ?? 0;
+      const ratios = widthValues(o.widths);
+      const mismatch = inserting && count > 0 && ratios !== undefined && ratios.length !== count;
+      if (mismatch) warnings.push(say(
+        `${here}.widths: có ${ratios.length} tỉ lệ cho ${count} cột. Đã chèn các cột bằng nhau. Nếu cần tỉ lệ khác, dùng block.set widths với đúng ${count} số.`,
+        `${here}.widths: got ${ratios.length} ratios for ${count} columns. Inserted equal columns. If needed, use block.set widths with exactly ${count} numbers.`));
+      const widths = widthsOf(mismatch ? Array.from({ length: count }, () => 1) : ratios, count);
+      if (widths.some((width) => columnWidth(width) === undefined)) err(`${here}.widths: mỗi cột cần từ 1% đến 100%`);
+      kids = kids!.map((child, i) => {
+        if (child.type !== "column") return err(`${here}.widths: chỉ đặt bề rộng cho column mới`);
+        if (child.attrs?.width !== undefined) warnings.push(`${here}.children[${i}].attrs.width: bị widths ghi đè`);
+        return { ...child, attrs: { ...child.attrs, width: widths[i] } };
+      });
+      used.add("widths");
+    }
+    if (path === "") used.add("label");
+    for (const key of Object.keys(o)) if (!used.has(key) && o[key] !== undefined) warnings.push(`${here}.${key}: trường không dùng được`);
+    return { type, attrs, ...(kind === "text" && text !== undefined ? { text } : {}), ...(kids ? { children: kids } : {}) };
   };
 
   // ---------------- chữ
@@ -637,6 +760,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   const setControl = (b: BNode, o: any, i: number, label: string, only?: "style"): CommandApplied => {
     let name = str(o.control ?? o.key ?? o.field).trim();
     if (!name) err("thiếu tên ô (control)");
+    const colorPath = colorAttrPath(b.type, name, registry);
+    if (colorPath) name = colorPath;
     // Dàn bài ghi ô hover là "Màu nền (hover)": tên có "(hover)" / "(khi rê chuột)" cũng là ô hover
     let state = /re chuot|hover/.test(fold(str(o.state))) || /\((hover|khi rê chuột|rê chuột)\)/i.test(name) ? "hover" : undefined;
     let list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
@@ -649,6 +774,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       name = list.find((c) => c.path === name && (state ? c.state === state : !c.state))?.key ?? name;
     }
     const found = findControl(list, name, state);
+    if (!only && !part && name !== "color.text" && isColorValue(o.value, k.brand) &&
+        (fold(name) === "text" || !("error" in found) && found.target === "attr" && found.key === "text")) {
+      const result = setControl(b, { ...o, control: "color.text" }, i, label);
+      const warning = say("Đã dùng color.text cho giá trị màu. Dùng text.set để thay nội dung chữ.",
+        "Used color.text for the color value. Use text.set to replace the text.");
+      return { ...result, warnings: [...(result.warnings ?? []), warning] };
+    }
     if ("error" in found) err(found.error + (list.length ? "" : " (khối không có ô nào)") + (/^(gap|spacing|khoang cach.*)$/.test(fold(name)) ? "; khoảng cách giữa các khối là control \"margin\" với value {\"bottom\":\"16px\"}" : ""), "unsupported_field");
     let c = found as AiControl;
     const iconPartMissing = c.part === "icon" && (
@@ -677,6 +809,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const want = color === "color.text" ? "textGradient" : color === "color.background" ? "gradient" : undefined;
       c = list.find((x) => want && x.path === want && x.part === (c.target === "part" ? c.part : undefined)) ?? c;
     }
+    if (b.type === "column" && c.target === "attr" && c.key === "width" && !isClear(raw))
+      raw = columnWidth(raw) ?? err("width cần số phần trăm từ 1 đến 100, ví dụ 30 hoặc 30%", "invalid_value");
     const norm = normalizeValue(c, raw, k.brand);
     if ("error" in norm) err(`${c.label}: ${norm.error}`, "invalid_value");
     let value = (norm as { value: unknown }).value;
@@ -707,7 +841,17 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const r = thicken(apply(b, { attr: c.key, slot: "style", path: c.key }, next, "all", label, i, c.tab, shown()), b.id, c.key === "tableBorderStyle" ? next : undefined, i, label, c);
         return warns.length ? { ...r, warnings: warns } : r;
       }
-      const r = k.ops.set({ id: b.id, attrs: { [c.key]: next === undefined ? null : next } }, i, label);
+      const r = k.ops.set({ id: b.id, attrs: { [c.path ?? c.key]: next === undefined ? null : next } }, i, label);
+      // Trong figure, canvas đặt bề rộng pixel nội tuyến. Dùng cơ chế force hiện có
+      // để imageWidth thắng bề rộng này mà vẫn giữ kích thước gốc và srcset.
+      if (b.type === "image" && c.key === "imageWidth" && (Number(b.attrs.width) > 0 || sizedImage(b.attrs))) {
+        const currentForce = pathGet(b.attrs.style, "force");
+        const force = Array.isArray(currentForce) ? currentForce : [];
+        if (next !== undefined && !force.includes("width"))
+          k.ops.style({ id: b.id, parts: { force: [...force, "width"] } }, i, label);
+        else if (next === undefined && force.includes("width") && pathGet(b.attrs.style, "width") === undefined)
+          k.ops.style({ id: b.id, parts: { force: force.filter((key) => key !== "width") } }, i, label);
+      }
       return { ...r, tab: c.tab, note: shown(), ...(warns.length ? { warnings: warns } : {}) };
     }
 
@@ -891,64 +1035,35 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   return {
     "block.insert"(o, i, label) {
+      // Có số cột / tỉ lệ cột mà quên tên khối: chỉ có thể là hàng cột
+      if (!["type", "block", "into"].some((key) => o[key] !== undefined) && (o.columns !== undefined || o.widths !== undefined || o.count !== undefined)) o = { ...o, type: "columns" };
       // Đoạn / mục chèn vào danh sách biểu tượng = thêm một mục của danh sách đó (mục lưu trong danh sách, không phải khối con)
-      const into = typeof ref(o.parent) === "string" ? store.block(ref(o.parent) as string) : null;
+      const into = typeof o.parent === "string" ? store.block(o.parent) : null;
       if (into?.type === "iconList" && /^(paragraph|listitem|item|)$/i.test(str(o.type)))
         return (this as unknown as Record<string, (o: any, i: number, label: string) => CommandApplied>)["list.add_item"]({ list: into.id, text: o.text, items: o.items, ...(o.to === "start" ? { after: 0 } : {}) }, i, label);
-      if (fold(str(o.type)) === "accordion" && !Array.isArray(o.children) && (typeof o.title === "string" || typeof o.text === "string")) {
+      if (fold(str(o.type)) === "accordion" && o.items === undefined && o.children === undefined && (typeof o.title === "string" || typeof o.text === "string")) {
         // Một câu hỏi = một mục: ngay sau một accordion thì thêm mục vào chính nó (không dựng accordion thứ hai), còn lại accordion mới có mục đó
-        const nextTo = typeof ref(o.after) === "string" ? block(ref(o.after)) : null;
+        const nextTo = !o.as && o.inside === undefined && Object.keys(o).every((key) => ["op","after","type","label","title","summary","text"].includes(key)) && typeof o.after === "string" ? block(o.after) : null;
         const item = { type: "details", title: o.title ?? o.summary, text: o.text };
         if (nextTo?.type === "accordion") {
           const r = k.ops.insert({ parent: nextTo.id, index: (nextTo.content ?? []).length, block: spec(item) }, i, label);
-          lastMade = nextTo.id;
-          return { ...r, note: `đã thêm 1 mục vào accordion ${nextTo.id}` };
+          return { ...r, previousId: nextTo.id, note: `đã thêm 1 mục vào accordion ${nextTo.id}` };
         }
         o = { ...o, title: undefined, summary: undefined, text: undefined, children: [item] };
       }
-      const existing: Array<{ column: number; index: number; id: string }> = [];
-      if (fold(str(o.type)) === "columns" && (Array.isArray(o.columns) || Array.isArray(o.children))) {
-        const columns = o.children ?? o.columns;
-        const children = columns.map((column: any, c: number) => {
-          const entries = column?.type === "column" ? column.children ?? [] : Array.isArray(column) ? column : [column];
-          return { ...(column?.type === "column" ? column : { type: "column" }), children: entries.map((entry: any, index: number) => {
-            const id = ref(typeof entry === "string" ? entry : entry?.id);
-            if (typeof id !== "string" || !store.block(id)) return entry;
-            k.editable(id, true);
-            if (!store.canMove(id) || !store.canRemove(id)) err("khối đang khoá: không cho chuyển", "locked");
-            existing.push({ column: c, index, id });
-            return { type: "paragraph", text: "" };
-          }) };
-        });
-        if (new Set(existing.map(entry => entry.id)).size !== existing.length) err("mỗi khối chỉ được đặt vào một cột", "invalid_value");
-        o = { ...o, children };
-      }
       const at = place(o);
-      const parentType0 = at.parent ? block(at.parent).type : null;
-      // "Mục mới" gọi lẫn tab / mục xổ ra: theo đúng khối cha (accordion nhận details, tabs nhận tab)
-      const kind = str(o.type);
-      const s = spec(parentType0 === "accordion" && kind === "tab" ? { ...o, type: "details" } : parentType0 === "tabs" && kind === "details" ? { ...o, type: "tab" } : o);
-      // Chỗ chèn chỉ nhận khối con của loại này (thêm "nhóm nút" ngay sau một nút, "danh sách" cạnh một mục…):
-      // chèn các khối con vào đúng chỗ, như người dùng thêm một nút vào nhóm nút đang có
       const parentType = at.parent ? block(at.parent).type : null;
-      if (!canContain(parentType, s.type) && Array.isArray(s.children) && s.children.length && s.children.every((c: any) => canContain(parentType, c.type))) {
-        const made: string[] = [];
-        s.children.forEach((child: any, n: number) => { made.push(...k.ops.insert({ parent: at.parent, index: at.index + n, block: child }, i, label).ids); });
-        lastMade = made[made.length - 1] ?? lastMade;
-        return { ids: made, kind: "insert", note: `đã thêm ${s.children.length} ${s.children[0].type} vào ${parentType}` };
+      const { op, label: _label, as, after, before, parent, inside: _inside, at: _at, to, index, position, target, anchor, id, ...tree } = o;
+      const warnings: string[] = [];
+      let s = spec(tree, warnings);
+      if (s.type === "button" && !canContain(parentType, s.type) && canContain(parentType, "buttons"))
+        s = { type: "buttons", children: [s] };
+      if (s.type === "buttons" && parentType === "buttons" && s.children?.length && (after !== undefined || before !== undefined) && !as && !Object.keys(s.attrs ?? {}).length) {
+        const results = s.children.map((child, n) => k.ops.insert({ parent: at.parent, index: at.index + n, block: child }, i, label));
+        return { ids: results.flatMap((result) => result.ids), kind: "insert", warnings: [...warnings, ...results.flatMap((result) => result.warnings ?? [])] };
       }
-      const r = k.ops.insert({ parent: at.parent, index: at.index, block: s }, i, label);
-      if (existing.length) {
-        const layout = block(r.ids[0]);
-        for (const entry of existing) {
-          const column = layout.content![entry.column];
-          const placeholder = column.content![entry.index];
-          const target = store.locate(placeholder.id)!;
-          k.ops.move({ ids: [entry.id], parent: column.id, index: target.index }, i, label);
-          k.ops.remove({ ids: [placeholder.id] }, i, label);
-        }
-      }
-      lastMade = r.ids[0] ?? lastMade;
+      const r = k.ops.insert({ ...at, block: s, allowRefs: true }, i, label);
+      r.warnings = [...warnings, ...(r.warnings ?? [])];
       // Khối chứa (cột, nhóm, bảng, danh sách…) vừa thêm mà không có chữ / ảnh nào: báo lại, để câu trả lời không nói là đã có nội dung
       const made = r.ids[0] ? store.block(r.ids[0]) : null;
       const filled = (b: BNode): boolean => !!textOfBlock(b).trim() || ["src", "url", "heading", "title", "summary", "label"].some((key) => typeof b.attrs[key] === "string" && String(b.attrs[key]).trim())
@@ -956,7 +1071,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const empty = made && kindOf(made.type) === "container" && !filled(made);
       // Nói rõ từng cột đang chứa gì: AI thấy "3 đoạn văn" thì không báo nhầm là đã có danh sách
       const inside = made?.type === "columns" ? ": " + (made.content ?? []).map((column, at) => `cột ${at + 1} = ${(column.content ?? []).map((child) => child.type + (filled(child) ? "" : " (trống)")).join(" + ") || "trống"}`).join("; ") : "";
-      return { ...r, note: `đã thêm ${s.type} (id ${r.ids[0]})${inside}${empty ? " — còn trống" : ""}`, ...(empty ? { warnings: ["khối mới còn trống: chưa có chữ hay ảnh nào bên trong"] } : {}) };
+      const row = made?.type === "column" && at.parent ? store.block(at.parent) : undefined;
+      const rowCount = row?.type === "columns" ? `; hàng ${row.id} giờ có ${row.content?.length ?? 0} cột` : "";
+      return { ...r, ...(made?.type === "columns" ? { columnCount: made.content?.length } : {}), note: `đã thêm ${s.type} (id ${r.ids[0]})${inside}${rowCount}${empty ? " — còn trống" : ""}`, ...(empty ? { warnings: [...(r.warnings ?? []), "khối mới còn trống: chưa có chữ hay ảnh nào bên trong"] } : {}) };
     },
     // "chèn hết tất cả các khối": mọi loại trong hộp Thêm khối, mỗi loại một khối có nội dung mẫu
     "block.insert_all"(o, i, label) {
@@ -1026,6 +1143,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     },
     "block.move"(o, i, label) {
       const list = ids(o);
+      if (o.inside !== undefined || o.at !== undefined) {
+        const at = place(o);
+        return k.ops.move({ ids: list, ...at }, i, label);
+      }
       // "Đưa X vào Y" chỉ ghi parent: cuối khối Y
       if (typeof o.parent === "string" && o.after === undefined && o.before === undefined && o.to !== "start") o = { ...o, to: "end" };
       if (o.to === "start" || o.to === "end") { const p = typeof o.parent === "string" ? o.parent : null; const len = (p ? block(p).content ?? [] : store.getState().docs[store.activeDocId].blocks).length; return k.ops.move({ ids: list, parent: p, index: o.to === "start" ? 0 : len }, i, label); }
@@ -1043,11 +1164,40 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const row = now.parent ? now.parent.content! : store.getState().docs[now.docId].blocks;
       const moved = row.findIndex((b) => b.id === list[0]), end = row.findIndex((b) => b.id === list[list.length - 1]), t = row.findIndex((b) => b.id === target);
       if ((now.parent?.id ?? null) !== parent || (after ? moved !== t + 1 : end !== t - 1)) err("khối chưa tới đúng chỗ");
+      if (siblings.length === row.length && siblings.every((b, n) => b.id === row[n].id)) {
+        const order = row.slice(Math.max(0, Math.min(moved, t) - 2), Math.max(end, t) + 3).map((b) => b.id).join(", ");
+        const inverse = after ? "before" : "after";
+        err(say(`Thứ tự hiện tại: ${order}. Để đổi phía, dùng ${inverse}:${target}.`,
+          `Current order: ${order}. To switch sides, use ${inverse}:${target}.`), "no_change");
+      }
       return r;
     },
     "block.set"(o, i, label) {
       const list = blockSetTargets(o, store.getState().docs[store.activeDocId].blocks);
       if (!list.length) err("block.set found no matching blocks");
+      // Điện thoại xếp cột chồng dọc: đảo theo hàng ngang không thấy gì, ý người dùng là đảo thứ tự trên xuống
+      if (str(o.control ?? o.key ?? o.field) === "columnsDirection" && o.value === "row-reverse" && deviceOf(o.device) === "mobile") o = { ...o, value: "column-reverse" };
+      if (isObjLike(o.attrs) && !str(o.control ?? o.key ?? o.field)) {
+        const attrs = { ...o.attrs };
+        const widths = list.every(id => block(id).type === "columns" && !registry.get("columns")?.attributes?.widths) ? attrs.widths : undefined;
+        if (widths !== undefined) delete attrs.widths;
+        const results: CommandApplied[] = [];
+        if (widths !== undefined) results.push(this["block.set"]({ ...o, attrs: undefined, control: "widths", value: widths }, i, label));
+        if (Object.keys(attrs).length) for (const id of list) results.push(k.ops.set({ id, attrs }, i, label));
+        if (!results.length) err("không có thuộc tính hợp lệ", "unsupported_field");
+        return { ...results.at(-1)!, ids: list, warnings: results.flatMap(result => result.warnings ?? []) };
+      }
+      if (str(o.control ?? o.key ?? o.field) === "widths") {
+        if (list.length !== 1 || block(list[0]).type !== "columns" || o.state || deviceOf(o.device) !== "all")
+          err("widths cần một hàng columns và áp dụng chung mọi khổ", "invalid_value");
+        const row = k.editable(list[0], true).block;
+        const columns = row.content ?? [];
+        const widths = o.value === null ? columns.map(() => undefined) : widthsOf(o.value, columns.length);
+        columns.forEach((column) => k.editable(column.id, true));
+        if (widths.some((width) => width !== undefined && columnWidth(width) === undefined)) err("widths: bề rộng mỗi cột phải từ 1% đến 100%", "invalid_value");
+        columns.forEach((column, index) => k.ops.set({ id: column.id, attrs: { width: widths[index] } }, i, label));
+        return { ids: [row.id], kind: "attrs", note: `widths = ${widths.map((n) => n === undefined ? "auto" : +n.toFixed(2)).join("/")} %` };
+      }
       const nested = isObjLike(o.value) ? Object.keys(o.value) : [];
       if (nested.length === 1 && ["ramp", "cycle", "values"].includes(nested[0]) && !Object.hasOwn(o, nested[0])) {
         const { value, ...fields } = o;
@@ -1143,29 +1293,34 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     },
     // Gom các khối đang có vào một nhóm / khối cột (như chọn nhiều khối → Nhóm): giữ nguyên các khối, không chép lại
     "block.wrap"(o, i, label) {
-      // Mỗi cột một nhóm khối theo đúng thứ tự người dùng nói ("trái danh sách, phải ảnh"), đặt ở chỗ chỉ định
-      if (Array.isArray(o.columns) || o.after !== undefined || o.before !== undefined) {
-        const cols: string[][] = (Array.isArray(o.columns) ? o.columns : ids(o)).map((c: unknown) => (Array.isArray(c) ? c : [c]).map((x) => str(ref(x))));
-        const list = cols.flat();
-        if (!list.length || cols.length < 1 || cols.length > 6 || new Set(list).size !== list.length) err("cần 1–6 cột, mỗi khối nằm một cột", "invalid_value");
-        for (const id of list) { k.editable(block(id).id, true); if (!store.canMove(id) || !store.canRemove(id)) err("khối đang khoá: không cho chuyển", "locked"); }
-        const where = o.after !== undefined || o.before !== undefined ? place({ after: o.after, before: o.before })
-          : (() => { const l = k.docOf(list[0]); return { parent: l.parent?.id ?? null, index: l.index }; })();
-        const made = k.ops.insert({ parent: where.parent, index: where.index, block: { type: "columns", children: cols.map(() => ({ type: "column" })) } }, i, label).ids[0];
-        cols.forEach((group, n) => {
-          const column = store.block(made)!.content![n];
-          const blank = (column.content ?? []).map((x) => x.id);
-          group.forEach((id, at) => k.ops.move({ ids: [id], parent: column.id, index: at }, i, label));
-          if (blank.length) k.ops.remove({ ids: blank }, i, label);
-        });
-        lastMade = made;
-        return { ids: [made], kind: "insert", note: `đã xếp ${list.length} khối vào ${cols.length} cột (id ${made})` };
+      const { op, label: _label, as, ids: explicitIds, id, block: wrapper, type, into, after, before, parent, inside, at, to, index, name, title, ...fields } = o;
+      const input = isObjLike(wrapper) ? wrapper : {};
+      const kind = typeName(input.type ?? wrapper ?? type ?? into ?? "group");
+      const refs = (Array.isArray(explicitIds) ? explicitIds : id === undefined ? [] : [id]).map((id: string) => ({ id }));
+      const warnings: string[] = [];
+      const tree = { ...fields, ...input, type: kind, attrs: { ...fields.attrs, ...input.attrs,
+        ...(typeof (name ?? title) === "string" ? { customName: str(name ?? title).trim().slice(0, 80) } : {}) } };
+      if (Array.isArray(tree.columns)) tree.columns = tree.columns.map((column: unknown) =>
+        (Array.isArray(column) ? column : [column]).map((entry) => typeof entry === "string" ? { id: entry } : entry));
+      if (refs.length) {
+        if (tree.children !== undefined || tree.columns !== undefined || tree.items !== undefined || tree.tabs !== undefined)
+          err("block.wrap: dùng ids hoặc đặt {id} trong cây children");
+        const order = flatten(store.getState().docs[store.activeDocId].blocks).map((b) => b.id);
+        refs.sort((a: { id: string }, b: { id: string }) => order.indexOf(a.id) - order.indexOf(b.id));
+        tree.children = kind === "columns"
+          ? refs.slice(0, 6).map((entry: { id: string }, i: number) => ({ type: "column", children: i === 5 ? refs.slice(i) : [entry] }))
+          : refs;
       }
-      const list = ids(o);
-      const kind = /^(columns?|cot|2 cot|hai cot)$/.test(fold(str(o.block ?? o.type ?? o.into ?? "group"))) ? "columns" : "group";
-      const name = typeof (o.name ?? o.title) === "string" ? str(o.name ?? o.title).trim().slice(0, 80) : "";
-      const r = k.ops.wrap({ ids: list, block: kind, attrs: { ...(isObjLike(o.attrs) ? o.attrs : {}), ...(name ? { customName: name } : {}) } }, i, label);
-      return { ...r, note: `đã gom ${list.length} khối vào ${kind === "group" ? "nhóm" : "khối cột"}${name ? ` “${name}”` : ""} (id ${r.ids[0]})` };
+      const s = spec(tree, warnings, "", undefined, false);
+      const existing = (node: AiTreeSpec): string | undefined => node.ref ?? node.children?.map(existing).find(Boolean);
+      const first = existing(s);
+      if (!first) return err("block.wrap cần ít nhất một khối có sẵn ({id} trong children hoặc ids)");
+      const loc = k.docOf(first);
+      const where = after !== undefined || before !== undefined || inside !== undefined || parent !== undefined || to !== undefined || at !== undefined || index !== undefined
+        ? place({ after, before, inside, parent, to, at, index })
+        : { parent: loc.parent?.id ?? null, index: loc.index };
+      const r = k.ops.insert({ ...where, block: s, allowRefs: true }, i, label);
+      return { ...r, warnings: [...warnings, ...(r.warnings ?? [])], note: `đã gom khối vào ${kind} (id ${r.ids[0]})` };
     },
     "block.rename"(o, i, label) {
       if (typeof o.name !== "string") err("thiếu tên khối mới");
@@ -1224,8 +1379,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     "table.mark"(o, i, label) {
       const t = block(o.table ?? o.id, "bảng");
       if (t.type !== "table") err("khối này không phải bảng");
+      // Không nêu cột mà nêu dòng ("chữ hàng tiêu đề màu trắng") = cả dòng
+      const byRow = o.row !== undefined || Array.isArray(o.rows);
       const column = colIndex(t, o.column, -1);
-      if (column < 0) err("thiếu cột cần định dạng");
+      if (column < 0 && (!byRow || o.rules !== undefined)) err("thiếu cột cần định dạng");
       const rules: Array<{ op: string; value: number; marks: unknown }> = Array.isArray(o.rules) ? o.rules : [];
       const compare: Record<string, (a: number, b: number) => boolean> = {
         gt: (a, b) => a > b, lt: (a, b) => a < b, eq: (a, b) => a === b,
@@ -1235,16 +1392,18 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const cells = new Map<string, BNode>();
       // Tô cả cột = các ô dữ liệu; dòng tiêu đề giữ nguyên trừ khi được nhờ rõ (header:true)
       const alignOnly = isObjLike(o.marks) && Object.keys(o.marks as object).every((key) => key === "textAlign" || key === "align");
-      const first = hasHeaderRow(t) && (o.header === false || rules.length || (o.header !== true && !alignOnly)) ? 1 : 0;
       // Chỉ vài dòng ("giá của Trà đào"): row / rows = chữ ô đầu dòng hoặc số dòng, như các lệnh bảng khác
-      const only = o.row !== undefined || Array.isArray(o.rows)
+      const only = byRow
         ? new Set((Array.isArray(o.rows) ? o.rows : [o.row]).map((r: unknown) => rowIndex(t, r, -1)))
         : null;
       if (only?.has(-1)) err("thiếu dòng cần định dạng");
+      const first = hasHeaderRow(t) && !only?.has(0) && (o.header === false || rules.length || (o.header !== true && !alignOnly)) ? 1 : 0;
       for (let row = first; row < (t.content?.length ?? 0); row++) {
         if (only && !only.has(row)) continue;
-        const cell = cellAt(t, row, column);
-        if (cell) cells.set(cell.node.id, cell.node);
+        for (let at = column < 0 ? 0 : column; at <= (column < 0 ? tableSize(t).cols - 1 : column); at++) {
+          const cell = cellAt(t, row, at);
+          if (cell) cells.set(cell.node.id, cell.node);
+        }
       }
       if (!rules.length) {
         // Căn chữ cả cột (giống chọn các ô rồi bấm căn): là ô Kiểu dáng của chữ trong ô, không phải định dạng cụm chữ
@@ -1281,6 +1440,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     "text.set"(o, i, label) {
       if (typeof o.text !== "string") err("thiếu text");
       const target = block(o.id);
+      k.keepFilled(o, target.id);
       if (["bulletList", "orderedList", "iconList"].includes(target.type)) err("chọn tên hoặc số của mục cần sửa trong danh sách");
       if (["table", "tableRow"].includes(target.type)) err("chọn dòng và cột của ô cần sửa trong bảng");
       // Mục xổ ra / tab: chữ người dùng thấy là tên mục (summary / title), không phải nội dung bên trong
@@ -1458,6 +1618,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           where = ` (dòng ${r + 1} “${short(cellText(t.content?.[r]?.content?.[0] ?? cell), 30)}”, cột ${c + 1} “${short(cellText(t.content?.[0]?.content?.[c] ?? cell), 20)}”)`;
         }
         const was = cellText(cell);
+        k.keepFilled(o, cell.id);
         fill([cell], [o.text]);
         return `ô${where}: “${short(was, 30)}” → “${short(o.text)}”`;
       });
@@ -1606,7 +1767,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           const own = hexColor(str(pathGet(now().attrs.style, "color.text")));
           const base = bases[index];
           const want = fg ?? (texts || (bg && !(own && contrast(base, own) >= 4.5))
-            ? distinctColor(preferredText ?? "#1f2937", value => contrast(base, value) >= 4.5, n) : undefined);
+            ? distinctColor(preferredText ?? (contrast(base, "#1f2937") >= 4.5 ? "#1f2937" : "#ffffff"), value => contrast(base, value) >= 4.5, n) : undefined);
           if (want) apply(now(), { slot: "style", path: "color.text" }, want, "all", label, i, "style", "");
         }
       }
@@ -1663,8 +1824,28 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           const title = head ? cellText(cellAt(t, 0, c)?.node ?? cell).trim() : "";
           return title ? `${title} mẫu` : "Nội dung mẫu";
         };
-        fill(empty, empty.map((cell, n) => (texts.length ? texts[n % texts.length] : typeof o.text === "string" ? o.text : sample(cell))));
-        return `đã điền ${empty.length} ô trống, ô có chữ giữ nguyên`;
+        const at = (cell: BNode) => cellRect(t, cell.id, cell.id)!;
+        // Bảng chưa bật hàng tiêu đề vẫn hay ghi tên cột ở dòng đầu
+        const colName = (cell: BNode) => (at(cell).r0 ? cellText(cellAt(t, 0, at(cell).c0)?.node ?? cell).trim() : "") || String(at(cell).c0 + 1);
+        const nameOf = (cell: BNode) => `${colName(cell)} của ${short(cellText(cellAt(t, at(cell).r0, 0)?.node ?? cell).trim() || `dòng ${at(cell).r0 + 1}`, 24)}`;
+        const named = empty.slice(0, 40).map(nameOf);
+        const blank = (x: unknown) => typeof x !== "string" && typeof x !== "number" || !String(x).trim();
+        const given = new Map<string, unknown>();
+        for (const c of Array.isArray(o.cells) ? o.cells as Array<Record<string, unknown>> : []) {
+          const id = cellAt(t, rowIndex(t, c.row, -1), colIndex(t, c.column, -1))?.node.id;
+          if (id && !blank(c.text)) given.set(id, c.text);
+        }
+        // Chữ xếp theo thứ tự thì AI hay đếm lệch (giá rơi vào cột ghi chú): bảng nhiều cột trống phải ghi rõ hàng + cột
+        const oneColumn = new Set(empty.map((c) => at(c).c0)).size === 1;
+        if (texts.length && !texts.some(blank) && (texts.length === 1 || oneColumn && texts.length === empty.length)) empty.forEach((c, n) => given.set(c.id, texts[n % texts.length]));
+        else if (!blank(o.text)) empty.forEach((c) => { if (!given.has(c.id)) given.set(c.id, o.text); });
+        const missing = empty.filter((c) => !given.has(c.id));
+        if (missing.length && empty.length <= 40)
+          err(`gửi lại kèm cells, điền text thật cho đủ các ô: ${JSON.stringify(missing.map((c) => ({ row: at(c).r0 + 1, column: colName(c), text: "" })))} (${missing.map(nameOf).join(", ")})`);
+        const wrote = empty.map((cell) => given.get(cell.id) ?? sample(cell));
+        fill(empty, wrote);
+        const now = named.map((n, k) => `${n} = “${short(String(wrote[k]), 30)}”`).join(", ");
+        return `đã điền ${empty.length} ô trống, ô có chữ giữ nguyên: ${now}`;
       });
     },
     "table.insert"(o, i, label) {
@@ -1682,14 +1863,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       }
       if (!target) err("không có ô nào phù hợp", "invalid_value");
       const { table: _t, row: _r, column: _c, id: _id, op: _op, block, ...rest } = o;
-      const made = spec(isObjLike(block) ? block : rest);
+      const warnings: string[] = [];
+      const made = spec(isObjLike(block) ? block : rest, warnings);
       const wasEmpty = isEmpty(target!) ? (target!.content ?? []).map((x) => x.id) : [];
       const r = k.ops.insert({ parent: target!.id, index: target!.content?.length ?? 0, block: made }, i, label);
       if (wasEmpty.length) k.ops.remove({ ids: wasEmpty }, i, label);
-      lastMade = r.ids[0] ?? lastMade;
       const at = cellRect(fresh(t.id), target!.id, target!.id)!;
       const appended = wasEmpty.length ? "" : say("; đã thêm sau nội dung có sẵn", "; appended after the existing content");
-      return { ids: r.ids, kind: "insert", note: `đã đặt ${registry.get(made.type)?.title ?? made.type} vào ô dòng ${at.r0 + 1}, cột ${at.c0 + 1} (id ${r.ids[0]})${appended}` };
+      return { ids: r.ids, kind: "insert", warnings: [...warnings, ...(r.warnings ?? [])], note: `đã đặt ${registry.get(made.type ?? "")?.title ?? made.type} vào ô dòng ${at.r0 + 1}, cột ${at.c0 + 1} (id ${r.ids[0]})${appended}` };
     },
     // ---- danh sách
     "list.add_item"(o, i, label) {
@@ -1883,9 +2064,91 @@ export function commandTargets(o: Record<string, unknown>): string[] {
   // Table/list positions can be display labels or row/item numbers, never block anchors.
   const keys = name.startsWith("table.") || name.startsWith("list.")
     ? ["id", "table", "list", "cell"]
-    : ["id", "after", "before", "parent", "target", "anchor", ...(name === "block.copy_style" ? ["source"] : [])];
-  return keys.map((key) => o[key]).concat(Array.isArray(o.ids) ? o.ids : [])
+    : ["id", "after", "before", "parent", "inside", "target", "anchor", ...(name === "block.copy_style" ? ["source"] : [])];
+  return keys.map((key) => o[key]).concat(Array.isArray(o.ids) ? o.ids : [], treeRefs(o))
     .filter((x): x is string => typeof x === "string" && !!x && x !== "last" && x !== "start" && x !== "end" && x !== "header" && !PREV_REF.test(x.trim()));
 }
 /** "__PREV__" / "$prev": khối vừa thêm trong lượt (lệnh tự tra lúc chạy). */
 const PREV_REF = /^(_*prev(ious)?_*|\$prev|\$last|last_?inserted|_*new_*|\$new)$/i;
+
+const TREE_KEYS = ["children", "columns", "tabs", "items", "rows", "buttons"];
+const TREE_SHORTCUTS = [...TREE_KEYS, "widths", "count", "header", "text", "title", "summary", "name", "level", "href"];
+
+function widthValues(raw: unknown): unknown[] | undefined {
+  return Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,/:]/) : undefined;
+}
+
+function liftTreeAttrs(node: Record<string, unknown>, type: string, registry: BlockTypeRegistry) {
+  if (!isObjLike(node.attrs)) return node;
+  const attributes = registry.get(type)?.attributes;
+  const attrs = { ...node.attrs as Record<string, unknown> };
+  const result: Record<string, unknown> = { ...node, attrs };
+  // "columns": 3 đi kèm children = số cột nói lại, không phải danh sách cột thứ hai
+  if (type === "columns" && Array.isArray(node.children) && !Array.isArray(attrs.columns)) delete attrs.columns;
+  for (const key of TREE_SHORTCUTS) {
+    if (!Object.hasOwn(attrs, key) || attributes?.[key]) continue;
+    if (result[key] === undefined) result[key] = attrs[key];
+    delete attrs[key];
+  }
+  return result;
+}
+
+export function colorAttrPath(type: string, key: string, registry: BlockTypeRegistry) {
+  if (registry.get(type)?.attributes?.[key] || registry.get(type)?.supports?.style === false) return undefined;
+  if (key === "color" || key === "color.text") return "color.text";
+  if (key === "background" || key === "color.background") return "color.background";
+  return undefined;
+}
+
+/** Tham chiếu khối có sẵn chỉ nằm ở nút {id} hoặc cách bọc cột cũ bằng chuỗi id. */
+function treeRefs(o: Record<string, unknown>, resolve?: (id: string) => string): string[] {
+  if (!["block.wrap", "block.insert"].includes(str(o.op))) return [];
+  const ids: string[] = [];
+  const visit = (node: unknown, legacy = false): void => {
+    if (Array.isArray(node)) {
+      node.forEach((child, i) => {
+        if (legacy && typeof child === "string") { ids.push(child); if (resolve) node[i] = resolve(child); }
+        else visit(child, legacy);
+      });
+    } else if (node && typeof node === "object") {
+      const spec = node as Record<string, unknown>;
+      if (typeof spec.id === "string" && Object.keys(spec).length === 1) {
+        ids.push(spec.id);
+        if (resolve) spec.id = resolve(spec.id);
+      }
+      for (const key of TREE_KEYS) visit(spec[key], legacy && key === "columns");
+    }
+  };
+  for (const key of TREE_KEYS) visit(o[key], key === "columns" && o.op === "block.wrap");
+  if (isObjLike(o.block)) visit(o.block, o.op === "block.wrap");
+  return ids;
+}
+
+const REF_FIELDS = ["id", "after", "before", "parent", "inside", "target", "anchor", "table", "list", "cell"];
+export const validCommandAlias = (value: unknown): value is string => typeof value === "string"
+  && /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value) && !PREV_REF.test(value) && !["last", "start", "end", "header"].includes(value);
+
+export function resolveCommandRefs(o: Record<string, unknown>, aliases: Map<string, string>, previous?: string, registry?: BlockTypeRegistry) {
+  const resolve = (id: string) => (PREV_REF.test(id.trim()) ? previous : aliases.get(id)) ?? id;
+  const keys = str(o.op).startsWith("table.") || str(o.op).startsWith("list.")
+    ? ["id", "table", "list", "cell"] : [...REF_FIELDS, ...(o.op === "block.copy_style" ? ["source"] : [])];
+  for (const key of keys) if (typeof o[key] === "string") o[key] = resolve(o[key] as string);
+  if (Array.isArray(o.ids)) o.ids = o.ids.map((id) => typeof id === "string" ? resolve(id) : id);
+  // Cây có thể là bản gốc do caller giữ để thử lại.
+  for (const key of [...TREE_KEYS, "block", "attrs"]) if (o[key] && typeof o[key] === "object") o[key] = structuredClone(o[key]);
+  if (registry && ["block.insert", "block.wrap", "table.insert"].includes(str(o.op))) {
+    const lift = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(lift);
+      if (!isObjLike(node)) return node;
+      const fields = node as Record<string, unknown>;
+      const type = str(fields.type ?? fields.block ?? fields.into);
+      const actual = registry.get(type) ?? registry.all().find(t => fold(t.name) === fold(type) || fold(t.title ?? "") === fold(type));
+      // Unknown implicit types are normalized later by spec with their parent’s type information.
+      const result = actual ? liftTreeAttrs(fields, actual.name, registry) : fields;
+      for (const key of [...TREE_KEYS, "block"]) if (result[key] !== undefined) result[key] = lift(result[key]);
+      return result;
+    };
+    Object.assign(o, lift(o));
+  }
+  treeRefs(o, resolve);
+}

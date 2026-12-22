@@ -1,7 +1,7 @@
 /** Tên thuộc tính khối trong bảng cài đặt (khoá = tên thuộc tính), dùng khi khối không tự khai báo nhãn. */
 export const attrs = {
   iconPosition: "Vị trí icon",
-  ariaLabel: "Nhãn cho trình đọc màn hình",
+  ariaLabel: "Mô tả cho người khiếm thị",
   level: "Cấp tiêu đề",
   textAlign: "Căn chữ",
   start: "Bắt đầu từ",

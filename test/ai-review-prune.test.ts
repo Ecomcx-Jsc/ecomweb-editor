@@ -53,3 +53,16 @@ test("tạm dừng / chạy tiếp được báo cho chat qua onStep (L11)", asy
   assert.deepEqual(events, ["doing", "paused", "doing", "done"]);
   assert.equal(fx.onPausedChange, null);
 });
+
+test("tô màu một cụm chữ, thêm hàng bảng: vẫn còn dấu duyệt cho tới khi hoàn tác", async () => {
+  const { store, ctx } = setup();
+  const cell = (id: string, text: string) => ({ ...makeBlock("tableCell", {}), id, content: [P(text, `${id}p`)] });
+  store.commit("root", [...store.getState().docs.root.blocks, { ...makeBlock("table", {}), id: "tb", content: [{ ...makeBlock("tableRow", {}), id: "r1", content: [cell("c1", "Phở"), cell("c2", "65")] }] }]);
+  const session = new AiSession();
+  await runAiOps(ctx, [{ op: "mark.apply", id: "p1", range: { from: 0, to: 2 }, marks: { color: "#f26251" } }, { op: "table.add_row", table: "tb", cells: ["Trà", "5"] }], {}, session);
+  pruneChanges(ctx, session);
+  assert.equal(session.pending.length, 2);
+  store.undo();
+  pruneChanges(ctx, session);
+  assert.equal(session.pending.length, 0);
+});

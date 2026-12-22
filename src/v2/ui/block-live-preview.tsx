@@ -16,6 +16,7 @@ type PreviewRenderer = (ctx: EditorContextValue, value: PreviewValue, store?: Ed
 let moduleRenderer: PreviewRenderer | null = null;
 /** Tầng editor đăng ký cách vẽ khung xem trước ngay khi nạp module (ui không import editor): không phụ thuộc lúc gán trong render. */
 export function setPreviewRenderer(r: PreviewRenderer) { moduleRenderer = r; }
+export const renderPreview: PreviewRenderer = (ctx, value, store) => moduleRenderer?.(ctx, value, store) ?? null;
 
 export const CARD_W = 360;
 const PAD = 14;          // lề trong đều của vùng xem trước

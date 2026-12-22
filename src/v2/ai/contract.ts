@@ -39,6 +39,7 @@ const GRADIENT = "linear-gradient(135deg, #e53935 0%, #1e88e5 100%)";
 
 function sample(c: AiControl, current: unknown, spec: any): unknown {
   const path = c.path ?? c.key;
+  if (c.key === "widths") return [2, 1];
   switch (c.kind) {
     case "color": return "#e91e63";
     case "length": return path === "backdropBlur" ? "8px" : path === "fontSize" ? "30px" : path === "letterSpacing" ? "2px" : "24px";
@@ -90,6 +91,7 @@ function mount(registry: BlockTypeRegistry, type: string, style?: Record<string,
   let n = 0;
   const fix = (b: BNode, id: string): BNode => ({ ...b, id, ...(b.content ? { content: b.content.map((c) => fix(c, `${id}-${++n}`)) } : {}) });
   let node = fix(registry.create(type), "t");
+  if (type === "columns" && node.content?.length !== 2) node = { ...node, content: [fix(makeBlock("column"), "left"), fix(makeBlock("column"), "right")] };
   if (kindOf(type) === "text" && !node.inline?.length) node = { ...node, inline: [{ type: "text", text: "Chữ mẫu" }] };
   if (style) node = { ...node, attrs: { ...node.attrs, style } };
   for (let depth = 0; depth < 4 && !canContain(null, node.type); depth++) {
@@ -136,12 +138,27 @@ function catalogFor(registry: BlockTypeRegistry, blocks: BNode[], extraTypes: st
   };
 }
 
-const BECAUSE = "làm đúng việc này cho tôi";
-const DESTRUCTIVE = new Set(["block.remove", "remove", "block.lock", "block.unwrap", "doc.write", "section.write", "table.merge", "table.split", "table.remove_row", "table.remove_column", "table.clear_cells", "list.remove_item"]);
+const DESTRUCTIVE: Record<string, string> = {
+  "block.remove": "Remove this block", remove: "Remove this block", "block.unwrap": "Unwrap this group",
+  "block.lock": "Lock this block", "doc.write": "Rewrite the article", "section.write": "Rewrite this section",
+  "table.merge": "Merge these cells", "table.split": "Split these cells", "table.remove_row": "Remove this row",
+  "table.remove_column": "Remove this column", "table.clear_cells": "Clear these cells", "list.remove_item": "Remove this item",
+};
 
 /** Mọi lệnh không phải "đặt một ô": [mã, lệnh, loại khối chính]. */
 const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["block.insert", { op: "block.insert", type: "paragraph", text: "Đoạn mới", after: "h" }, "paragraph"],
+  ["block.insert/tree-widths-as", { op: "block.insert", type: "columns", as: "pricing", widths: [2, 1], children: [
+    { type: "column", children: [{ type: "group", children: [{ type: "paragraph", text: "Nội dung" }] }] },
+    { type: "column", children: [{ type: "buttons", children: [{ type: "button", text: "Đăng ký" }] }] },
+  ] }, "columns"],
+  ["block.insert/tree-shorthand-attrs", { op: "block.insert", type: "columns", attrs: { widths: "2:1", children: [
+    { type: "column", attrs: { children: [{ type: "heading", attrs: { text: "Thực đơn", level: 3 } }] } },
+    { type: "column", attrs: { color: { background: "blue" }, children: [{ type: "bulletList", attrs: { items: ["Trà"] } }] } },
+  ] } }, "columns"],
+  ["block.insert/inside", { op: "block.insert", type: "paragraph", inside: "g", at: "start", text: "Trong nhóm" }, "paragraph"],
+  ["block.move/inside", { op: "block.move", id: "p", inside: "g", after: "g1" }, "paragraph"],
+  ["block.wrap/tree-as", { op: "block.wrap", as: "frame", block: { type: "group", children: [{ type: "group", children: [{ id: "p" }] }] } }, "group"],
   ["block.insert/columns", { op: "block.insert", type: "columns", count: 3, to: "end" }, "columns"],
   ["block.remove", { op: "block.remove", id: "p" }, "paragraph"],
   ["block.move", { op: "block.move", id: "p", to: "end" }, "paragraph"],
@@ -178,7 +195,7 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["table.paint/cells", { op: "table.paint", table: "tb", cells: ["c11", "c12"], background: ["#ffffff"] }, "table"],
   ["table.paint", { op: "table.paint", table: "tb", by: "cell", background: "auto" }, "table"],
   ["table.row_height", { op: "table.row_height", table: "tb", row: 2 }, "table"],
-  ["table.fill_empty", { op: "table.fill_empty", table: "tb" }, "table"],
+  ["table.fill_empty", { op: "table.fill_empty", table: "tb", text: "Mẫu" }, "table"],
   ["table.insert", { op: "table.insert", table: "tb", type: "bulletList", items: ["Một"] }, "table"],
   ["list.add_item", { op: "list.add_item", list: "l", text: "Bốn" }, "bulletList"],
   ["list.remove_item", { op: "list.remove_item", list: "l", item: 1 }, "bulletList"],
@@ -215,8 +232,8 @@ export function contractCommands(registry: BlockTypeRegistry = contractRegistry(
       };
       const blocks = make();
       const target = find(blocks, "t")!;
-      const spec = c.target === "attr" ? t.attributes?.[c.key] ?? coreControlsFor(t.name)[c.key] : undefined;
-      const current = c.target === "attr" ? target.attrs[c.key] : c.target === "style" ? pathGet(target.attrs.style, c.path!) : undefined;
+      const spec = c.target === "attr" ? t.attributes?.[c.path ?? c.key] ?? coreControlsFor(t.name)[c.key] : undefined;
+      const current = c.target === "attr" ? target.attrs[c.path ?? c.key] : c.target === "style" ? pathGet(target.attrs.style, c.path!) : undefined;
       const value = sample(c, current, spec);
       if (value === undefined) continue;
       out.push({
@@ -231,7 +248,7 @@ export function contractCommands(registry: BlockTypeRegistry = contractRegistry(
     const type = typeof command.type === "string" ? command.type : typeof command.to === "string" && registry.get(command.to) ? command.to : undefined;
     out.push({
       id, op: String(command.op), blockType,
-      command: DESTRUCTIVE.has(String(command.op)) ? { ...command, because: BECAUSE } : command,
+      command: DESTRUCTIVE[String(command.op)] ? { ...command, because: DESTRUCTIVE[String(command.op)] } : command,
       blocks: rows(blocks), catalog: catalogFor(registry, blocks, [...(type ? [type] : []), "column", "listItem"]), make,
     });
   }
@@ -275,7 +292,7 @@ export async function checkContract(registry: BlockTypeRegistry, list: ContractR
     if (row.op !== "block.set" || !made) continue;
     // Ô khối mẫu đã có giá trị (chữ mẫu của khối): trả về giá trị đó; còn lại là đặt về mặc định
     const control = aiControls(registry, made.type).find((c) => c.key === row.command.control)!;
-    const was = control.target === "attr" ? made.attrs[control.key] : control.target === "style" ? pathGet(made.attrs.style, control.path!) : undefined;
+    const was = control.target === "attr" ? made.attrs[control.path ?? control.key] : control.target === "style" ? pathGet(made.attrs.style, control.path!) : undefined;
     const reset = await runAiOps(ctx, [{ ...row.command, value: was ?? null }]);
     if (!reset.results?.[0]?.ok) problems.push(`${row.id} đặt lại: ${reset.results?.[0]?.reason}`);
     else if (visibleSignature(store.getState().docs.root.blocks, specs) !== before) problems.push(`${row.id}: đặt lại mặc định không về như cũ: ${JSON.stringify(find(store.getState().docs.root.blocks, id)?.attrs)}`);

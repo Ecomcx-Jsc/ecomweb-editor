@@ -156,6 +156,7 @@ test.describe("bố cục + hiệu ứng", () => {
     await insp.getByRole("tab", { name: "Kiểu dáng" }).click();
     await insp.getByRole("button", { name: "Viền & bo góc" }).click();
     const border = insp.locator(".ecx-style-section", { hasText: "Viền & bo góc" });
+    await border.getByRole("button", { name: "Thêm tuỳ chọn" }).click(); // đổ bóng: ô ít dùng
     await border.getByLabel("Đổ bóng").selectOption("md");
     await expect.poll(() => el.evaluate((n) => getComputedStyle(n).boxShadow)).not.toBe("none");
     await border.getByRole("tab", { name: "Rê chuột" }).click();

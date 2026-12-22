@@ -1,4 +1,6 @@
 import { ICON_NAMES, normalizeGradient, resolveIcon } from "@ecomcx/ecomweb-content";
+import { motion as motionVi } from "../../locales/vi/motion";
+import { motion as motionEn } from "../../locales/en/motion";
 import type { AiControl } from "./controls";
 
 // ---------------------------------------------------------------- chuẩn hoá giá trị
@@ -74,6 +76,17 @@ const CLEAR = new Set(["", "mac dinh", "default", "bo", "xoa", "reset", "theo th
 
 // Chỉ chuỗi rỗng hoặc đúng từ "mặc định / bỏ…" mới là xoá — "+", "!=", "," là giá trị thật
 export const isClear = (v: unknown) => v === null || v === undefined || (typeof v === "string" && (!v.trim() || (!!fold(v) && CLEAR.has(fold(v)))));
+
+export function columnWidth(raw: unknown): number | undefined {
+  const value = typeof raw === "number" || typeof raw === "string" ? Number(String(raw).trim().replace(/%$/, "")) : NaN;
+  return Number.isFinite(value) && value >= 1 && value <= 100 ? value : undefined;
+}
+
+export function isColorValue(raw: unknown, brand: Record<string, string>): boolean {
+  if (typeof raw !== "string") return false;
+  const value = raw.trim();
+  return COLOR_RE.test(value) || THEME_COLOR.test(value) || !!colorStrict(fold(value), brand);
+}
 
 export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string, string> = {}): { value: unknown } | { error: string } {
   if (isClear(raw)) return { value: undefined };
@@ -164,7 +177,10 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
       }
       if (opts.includes(v)) return { value: v };
       const f = fold(v);
-      const hit = opts.find((o) => fold(o) === f || fold(c.optionLabels?.[o] ?? "") === f) ?? opts.find((o) => (ENUM_WORDS[f] ?? []).includes(o));
+      const motionLabels = MOTION_LABELS[c.path ?? c.key];
+      const hit = opts.find((o) => fold(o) === f || fold(c.optionLabels?.[o] ?? "") === f
+        || motionLabels?.some((labels) => labels[o] && fold(labels[o]) === f))
+        ?? opts.find((o) => (ENUM_WORDS[f] ?? []).includes(o));
       if (hit !== undefined) return { value: hit };
       return { error: `“${v}” không có trong lựa chọn: ${opts.join(", ")}` };
     }
@@ -175,6 +191,13 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
     default: return typeof s === "string" || typeof s === "number" ? { value: String(typeof raw === "string" ? raw : s) } : { error: "cần là chữ" };
   }
 }
+const MOTION_LABELS: Record<string, Array<Record<string, string>>> = {
+  "motion.in": [motionVi.in, motionEn.in],
+  "motion.loop": [motionVi.loops, motionEn.loops],
+  "motion.ease": [motionVi.eases, motionEn.eases],
+  "motion.parallax": [motionVi.parallaxes, motionEn.parallaxes],
+  "motion.hover": [motionVi.hv, motionEn.hv],
+};
 const ENUM_WORDS: Record<string, string[]> = {
   giua: ["center", "middle"], "can giua": ["center", "middle"], centre: ["center"], middle: ["center", "middle"], center: ["center", "middle"],
   trai: ["left", "start"], "can trai": ["left", "start"], left: ["start", "left"], start: ["left", "start"],

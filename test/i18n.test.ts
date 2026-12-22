@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CORE_CONTROLS } from "@ecomcx/ecomweb-content";
 import { availableLocales, format, messages, normalizeLang, registerLocale } from "../src/i18n";
 import { en } from "../src/locales/en";
 import { vi } from "../src/locales/vi";
@@ -63,4 +64,13 @@ test("format thay {tên}; thiếu biến thì giữ nguyên", () => {
   assert.equal(format("Bộ sưu tập · {n} ảnh", { n: 3 }), "Bộ sưu tập · 3 ảnh");
   assert.equal(format("{a} và {b}", { a: "x" }), "x và {b}");
   assert.equal(format("không biến"), "không biến");
+});
+
+test("bảng Kiểu dáng: mục và ô nào của khối lõi cũng có tên, không lộ khoá kỹ thuật", () => {
+  for (const [lang, t] of [["vi", vi.blockStyle], ["en", en.blockStyle]] as const) {
+    const section = t.section as Record<string, string>, attr = t.attr as Record<string, string>;
+    const missing = CORE_CONTROLS.flatMap((c: any) => Object.entries(c.attributes as Record<string, any>)
+      .flatMap(([name, spec]) => [...(attr[name] ? [] : [`ô ${name}`]), ...(section[spec.section ?? "text"] ? [] : [`mục ${spec.section ?? "text"}`])]));
+    assert.deepEqual([...new Set(missing)], [], lang);
+  }
 });

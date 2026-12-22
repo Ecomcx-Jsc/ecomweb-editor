@@ -47,8 +47,9 @@ test("bảng và aiControls khớp nhau, không trùng tên trong một mục, m
         // Ô riêng của khối (form Cài đặt) mang khoá thuộc tính: phải là ô AI, không phải khoá cũ đã gộp
         for (const el of panel().querySelectorAll(".ecx-form > [data-ecx-key]")) {
           const key = el.getAttribute("data-ecx-key")!;
+          if (main.has(key)) continue; // cỡ gốc của ảnh (attr width) là ô riêng, dù "width" cũng là tên gọi khác của ô bề rộng
           if (old.has(key)) out.push(`${type}: còn hiện ô đã gộp ${key}`);
-          else if (!main.has(key)) out.push(`${type}: ô ${key} không có trong aiControls`);
+          else out.push(`${type}: ô ${key} không có trong aiControls`);
         }
       }
       if (JSON.stringify(store.block(row.command.id).attrs) !== before) out.push(`${type}: mở bảng làm đổi bài`);

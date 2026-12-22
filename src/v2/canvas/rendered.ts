@@ -136,13 +136,19 @@ export async function settled(el: Element | null | undefined): Promise<void> {
 }
 
 const PLAIN_TEXT: Record<string, string> = { fontSize: "font-size", lineHeight: "line-height", letterSpacing: "letter-spacing" };
-/** Giá trị đang hiện của một ô chưa đặt, theo cách người dùng gõ ("24px", "1.5"). */
+const BOX_VALUE: Record<string, string> = { iconSize: "font-size", radius: "border-top-left-radius", "border.width": "border-top-width", "padding.top": "padding-top", "padding.right": "padding-right", "padding.bottom": "padding-bottom", "padding.left": "padding-left", "margin.top": "margin-top", "margin.right": "margin-right", "margin.bottom": "margin-bottom", "margin.left": "margin-left" };
+const tenth = (n: number) => Math.round(n * 10) / 10;
+/** Giá trị đang hiện của một ô chưa đặt, theo cách người dùng gõ ("24px", "1.5"). Chữ đọc ở phần tử chứa chữ, khung đọc ở chính phần tử. */
 export function shownValue(el: HTMLElement | null | undefined, path: string): string | undefined {
-  const prop = PLAIN_TEXT[path], win = el?.ownerDocument.defaultView;
-  if (!el || !win || !prop) return undefined;
-  const st = win.getComputedStyle(textElement(el)), v = st.getPropertyValue(prop);
+  const win = el?.ownerDocument.defaultView;
+  if (!el || !win) return undefined;
+  if (path === "width" || path === "minHeight") { const n = path === "width" ? el.offsetWidth : el.offsetHeight; return n ? `${tenth(n)}px` : undefined; }
+  const text = PLAIN_TEXT[path], prop = text ?? BOX_VALUE[path];
+  if (!prop) return undefined;
+  const st = win.getComputedStyle(text ? textElement(el) : el), v = st.getPropertyValue(prop);
   if (v === "normal" || !v) return path === "letterSpacing" ? "0px" : undefined;
   const px = parseFloat(v);
+  if (!Number.isFinite(px)) return undefined;
   if (path === "lineHeight") return String(Math.round((px / parseFloat(st.fontSize)) * 100) / 100);
-  return `${Math.round(px * 10) / 10}px`;
+  return `${tenth(px)}${v.endsWith("%") ? "%" : "px"}`;
 }
