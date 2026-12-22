@@ -969,6 +969,6 @@ test("đặt cỡ chữ đúng bằng cỡ trang đang hiện: vẫn làm đư�
   const el = { ownerDocument: { defaultView: { getComputedStyle: () => ({ getPropertyValue: () => "16px" }) }, documentElement: {} }, querySelectorAll: () => [] } as any;
   // giống EditorUi: blockEl cần `this`
   const ui = { canvas: el, blockEl(this: any) { return this.canvas; } };
-  const r = await runAiOps({ store: t.store, registry, ui }, [{ op: "block.set", id: "a", control: "fontSize", value: "16px" }], { fx: false });
-  assert.doesNotMatch(r.results![0].reason ?? "", /undefined/);
+  const r = await runAiOps({ store: t.store, registry, ui, picture: async () => "không đổi" }, [{ op: "block.set", id: "a", control: "fontSize", value: "16px" }], { fx: false });
+  assert.equal(r.results![0].ok, true, r.results![0].reason);
 });
