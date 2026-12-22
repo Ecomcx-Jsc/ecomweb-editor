@@ -1,6 +1,6 @@
 import { coreControlsFor, isSafeUrl, normalizeStyle, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
-import { cloneBlock, kindOf, makeBlock, type BNode } from "../core/model";
+import { cloneBlock, inlineText, kindOf, makeBlock, type BNode } from "../core/model";
 import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, topLevelOrdered } from "../core/ops";
 import { canContain, leavesItem, ruleOf } from "../core/structure";
 import { inlineNodes } from "../core/markdown";
@@ -522,7 +522,14 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được — thêm khối ${o.to} mới ngay sau nó bằng block.insert, rồi bỏ khối này nếu trống`);
       const out = tr!.convert([b]);
       if (inside && out?.length === 1) out[0] = { ...out[0], id: b.id, attrs: { ...b.attrs, ...out[0].attrs } };
-      if (!out?.length) err("không đổi được");
+      if (!out?.length) return err("không đổi được");
+      const text = (nodes: BNode[]) => flatten(nodes)
+        .flatMap((node) => [inlineText(node.inline), ...["text", "title", "heading", "summary", "caption", "label", "content"]
+          .map((key) => node.attrs[key]).filter((value): value is string => typeof value === "string")])
+        .join(" ").replace(/\s+/g, " ").trim();
+      if (text([b]) !== text(out)) err(ctx.labels?.lang === "en"
+        ? "This transform changes existing text. Pick a transform that preserves it."
+        : "Cách đổi loại này làm thay đổi chữ có sẵn. Hãy chọn cách giữ nguyên chữ.", "unsupported_structure");
       const loc = docOf(b.id);
       const parentType = loc.parent?.type ?? null;
       if (!out!.every((n) => canContain(parentType, n.type))) err("khối mới không hợp lệ ở đây");

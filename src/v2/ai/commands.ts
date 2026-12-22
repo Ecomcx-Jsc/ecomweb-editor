@@ -233,7 +233,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   const widthsOf = (raw: unknown, count: number): number[] => {
     raw = widthValues(raw);
-    if (!Array.isArray(raw) || !count || raw.length !== count) err("widths cần một số dương cho mỗi cột", "invalid_value");
+    if (!Array.isArray(raw) || !count || raw.length !== count)
+      err(say(`widths cần đúng ${count} tỉ lệ, một số dương cho mỗi cột.`,
+        `widths needs exactly ${count} ratios, one positive number per column.`), "invalid_value");
     const weights = (raw as unknown[]).map((x) => typeof x === "number" || typeof x === "string" ? Number(String(x).trim().replace(/%$/, "")) : NaN);
     const total = weights.reduce((a, b) => a + b, 0);
     if (!Number.isFinite(total) || weights.some((x) => !Number.isFinite(x) || x <= 0))
@@ -242,20 +244,20 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
 
   /** Chuẩn hóa mọi cách viết tắt thành cùng một cây trước khi kiểm cấu trúc. */
-  const spec = (o: any, warnings: string[] = [], path = "", parent?: string): AiTreeSpec => {
+  const spec = (o: any, warnings: string[] = [], path = "", parent?: string, inserting = true): AiTreeSpec => {
     if (typeof o === "string") {
       if (parent === "column" && /^\s*\{[\s\S]*"type"[\s\S]*\}\s*$/.test(o)) {
         let parsed: unknown;
         try { parsed = JSON.parse(o); } catch { /* Giữ nguyên chữ nếu không phải JSON. */ }
-        if (isObjLike(parsed)) return spec(parsed, warnings, path, parent);
+        if (isObjLike(parsed)) return spec(parsed, warnings, path, parent, inserting);
       }
       if (parent === "column" && store.block(o)) return { ref: o };
-      if (parent === "column" && registry.get(o) && o !== "text") return spec({ type: o }, warnings, path);
+      if (parent === "column" && registry.get(o) && o !== "text") return spec({ type: o }, warnings, path, parent, inserting);
       if (parent === "column") {
         const image = /^\s*!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)\s*$/.exec(o);
-        if (image) return spec({ type: "image", attrs: { src: image[2], alt: image[1] } }, warnings, path);
+        if (image) return spec({ type: "image", attrs: { src: image[2], alt: image[1] } }, warnings, path, parent, inserting);
         const parsed = markdownSpecs(o);
-        if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, path);
+        if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, path, parent, inserting);
       }
       return { type: "paragraph", text: o };
     }
@@ -269,7 +271,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (parent === "column" && type === "paragraph" && Object.keys(o).every((key) => key === "type" || key === "text")
         && typeof o.text === "string" && /^\s*(?:[-*•]|\d+[.)])\s+/.test(o.text)) {
       const parsed = markdownSpecs(o.text);
-      if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, here, parent);
+      if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, here, parent, inserting);
     }
     const attrs = isObjLike(o.attrs) ? { ...o.attrs } : {};
     if (o.attrs !== undefined && !isObjLike(o.attrs)) err(`${here}.attrs: cần đối tượng`);
@@ -344,14 +346,20 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }
     if (type === "column" && attrs.width != null) attrs.width = columnWidth(attrs.width) ?? err(`${here}.attrs.width: cần phần trăm từ 0 đến 100`);
     let kids = children?.map((child, i) => {
-      const parsed = spec(child, warnings, `${here}.children[${i}]`, type);
+      const parsed = spec(child, warnings, `${here}.children[${i}]`, type, inserting);
       // Nút đứng riêng được bọc bằng vỏ của chính loại khối, giống thao tác chèn trên canvas.
       if ("type" in parsed && parsed.type === "button" && !canContain(type, parsed.type) && canContain(type, "buttons"))
         return { type: "buttons", children: [parsed] };
       return parsed;
     });
     if (type === "columns" && o.widths !== undefined) {
-      const widths = widthsOf(o.widths, kids?.length ?? 0);
+      const count = kids?.length ?? 0;
+      const ratios = widthValues(o.widths);
+      const mismatch = inserting && count > 0 && ratios !== undefined && ratios.length !== count;
+      if (mismatch) warnings.push(say(
+        `${here}.widths: có ${ratios.length} tỉ lệ cho ${count} cột. Đã chèn các cột bằng nhau. Nếu cần tỉ lệ khác, dùng block.set widths với đúng ${count} số.`,
+        `${here}.widths: got ${ratios.length} ratios for ${count} columns. Inserted equal columns. If needed, use block.set widths with exactly ${count} numbers.`));
+      const widths = widthsOf(mismatch ? Array.from({ length: count }, () => 1) : ratios, count);
       if (widths.some((width) => columnWidth(width) === undefined)) err(`${here}.widths: mỗi cột cần từ 1% đến 100%`);
       kids = kids!.map((child, i) => {
         if (child.type !== "column") return err(`${here}.widths: chỉ đặt bề rộng cho column mới`);
@@ -1252,7 +1260,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           ? refs.slice(0, 6).map((entry: { id: string }, i: number) => ({ type: "column", children: i === 5 ? refs.slice(i) : [entry] }))
           : refs;
       }
-      const s = spec(tree, warnings);
+      const s = spec(tree, warnings, "", undefined, false);
       const existing = (node: AiTreeSpec): string | undefined => node.ref ?? node.children?.map(existing).find(Boolean);
       const first = existing(s);
       if (!first) return err("block.wrap cần ít nhất một khối có sẵn ({id} trong children hoặc ids)");

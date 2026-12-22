@@ -795,3 +795,49 @@ test("a failed insertion alias cannot remove an existing block with the same id"
     { op: "text.set", id: "fresh", text: "Đã sửa", requiresAliases: ["fresh"] },
   ));
 });
+
+test("nested two-column insertion keeps both buttons when given three ratios", async () => {
+  const { run, B } = setup([wrap("cols", "columns", {}, [
+    wrap("col1", "column", {}, []), wrap("col2", "column", {}, [P("existing", "Giữ nguyên")]),
+  ])]);
+  const result = await run({
+    op: "block.insert", type: "columns", inside: "col2", at: "end", attrs: { widths: [2, 1, 1] },
+    children: [
+      { type: "column", children: [{ type: "button", text: "Đặt bàn", href: "/dat-ban" }] },
+      { type: "column", children: [{ type: "button", text: "Gọi ngay", href: "tel:0900" }] },
+    ],
+  });
+  ok(result);
+  const row = B("col2").content![1];
+  assert.equal(row.type, "columns");
+  assert.deepEqual(row.content!.map((col) => col.attrs.width), [50, 50]);
+  assert.deepEqual(row.content!.map((col) => col.content![0].content![0].attrs.text), ["Đặt bàn", "Gọi ngay"]);
+  assert.equal(inlineText(B("existing").inline), "Giữ nguyên");
+  assert.match(result.results![0].warnings!.join(" "), /widths:.*3.*2/);
+
+  const failed = await run({ op: "block.set", id: row.id, control: "widths", value: [2, 1, 1] });
+  assert.equal(failed.results![0].code, "invalid_value");
+  assert.match(failed.results![0].reason!, /widths.*2/);
+  assert.deepEqual(B(row.id).content!.map((col) => col.attrs.width), [50, 50]);
+});
+
+test("heading transform retains its words and accepts Vietnamese style names", async () => {
+  for (const [color, motion, expectedMotion] of [
+    ["Tím", "Mờ dần", "fade"], ["TIM", "mO dAn", "fade"], ["tím", "TRUOT SANG TRAI", "slide-left"],
+  ]) {
+    const { run, B } = setup();
+    const result = await run(
+      { op: "block.transform", id: "p1", to: "heading", level: 2 },
+      { op: "block.set", id: "p1", control: "color.text", value: color },
+      { op: "block.set", id: "p1", control: "motion.in", value: motion },
+    );
+    ok(result);
+    const heading = B(result.results![0].ids![0]);
+    assert.equal(heading.type, "heading");
+    assert.equal(heading.attrs.level, 2);
+    assert.equal(inlineText(heading.inline), "Đoạn một");
+    const style = normalizeStyle(heading.attrs.style);
+    assert.equal(style?.color?.text, "#8e24aa");
+    assert.equal(style?.motion?.in, expectedMotion);
+  }
+});
