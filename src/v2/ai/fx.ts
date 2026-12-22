@@ -32,11 +32,25 @@ const frames = (n = 1) => new Promise<void>((r) => { const go = (k: number) => r
 
 export const prefersReducedMotion = (win: Window = window) => !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+/**
+ * Chỗ đứng của con trỏ cạnh một khối / ô mà không che chữ trong đó: lề phải, không đủ thì lề trái, không đủ nữa thì chỉ còn
+ * mũi tên (ẩn chữ "AI") ở khoảng trống phía trên.
+ */
+export function cursorSpot(rect: { left: number; right: number; top: number }, width: number): { x: number; y: number; compact?: true } {
+  if (rect.right + 60 <= width) return { x: rect.right + 4, y: rect.top };
+  if (rect.left - 60 >= 0) return { x: rect.left - 60, y: rect.top };
+  return { x: Math.max(0, Math.min(width - 18, rect.right - 18)), y: Math.max(0, rect.top - 22), compact: true };
+}
+/** Đứng yên quá lâu = xong việc → tự ẩn (dù nơi gọi quên). */
+const IDLE_HIDE_MS = 2500;
+
 /** Lớp phủ + con trỏ AI dùng chung (duyệt "Xem từng chỗ" cũng dùng). */
 export class AiCursor {
   readonly layer: HTMLElement;
   private el: HTMLElement;
   private x = 0; private y = 0; private placed = false;
+  private idle: ReturnType<typeof setTimeout> | undefined;
+  visible = false;
   /** Khung soạn đi theo AI (plan 78 mục 6); người dùng tự cuộn → false, nút "Tới chỗ AI đang sửa" bật lại. */
   follow = true;
   /** Khối AI đang sửa (nút "Tới chỗ AI đang sửa" cuộn tới). */
@@ -58,7 +72,8 @@ export class AiCursor {
     this.el.style.opacity = "0";
     layer.appendChild(this.el);
   }
-  place(x: number, y: number) { this.x = x; this.y = y; this.el.style.transform = `translate3d(${x}px,${y}px,0)`; }
+  place(x: number, y: number) { this.x = x; this.y = y; this.el.style.transform = `translate3d(${x}px,${y}px,0)`; if (this.visible) this.arm(); }
+  private arm() { clearTimeout(this.idle); this.idle = setTimeout(() => this.hide(), IDLE_HIDE_MS); }
   show() {
     if (!this.placed) {
       const f = this.ui.canvasFrame?.getBoundingClientRect();
@@ -66,13 +81,21 @@ export class AiCursor {
       this.placed = true;
     }
     this.el.style.opacity = "1";
+    this.visible = true;
+    this.arm();
   }
-  hide() { this.el.style.opacity = "0"; }
+  hide() { this.visible = false; clearTimeout(this.idle); this.el.style.opacity = "0"; }
   grab(on: boolean) { this.el.classList.toggle("is-grab", on); }
-  remove() { this.el.remove(); }
+  remove() { clearTimeout(this.idle); this.el.remove(); }
   /** Bay theo đường cong êm 250–450 ms theo khoảng cách (tới ~120 ms khi nhịp nhanh). */
-  fly(x: number, y: number, speed = 1, instant = false): Promise<void> {
+  fly(x: number, y: number, speed = 1, instant = false, over?: DOMRect): Promise<void> {
     this.show();
+    // Điểm đích nằm trên chữ (khối đang sửa, hoặc ô được chỉ): đứng cạnh, không đè lên
+    const rect = over ?? (this.target ? this.ui.blockRect?.(this.target) : null);
+    const inside = !!rect && x >= rect.left - 4 && x <= rect.right && y >= rect.top - 4 && y <= rect.bottom;
+    const spot = inside ? cursorSpot(rect!, this.doc.defaultView?.innerWidth ?? 1200) : null;
+    if (spot) ({ x, y } = spot);
+    this.el.classList.toggle("is-compact", !!spot?.compact);
     const d = Math.hypot(x - this.x, y - this.y);
     const dur = instant ? 0 : clamp(250 + d * 0.35, 250, 450) * clamp(speed, 0.2, 1);
     if (!dur || d < 2) { this.place(x, y); return Promise.resolve(); }
@@ -453,7 +476,7 @@ export class AiStage implements AiFx {
     const el = await this.blockAppears(r.ids[0]);
     if (el) {
       const br = ui.blockRect(r.ids[0]);
-      if (br) void this.cursor.fly(br.left + Math.min(60, br.width / 2), br.top + 10, this.speed);
+      if (br) { this.cursor.target = r.ids[0]; void this.cursor.fly(br.left + Math.min(60, br.width / 2), br.top + 10, this.speed); }
       setAi(el, "focus");
       if (!typed) {
         const isMedia = kindOf(el.getAttribute("data-type") ?? "") === "atom";
@@ -684,7 +707,7 @@ export class AiStage implements AiFx {
       field.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
       await frames(2);
       const fr = field.getBoundingClientRect();
-      await this.cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), this.speed);
+      await this.cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), this.speed, false, fr);
       setAi(field, "hl");
       const fk = field.getAttribute("data-ecx-key") ?? key;
       let prev: unknown = r.before ? ("style" in r.before ? pathGet(r.before.style, fk) : r.before[key]) : undefined;
@@ -803,7 +826,7 @@ export async function revealControl(ui: EditorUi, blockId: string, key: string, 
     field.scrollIntoView?.({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     await frames(6);
     const fr = field.getBoundingClientRect();
-    await cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), 1, prefersReducedMotion());
+    await cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), 1, prefersReducedMotion(), fr);
     setAi(field, "hl");
     const f = field;
     window.setTimeout(() => setAi(f, null), 1600);

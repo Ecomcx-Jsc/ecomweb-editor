@@ -147,12 +147,14 @@ function RichTextEditor(props: RichTextProps) {
           if (e.button === 0 && !e.shiftKey && !p.onChange && !p.field) trackRangeDrag(store, v, p.blockId);
           return false;
         },
-        focus: () => {
+        focus: (view) => {
           const p = propsRef.current;
           ui.activeRich = viewKey(p.blockId, p.field);
           // Chữ mẫu của khối vừa chèn: chọn hết ở lần bấm đầu (sau khi chuột đặt con trỏ) để gõ là thay
           if (ui.fresh.has(p.blockId) && viewRef.current) { const v = viewRef.current; setTimeout(() => { if (ui.fresh.has(p.blockId) && v.hasFocus() && v.state.doc.content.size > 0) v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, 0, v.state.doc.content.size))); }, 0); }
           store.setEditing(p.blockId);
+          const { from, to } = view.state.selection;
+          store.reportCaret(p.onChange || p.field ? null : { id: p.blockId, offset: from, to });
           ui.bump();
           return false;
         },

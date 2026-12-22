@@ -17,7 +17,7 @@ export const legacyBasic = {
   right: "Right",
   "space-between": "Space between",
   image: "Image",
-  alt: "Alt text",
+  alt: "Image description",
   overlay: "Overlay color",
   opacity: "Overlay opacity (%)",
   minHeight: "Min height",

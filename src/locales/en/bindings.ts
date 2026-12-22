@@ -15,7 +15,7 @@ export const bindings = {
   attrText: "Text",
   attrHref: "Link",
   attrTitle: "Title", attrSubtitle: "Subtitle", attrQuote: "Quote", attrName: "Name", attrRole: "Role", attrPoster: "Poster image", attrAddress: "Address",
-  attrPlaceholder: "Placeholder", attrButtonText: "Button text", attrSummary: "Item title", attrCitation: "Citation", attrLabel: "Label", attrTooltip: "Hover tooltip",
+  attrPlaceholder: "Placeholder", attrButtonText: "Button text", attrSummary: "Item title", attrCitation: "Citation", attrLabel: "Label", attrTooltip: "Note on hover",
   attrPrefix: "Prefix", attrSuffix: "Suffix", attrTarget: "Target time",
   fFeaturedImageAlt: "Featured image alt", fCategory: "First category", fModified: "Modified date", fComments: "Comment count", fAuthorAvatar: "Author avatar", fAuthorBio: "Author bio", fSlug: "Slug",
   autoBadge: "Auto", panelExample: "Example: in a post template, connect the heading to “Current post › Title” so every post shows its own title. On regular pages (about, contact) just type the text — no need to connect.",

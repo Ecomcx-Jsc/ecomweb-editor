@@ -406,8 +406,9 @@ test("accordion: 2 cột, icon dấu cộng bên trái, thẻ tiêu đề, FAQ",
   await insp(page).getByRole("radio", { name: "2 cột" }).last().click();
   await insp(page).getByRole("radio", { name: "Dấu cộng" }).last().click();
   await insp(page).getByRole("radiogroup", { name: "Vị trí icon" }).getByRole("radio", { name: "Trái" }).click();
-  await insp(page).getByRole("radio", { name: "h3" }).click();
   await insp(page).getByRole("checkbox", { name: /FAQ Schema/ }).check();
+  await insp(page).getByRole("tab", { name: "Nâng cao" }).click(); // thẻ tiêu đề là ô kỹ thuật
+  await insp(page).getByRole("radio", { name: "h3" }).click();
   expect((await find(page, "accordion")).attrs).toMatchObject({ columns: 2, icon: "plus", iconSide: "left", titleTag: "h3", faq: true });
   const acc = c.locator(".ecx-accordion.is-cols-2.has-icon-plus.is-icon-left");
   const [a, b] = [await acc.locator(".ecx-details").nth(0).boundingBox(), await acc.locator(".ecx-details").nth(1).boundingBox()];
@@ -561,8 +562,8 @@ test("cấu trúc của khối chứa: thẻ HTML, z-index, thứ tự riêng tr
   await insp(page).getByRole("tab", { name: "Nâng cao" }).click();
   await insp(page).getByRole("button", { name: "Cấu trúc" }).click();
   const sec = insp(page).locator(".ecx-style-section", { hasText: "Cấu trúc" });
-  await sec.getByLabel("Thẻ HTML").selectOption("section");
-  await sec.getByLabel("Lớp xếp chồng (z-index)").fill("5");
+  await insp(page).getByLabel("Dùng thẻ khác").selectOption("section");
+  await sec.getByLabel("Lớp xếp chồng").fill("5");
   await expect(c.locator(`[data-ecx-block="${col.id}"]`)).toHaveCSS("z-index", "5");
   // Thứ tự theo khổ: chỉ đặt cho điện thoại
   await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
@@ -705,11 +706,13 @@ test("bộ đếm: số chữ thập phân và thẻ tiêu đề; thanh tiến �
   await expect(c.locator(".ecx-counter-value")).toHaveText("12.5");
   await insp(page).getByRole("spinbutton", { name: "Số chữ thập phân" }).fill("2");
   await expect(c.locator(".ecx-counter-value")).toHaveText("12.50");
-  await insp(page).getByRole("combobox", { name: "Thẻ HTML của tiêu đề" }).selectOption("h3");
+  await insp(page).getByRole("tab", { name: "Nâng cao" }).click(); // thẻ tiêu đề là ô kỹ thuật
+  await insp(page).getByRole("combobox", { name: "Dùng thẻ khác cho tiêu đề" }).selectOption("h3");
   await expect(c.locator("h3.ecx-counter-title")).toHaveText("Năm kinh nghiệm");
   await page.evaluate(() => (window as any).__ecx.store.select(["P"], { editing: null }));
   const bar = c.locator(".ecx-progress");
   await expect(bar.locator(".ecx-progress-value")).toHaveText("72%");
+  await insp(page).getByRole("tab", { name: "Cài đặt" }).click();
   await insp(page).getByRole("radiogroup", { name: "Số chữ thập phân" }).getByRole("radio", { name: "0,1", exact: true }).click();
   await expect(bar.locator(".ecx-progress-value")).toHaveText("72.3%");
   await insp(page).getByRole("combobox", { name: "Kiểu chạy" }).selectOption("linear");

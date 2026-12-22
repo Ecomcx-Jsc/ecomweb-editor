@@ -1,3 +1,4 @@
+import { useSizeName } from "./size-names";
 import { tab0 } from "./roving";
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { AlignCenter, AlignHorizontalSpaceBetween, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, MoveHorizontal, MoveVertical, RotateCcw } from "lucide-react";
@@ -17,6 +18,7 @@ import { mediaSrcsets } from "../core/media";
 import { mediaAttrs, readableMediaName } from "./media-actions";
 import type { MediaKind } from "../../shared/types";
 import { Button, Checkbox, Select, TextInput, Textarea } from "../../kit";
+import { useHidden } from "./one-home-context";
 
 export const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 
@@ -189,6 +191,7 @@ function PickerField({ hint, attrs, value, set, label }: { hint: AttrHint; attrs
  * Chọn cỡ / độ dài (vd chiều cao khoảng trống): cỡ có sẵn bấm một chạm + thanh trượt + ô nhập px. Giá trị lưu: tên cỡ ("lg") hoặc độ dài ("48px"; "3rem" nhập tay vẫn giữ nguyên).
  */
 function SizeField({ hint, value, set, label }: { hint: AttrHint; value: unknown; set(v: unknown): void; label: string }) {
+  const sizeName = useSizeName();
   const presets = hint.suggestions ?? [];
   const v = value == null ? "" : String(value);
   const px = /^(\d+(?:\.\d+)?)px$/.exec(v);
@@ -196,7 +199,7 @@ function SizeField({ hint, value, set, label }: { hint: AttrHint; value: unknown
   return (
     <div className="ecx-size-field" role="group" aria-label={label}>
       <div className="ecx-size-presets ecx-seg" role="radiogroup" aria-label={label}>
-        {presets.map((p, i) => <button key={p} type="button" role="radio" aria-checked={v === p} tabIndex={tab0(v === p, i, presets.includes(v as never))} className={cx("ecx-seg-btn", v === p && "is-active")} onClick={() => set(v === p ? undefined : p)}>{p}</button>)}
+        {presets.map((p, i) => <button key={p} type="button" role="radio" aria-checked={v === p} tabIndex={tab0(v === p, i, presets.includes(v as never))} className={cx("ecx-seg-btn", v === p && "is-active")} onClick={() => set(v === p ? undefined : p)}>{sizeName(p)}</button>)}
       </div>
       <span className="ecx-range-row">
         <input type="range" min={0} max={400} step={4} value={num ?? 0} aria-label={`${label} (px)`} onChange={(e) => set(Number(e.target.value) ? `${e.target.value}px` : undefined)} />
@@ -214,14 +217,18 @@ const ATTR_THUMBS: Record<string, (v: string) => ReactNode> = { "iconBox.iconSty
 /** Trường tệp (không phải ảnh): mở thư viện theo loại này. */
 const MEDIA_KIND: Record<string, MediaKind> = { "video.src": "video", "cover.videoSrc": "video", "audio.src": "audio", "file.src": "file", "lottie.src": "lottie" };
 
-export function AttrForm({ type, attrs, onChange }: { type: BlockType; attrs: Record<string, any>; onChange(a: Record<string, unknown>): void }) {
+/** Ô kỹ thuật: không nằm ở tab Cài đặt mà ở cuối tab Nâng cao. */
+const TECHNICAL = new Set(["htmlTag", "tagName", "tocTitle", "linkRel", "rel", "titleTag"]);
+
+export function AttrForm({ type, attrs, onChange, technical = false }: { type: BlockType; attrs: Record<string, any>; onChange(a: Record<string, unknown>): void; technical?: boolean }) {
   const { host, labels } = useEditor();
   const lang = labels.lang;
+  const hidden = useHidden();
   // Khối plugin: nhãn "%khoá%" dịch bằng hàm dịch đăng ký cùng khối (namespace của plugin); không có thì dịch của host
   const translate = blockOptions(type.name).translate ?? host.translate;
   const entries = Object.entries(type.attributes ?? {})
     .map(([k, s]) => [k, s, hintOf(type.name, k)] as const)
-    .filter(([k, s, h]) => !(TARGET_KEYS.includes(k) && type.attributes?.href && controlOf(type.attributes.href) === "url" && TARGET_KEYS.find((x) => type.attributes?.[x]) === k) && !type.layoutOwns?.includes(k) && !HIDDEN_ATTRS.has(k) && controlOf(s) !== "hidden" && h.control !== "hidden" && (!h.when || h.when(attrs)));
+    .filter(([k, s, h]) => !(TARGET_KEYS.includes(k) && type.attributes?.href && controlOf(type.attributes.href) === "url" && TARGET_KEYS.find((x) => type.attributes?.[x]) === k) && !type.layoutOwns?.includes(k) && !HIDDEN_ATTRS.has(k) && controlOf(s) !== "hidden" && h.control !== "hidden" && !hidden(`attr:${k}`) && TECHNICAL.has(k) === technical && (!h.when || h.when(attrs)));
   if (!entries.length) return null;
   const resetLabel = String(messages("controls", lang).reset ?? "Reset");
   return (

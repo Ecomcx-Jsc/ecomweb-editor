@@ -261,7 +261,7 @@ export function StylePanel({ style: raw, onChange, t, device, onDeviceChange, pr
         {shows("border", "border") && <>
           {row("borderWidth", t.style_borderWidth, <ValueInput label={t.style_borderWidth} value={typeof deviceValue(style.border?.width, "base") === "string" ? deviceValue(style.border?.width, "base") as string : undefined} check={ok("radius")} placeholder="1px" onCommit={(v) => setGroup("border", "width", v ?? undefined)} />)}
           {row("borderStyle", t.style_borderStyle, <Seg label={t.style_borderStyle} value={deviceValue(style.border?.style, "base")} onChange={(v) => setGroup("border", "style", v)}
-            options={[["solid", "—", t.border_solid], ["dashed", "- -", t.border_dashed], ["dotted", "···", t.border_dotted]]} />)}
+            options={[["solid", "—", t.border_solid], ["dashed", "- -", t.border_dashed], ["dotted", "···", t.border_dotted], ["double", "═", t.border_double]]} />)}
           {row("borderColor", t.style_borderColor, <ColorField colors={colors} label={t.style_borderColor} t={t} value={deviceValue(style.border?.color, "base")} onChange={(v) => setGroup("border", "color", v)} />)}
         </>}
         {shows("border", "radius") && row("radius", t.style_radius, <ValueInput label={t.style_radius} value={typeof deviceValue(style.radius, "base") === "string" ? deviceValue(style.radius, "base") as string : undefined} check={ok("radius")} placeholder="8px" onCommit={(v) => set("radius", v ?? undefined)} />)}

@@ -1,3 +1,4 @@
+import { useHidden } from "./one-home-context";
 import { tab0 } from "./roving";
 import { overridesOf } from "./device-logic";
 import { deviceValue, withDevice, normalizeStyle, type BlockBackground, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
@@ -29,11 +30,15 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
   const t = useMsgs("background");
   const b = useMsgs("blockStyle");
   const cover = type === "cover";
+  const hidden = useHidden();
+  /** Loại nền đã có ô ở mục phần của khối (ONE_HOME) thì không chọn ở đây. */
+  const kinds = (["color", "gradient", "image"] as const).filter((k) => k === "image" || !hidden(k === "color" ? "style:color.background" : "style:gradient"));
   const style: BlockStyle = normalizeStyle(attrs.style) ?? {};
   const bg: BlockBackground = style.background ?? {};
   const legacy = type === "group" && typeof attrs.background === "string" ? attrs.background : undefined;
   const hasImage = cover ? !!attrs.src : !!bg.image;
-  const [kind, setKind] = useState<Kind>(hasImage ? "image" : style.gradient ? "gradient" : "color");
+  const [chosen, setKind] = useState<Kind>(hasImage ? "image" : style.gradient ? "gradient" : "color");
+  const kind: Kind = kinds.includes(chosen) ? chosen : "image";
   const [state, setState] = useState<"normal" | "hover">("normal");
   const [url, setUrl] = useState("");
 
@@ -139,8 +144,8 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
   return (
     <>
     <Section title={b.bg.title} modified={modified} onReset={reset} defaultOpen={type === "group" ? true : undefined}>
-      <StateTabs value={state} onChange={setState}>
-      {state === "hover" ? (
+      <StateTabs show={!hidden("style:hover.color.background")} value={state} onChange={setState}>
+      {state === "hover" && !hidden("style:hover.color.background") ? (
         <>
           <ColorInput label={b.bg.hoverColor} value={deviceValue(style.hover?.color?.background, device)} onChange={(v) => commitStyle({ ...style, hover: { ...style.hover, color: { ...style.hover?.color, background: withDevice(style.hover?.color?.background, device, v) } } })} />
           <p className="ecx-muted">{b.bg.hoverNote}</p>
@@ -149,7 +154,7 @@ export function BackgroundControl({ type, attrs, setAttrs, device }: { type: str
         <>
           <Row k="background" label={b.bg.type}>
             <div role="radiogroup" aria-label={b.bg.type} className="ecx-seg is-text">
-              {(["color", "gradient", "image"] as const).filter((k) => k !== "gradient" || allow("gradient") || kind === "gradient").map((k) => (
+              {kinds.filter((k) => k !== "gradient" || allow("gradient") || kind === "gradient").map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} className={cx("ecx-seg-btn", kind === k && "is-active")} onClick={() => setKind(k)}>{b.bg[k]}</button>
               ))}
             </div>

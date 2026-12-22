@@ -145,7 +145,22 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   walk(doc?.blocks ?? [], 0, false);
 
   const batchHint = `block.set: all:"paragraph" targets ${paragraphCount(doc?.blocks ?? [])} paragraphs in document order. Use range:{from,to,type?} (inclusive) or ids:[…] for a subset. Use ramp:{from,to,step?}, values:[…] or cycle:[…] for differing values.`;
-  const out: string[] = [batchHint, "OUTLINE (id type \"text\"; * = selected):", ...lines];
+  // Lệnh làm một lần thay cho nhiều lệnh nhỏ (AI đọc từ dàn bài, không phải đoán)
+  const commandHint = [
+    'table.paint {table, by:"cell"|"row"|"column", background:"auto"|colour|[colours], color?, rows?, columns?}',
+    "table.row_height {table, row, height?px}", "table.fill_empty {table, texts?} (only empty cells)",
+    "table.insert {table, row?, column?, type, items?|attrs?} (into a cell; default first empty cell)",
+    "table.merge {table, columns:[2,3]} merges in every row; table.split {table} splits all",
+    'block.wrap {block:"columns", columns:[[idsLeft],[idsRight]], after?|before?} moves existing blocks into columns',
+    "block.insert_all {after?} one of every block type with sample content",
+    'change.undo {scope:"turn"|"block"|"session", id?} restores exactly (block = before its last AI edit; session = entire article since this chat began, only if requested)',
+    "list.set_item {list, item, icon?, color?, textColor?} converts flat lists when setting an icon",
+    'list.paint {list, colors:"auto"|[colours]} gives each item a distinct readable text color',
+    "Use motion.loop / motion.in for the whole block. Icon effects require an icon.",
+    'block.transform {id, to:"heading"} targets the sole text child of a wrapper and returns its id',
+    "gradients: control textGradient / gradient, value e.g. \"red blue\" or linear-gradient(...); lengths accept cm/mm/pt",
+  ].join("; ");
+  const out: string[] = [batchHint, `COMMANDS: ${commandHint}`, "OUTLINE (id type \"text\"; * = selected):", ...lines];
   const picked = detail.slice(0, opts.maxDetail ?? 4);
   for (const b of picked) {
     const t = registry.get(b.type);
@@ -161,6 +176,9 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     for (const [k, v] of flatStyle(b.attrs.style)) set.push(`${k}=${cut(valueText(v), 60)}`);
     out.push(`DETAIL ${b.id} (${t?.title ?? b.type}):`);
     out.push(`  set now: ${set.length ? set.join("; ") : "(defaults)"}`);
+    const parts = new Map<string, string[]>();
+    for (const c of aiControls(registry, b.type, lang)) if (c.target === "part" && !c.state) parts.set(c.part!, [...(parts.get(c.part!) ?? []), c.path!]);
+    if (parts.size) out.push(`  named parts (control = parts.<part>.<field>, add hover. before the field for hover): ${[...parts].map(([name, paths]) => paths.map((x) => `parts.${name}.${x}`).join(" ")).join("; ")}`);
     if (controls.length)
       out.push(`  own controls (label=key:kind, *=per device): ${controls.map((c) => `${c.label}${c.state === "hover" ? " (hover)" : ""}=${c.key}:${c.kind}${c.kind === "enum" && c.options ? `[${c.options.slice(0, 12).join("|")}]` : ""}${c.perDevice ? "*" : ""}`).join("; ")}`);
     out.push(`  ${t?.supports?.style === false ? "no common style fields" : "common style fields: yes"}`);    const actions = blockActionsFor([b.type]);
@@ -174,7 +192,14 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   const byId = new Map<string, { label: string; types: string[] }>();
   for (const { a, type } of actions) { const e = byId.get(a.id) ?? { label: a.label, types: [] }; e.types.push(type); byId.set(a.id, e); }
   if (byId.size) out.push(`MENU ACTIONS (block.action; label=action for block types): ${[...byId].map(([id, e]) => `${e.label}=${id} (${e.types.join(", ")})`).join("; ")}`);
-  out.push(`COMMON STYLE FIELDS (label=key, *=per device, ^=hover): ${aiStyleFields(lang).map((f) => `${f.label}=${f.key}${f.perDevice ? "*" : ""}${f.hover ? "^" : ""}`).join("; ")}`);
+  // Gọn: khoá tự nói nghĩa; ô cùng nhóm gộp "nhóm.{a,b}" (nhãn tiếng Việt vẫn gọi được, xem core.editor-blocks)
+  const families = new Map<string, string[]>();
+  for (const f of aiStyleFields(lang)) {
+    const cut = f.key.lastIndexOf(".");
+    const family = cut < 0 ? "" : f.key.slice(0, cut);
+    families.set(family, [...(families.get(family) ?? []), `${f.key.slice(cut + 1)}${f.perDevice ? "*" : ""}${f.hover ? "^" : ""}`]);
+  }
+  out.push(`COMMON STYLE FIELDS (control keys, *=per device, ^=hover): ${[...families].map(([family, keys]) => (!family ? keys.join(", ") : `${family}.{${keys.join(",")}}`)).join(", ")}`);
   let text = out.join("\n");
   const max = opts.maxChars ?? 24_000;
   if (text.length > max) text = text.slice(0, max) + "\n… (outline cut; read more blocks with core.editor-blocks)";

@@ -10,5 +10,5 @@ export const patternOverrides = {
   key: "Field key",
   attrContent: "Content", attrSrc: "Image", attrAlt: "Image alt", attrCaption: "Caption", attrText: "Text", attrHref: "Link", attrTitle: "Title", attrSubtitle: "Subtitle",
   attrQuote: "Quote", attrName: "Name", attrRole: "Role", attrPoster: "Poster image", attrAddress: "Address", attrPlaceholder: "Placeholder", attrButtonText: "Button text",
-  attrSummary: "Item title", attrCitation: "Citation", attrLabel: "Label", attrTooltip: "Hover tooltip", attrPrefix: "Prefix", attrSuffix: "Suffix", attrTarget: "Target time",
+  attrSummary: "Item title", attrCitation: "Citation", attrLabel: "Label", attrTooltip: "Note on hover", attrPrefix: "Prefix", attrSuffix: "Suffix", attrTarget: "Target time",
 };

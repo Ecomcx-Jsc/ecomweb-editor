@@ -64,11 +64,12 @@ test("Image: ô Hình cắt (mask) áp mặt nạ thật; Heading: Dùng thẻ k
   expect(mask).toContain("svg");
   await page.evaluate(() => (window as any).__ecx.store.select(["hd"]));
   await page.waitForTimeout(300);
-  await insp.getByRole("tab", { name: "Cài đặt" }).click();
+  await insp.getByRole("tab", { name: "Nâng cao" }).click();
   await insp.getByLabel("Dùng thẻ khác").selectOption("span");
   await expect(c.locator('[data-ecx-block="hd"]')).toHaveJSProperty("tagName", "SPAN");
   await page.evaluate(() => (window as any).__ecx.store.select(["sm"]));
   await page.waitForTimeout(300);
+  await insp.getByRole("tab", { name: "Cài đặt" }).click();
   await expect(insp.getByLabel("Mờ dần ở mép cắt")).toBeVisible();
   await expect(insp.getByLabel("Ẩn nút sau khi mở (không thu gọn lại)")).toBeVisible();
 });

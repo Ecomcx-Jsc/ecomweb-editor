@@ -1,3 +1,4 @@
+import { useSizeName } from "./size-names";
 import { overridesOf } from "./device-logic";
 import { deviceValue, effectiveValue, withDevice, normalizeParts, normalizeStyle, partsFor, type BlockStyle, type Device, type PartProp, type PartSpec, type PartValue } from "@ecomcx/ecomweb-content";
 import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
@@ -12,6 +13,7 @@ import { Row, Section, Seg, Tabs, cx } from "./style-controls";
 import { byStep } from "./style-tab";
 import { FourInput, SpacingControl, UnitInput } from "./unit-controls";
 import { Select, TextInput } from "../../kit";
+import { useHidden } from "./one-home-context";
 
 type Style = BlockStyle & Record<string, any>;
 import { RESPONSIVE, pathGet, pathSet, respUnder } from "./device-style";
@@ -47,10 +49,13 @@ export function PartsSections({ blockId, type, attrs, setAttrs, device }: { bloc
     if (v && Object.keys(v).length) next[name] = v; else delete next[name];
     setAttrs({ parts: Object.keys(next).length ? next : undefined });
   };
-  return <>{parts.map(([name, spec]) => <PartSection key={name} blockId={blockId} name={name} spec={spec} title={label(spec.label)} value={values[name] ?? {}} onChange={(v) => write(name, v)} device={device} />)}</>;
+  const captioned = !!attrs.caption || !!(attrs.bindings as Record<string, unknown> | undefined)?.caption
+    || (Array.isArray(attrs.images) && attrs.images.some((x) => !!(x as { caption?: string })?.caption));
+  const shownParts = parts.filter(([name]) => name !== "caption" || (type !== "image" && type !== "gallery") || captioned || !!values[name]);
+  return <>{shownParts.map(([name, spec]) => <PartSection key={name} blockId={blockId} name={name} spec={spec} title={label(spec.label)} value={values[name] ?? {}} onChange={(v) => write(name, v)} device={device} />)}</>;
 }
 
-function PartSection({ blockId, spec, title, value, onChange, device }: { blockId: string; name: string; spec: PartSpec; title: string; value: PartValue; onChange(v: PartValue | undefined): void; device: Device }) {
+function PartSection({ blockId, name, spec, title, value, onChange, device }: { blockId: string; name: string; spec: PartSpec; title: string; value: PartValue; onChange(v: PartValue | undefined): void; device: Device }) {
   const { ui } = useEditor();
   const t = useMsgs("parts") as Record<string, string>;
   const [state, setState] = useState<"normal" | "hover" | "active">("normal");
@@ -68,7 +73,7 @@ function PartSection({ blockId, spec, title, value, onChange, device }: { blockI
     <Section title={title} head={toggle} modified={modified} onReset={() => onChange(value.hidden ? { hidden: true } : undefined)} defaultOpen={undefined}>
       {!shown ? <p className="ecx-muted">{t.hiddenNote}</p> : <>
         <Tabs<typeof state> show={states.length > 1} className="ecx-seg is-text ecx-state-tabs" tabs={states.map((s) => [s, t[s]] as [typeof state, string])} value={state} onChange={setState}>
-          <PartControls props={spec.props} style={style} onChange={setStyle} device={device} hover={state !== "normal"} target={() => partEl(ui.blockEl(blockId), spec)} />
+          <PartControls prefix={`part:${name}:${state === "normal" ? "" : `${state}.`}`} props={spec.props} style={style} onChange={setStyle} device={device} hover={state !== "normal"} target={() => partEl(ui.blockEl(blockId), spec)} />
         </Tabs>
       </>}
     </Section>
@@ -76,8 +81,11 @@ function PartSection({ blockId, spec, title, value, onChange, device }: { blockI
 }
 
 /** Ô của một phần theo nhóm thuộc tính khai (typography, color, background, border, radius, shadow, padding, margin, size, iconSize). */
-function PartControls({ props, style, onChange, device, hover, target }: { props: readonly PartProp[]; style: Style; onChange(s: Style): void; device: Device; hover: boolean; target(): HTMLElement | null }) {
+function PartControls({ prefix, props, style, onChange, device, hover, target }: { prefix: string; props: readonly PartProp[]; style: Style; onChange(s: Style): void; device: Device; hover: boolean; target(): HTMLElement | null }) {
   const { host, labels: v2 } = useEditor();
+  const hidden = useHidden();
+  const sizeName = useSizeName();
+  const vis = (path: string) => !hidden(prefix + path);
   const L = labelsLegacy(v2.lang);
   const fonts = host.presets?.fonts ? Object.keys(host.presets.fonts) : ["body", "heading", "mono"];
   const t = useMsgs("parts") as Record<string, string>;
@@ -120,15 +128,15 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
       {p.includes("typography") && <>
         {decoration}
         <Row k="fontSize" label={t.fontSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
-          <Seg label={t.fontSize} value={get("fontSize")} onChange={(v) => set("fontSize", v)} options={sizes.map((v) => [v, v.toUpperCase(), v] as [string, string, string])} />
+          <Seg label={t.fontSize} value={get("fontSize")} onChange={(v) => set("fontSize", v)} options={sizes.map((v) => [v, sizeName(v), sizeName(v)] as [string, string, string])} />
           <UnitInput label={t.fontSize} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
         </Row>
-        <Row k="fontWeight" label={t.weight} device={dev("fontWeight")} overrides={ov("fontWeight")} onReset={has("fontWeight") ? reset("fontWeight") : undefined}>
+        {vis("fontWeight") && <Row k="fontWeight" label={t.weight} device={dev("fontWeight")} overrides={ov("fontWeight")} onReset={has("fontWeight") ? reset("fontWeight") : undefined}>
           <Seg label={t.weight} value={shown("fontWeight")} onChange={(v) => set("fontWeight", v)} options={WEIGHTS.map((w) => [w, w, w] as [string, string, string])} />
-        </Row>
-        <Row k="textAlign" label={t.align} device={dev("textAlign")} overrides={ov("textAlign")} onReset={has("textAlign") ? reset("textAlign") : undefined}>
+        </Row>}
+        {vis("textAlign") && <Row k="textAlign" label={t.align} device={dev("textAlign")} overrides={ov("textAlign")} onReset={has("textAlign") ? reset("textAlign") : undefined}>
           <Seg label={t.align} value={get("textAlign")} onChange={(v) => set("textAlign", v)} options={[["left", AlignLeft, t.left], ["center", AlignCenter, t.center], ["right", AlignRight, t.right]]} />
-        </Row>
+        </Row>}
         <Row k="lineHeight" label={L.style_lineHeight} device={dev("lineHeight")} overrides={ov("lineHeight")} onReset={has("lineHeight") ? reset("lineHeight") : undefined}>
           <TextInput type="number" min={0.8} max={3} step={0.05} placeholder="1.5" aria-label={L.style_lineHeight} value={get("lineHeight") ?? ""} onChange={(e) => set("lineHeight", e.target.value === "" ? undefined : Number(e.target.value))} />
         </Row>
@@ -148,20 +156,20 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
       {p.includes("iconSize") && <Row k="fontSize" label={t.iconSize} device={dev("fontSize")} overrides={ov("fontSize")} onReset={has("fontSize") ? reset("fontSize") : undefined}>
         <UnitInput label={t.iconSize} value={get("fontSize")} units={["px", "rem", "em"]} max={160} onChange={(v) => set("fontSize", v)} />
       </Row>}
-      {p.includes("color") && <ColorInput label={props.includes("iconSize") ? t.iconColor : t.color} value={shown("color.text")} overrides={ov("color.text")} onChange={(v) => set("color.text", v)} />}
+      {p.includes("color") && vis("color.text") && <ColorInput label={props.includes("iconSize") ? t.iconColor : t.color} value={shown("color.text")} overrides={ov("color.text")} onChange={(v) => set("color.text", v)} />}
       {p.includes("color") && !hover && <Row k="textGradient" label={t.textGradient} onReset={has("textGradient") ? reset("textGradient") : undefined}><GradientField value={shown("textGradient")} onChange={(v) => set("textGradient", v)} /></Row>}
-      {p.includes("background") && <ColorInput label={t.background} value={shown("color.background")} overrides={ov("color.background")} onChange={(v) => set("color.background", v)} />}
+      {p.includes("background") && vis("color.background") && <ColorInput label={t.background} value={shown("color.background")} overrides={ov("color.background")} onChange={(v) => set("color.background", v)} />}
       {p.includes("background") && !hover && <Row k="gradient" label={t.gradient} onReset={has("gradient") ? reset("gradient") : undefined}><GradientField value={shown("gradient")} onChange={(v) => set("gradient", v)} /></Row>}
       {p.includes("border") && <>
         <FourInput label={t.borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={shown("border.width")} device={dev("border.width")} overrides={ov("border.width")} units={["px"]} max={20} onReset={has("border.width") ? reset("border.width") : undefined} onChange={(v) => setMany([["border.width", v], ...(v && !effectiveValue(rawOf("border.style"), device) ? [["border.style", "solid"] as [string, unknown]] : [])])} />
         <Row k="border.style" label={L.style_borderStyle} device={dev("border.style")} overrides={ov("border.style")} onReset={has("border.style") ? reset("border.style") : undefined}>
-          <Seg label={L.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)} options={[["solid", "—", L.border_solid], ["dashed", "- -", L.border_dashed], ["dotted", "···", L.border_dotted]]} />
+          <Seg label={L.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)} options={[["solid", "—", L.border_solid], ["dashed", "- -", L.border_dashed], ["dotted", "···", L.border_dotted], ["double", "═", L.border_double]]} />
         </Row>
         <ColorInput label={t.borderColor} value={shown("border.color")} overrides={ov("border.color")} onChange={(v) => set("border.color", v)} />
       </>}
       {p.includes("radius") && <FourInput label={t.radius} corners keys={["topLeft", "topRight", "bottomRight", "bottomLeft"]} keyLabels={{ topLeft: ct.cornerTopLeft, topRight: ct.cornerTopRight, bottomRight: ct.cornerBottomRight, bottomLeft: ct.cornerBottomLeft }} value={shown("radius")} device={dev("radius")} overrides={ov("radius")} units={["px", "%", "rem"]} max={80} onReset={has("radius") ? reset("radius") : undefined} onChange={(v) => set("radius", v)} />}
       {p.includes("shadow") && <Row k="shadow" label={t.shadow} device={dev("shadow")} overrides={ov("shadow")} onReset={has("shadow") ? reset("shadow") : undefined}>
-        <Seg label={t.shadow} value={shown("shadow")} onChange={(v) => set("shadow", v)} options={[["none", "0", t.none], ...SHADOWS.map((s) => [s, s.toUpperCase(), s] as [string, string, string])]} />
+        <Seg label={t.shadow} value={shown("shadow")} onChange={(v) => set("shadow", v)} options={[["none", "0", t.none], ...SHADOWS.map((s) => [s, sizeName(s), sizeName(s)] as [string, string, string])]} />
       </Row>}
       {p.includes("size") && <>
         <Row k="width" label={t.width} device={dev("width")} overrides={ov("width")} onReset={has("width") ? reset("width") : undefined}><UnitInput label={t.width} value={get("width")} units={["px", "%", "rem"]} max={600} onChange={(v) => set("width", v)} /></Row>

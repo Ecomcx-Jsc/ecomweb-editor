@@ -11,7 +11,7 @@ import type { BNode } from "../core/model";
 import { AiKey, AttrForm, Field, attrName, cx } from "./attr-form";
 import { BindingsPanel, CORE_BINDABLE } from "./bindings";
 import { OverrideKeySection, PatternOverridesSection } from "./pattern-overrides";
-import { StyleTab } from "./style-tab";
+import { CustomCssSection, StyleTab } from "./style-tab";
 import { LayoutSection } from "./layout-panel";
 import { GroupWidthSection } from "./group-width";
 import { DividerSection } from "./divider-panel";
@@ -25,6 +25,8 @@ import { controlFilter, styleGroups } from "./style-supports";
 import { ColorInput } from "./color-field";
 import { UnitInput } from "./unit-controls";
 import { useMsgs } from "../i18n";
+import { changedKeys, commitAttrs, hiddenLocs, projectAttrs } from "./one-home";
+import { HiddenLocs } from "./one-home-context";
 import { DeviceBar } from "./device-bar";
 import { Checkbox, Select, TextInput, Textarea } from "../../kit";
 
@@ -65,7 +67,17 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const same = nodes.every((n) => n.type === first.type);
   const Icon = type?.icon ?? Blocks;
   const disabled = store.modeOf(first.id) === "disabled";
-  const setAttrs = (a: Record<string, unknown>) => store.setAttrs(ids, a);
+  // Bảng nhìn khối qua bản chiếu "mỗi thứ một ô" (ui/one-home): ghi vào nơi chính, gỡ nơi cũ
+  const view = projectAttrs(first.type, first.attrs);
+  const setAttrs = (a: Record<string, unknown>) => store.batch(() => {
+    for (const id of ids) {
+      const node = store.block(id);
+      if (!node) continue;
+      const patch = changedKeys(node.attrs, commitAttrs(node.type, node.attrs, projectAttrs(node.type, node.attrs), a));
+      if (Object.keys(patch).length) store.setAttrs([id], patch);
+    }
+  });
+  const rawSetAttrs = (a: Record<string, unknown>) => store.setAttrs(ids, a);
   const single = same && nodes.length === 1;
   // Phần thay hẳn Kiểu chữ / Màu chung (khối ghép) — khối chỉ có phần phụ (tiêu đề: chữ tô sáng, liên kết) vẫn giữ mục chung
   const hasParts = single && blockControls().some((c) => c.partsOnly && c.parts && (c.blocks === "*" || c.blocks.includes(first.type)));
@@ -82,7 +94,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
         {/* Mô tả khối: nút ⓘ (rê / bấm) thay cho 2–3 dòng chữ chiếm chỗ đầu bảng */}
         {type?.description && nodes.length === 1 && <span className="ecx-card-info" tabIndex={0} role="note" aria-label={type.description} title={type.description}><Info className="ecx-icon" /><span className="ecx-card-tip">{type.description}</span></span>}
       </div>
-      {single && styled && !disabled && <PresetBar block={first} setAttrs={setAttrs} />}
+      {single && styled && !disabled && <PresetBar block={first} setAttrs={rawSetAttrs} />}
       {disabled ? <p className="ecx-muted">{labels.readOnly}</p> : (
         <>
           <div ref={slideTabs} className="ecx-tabs" role="tablist">
@@ -92,56 +104,59 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
           </div>
           {(styled || tab === "settings") && <DeviceBar />}
           {tab === "settings" && device !== "base" && <p className="ecx-shared-note">{t.sharedAllDevicesNote}</p>}
+          <HiddenLocs.Provider value={same ? hiddenLocs(first.type) : new Set<string>()}>
           <SectionGroup key={`${first.id}:${tab}`}>
           {tab === "settings" || (tab === "style" && !styled) ? (
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
-              {single && first.type === "group" && <GroupWidthSection attrs={first.attrs} setAttrs={setAttrs} />}
-              {single && type?.layouts?.length && !disabled && (type.layoutsWhen?.(first.attrs) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={first.attrs} onPick={(v) => setAttrs(v.attrs)} /></div>}
-              {same && type && <AttrForm type={type} attrs={first.attrs} onChange={setAttrs} />}
-              {single && styled && <BlockStyleSections tab="settings" type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}
-              {styled && single && BG_IN_SETTINGS.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}
-              {styled && single && <LayoutSection type={first.type} style={first.attrs.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} />}
-              {Custom && <Custom block={first} attrs={first.attrs} setAttrs={setAttrs} blockProps={null as never} selected editable labels={labels} />}
+              {single && first.type === "group" && <GroupWidthSection attrs={view} setAttrs={setAttrs} />}
+              {single && type?.layouts?.length && !disabled && (type.layoutsWhen?.(view) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={view} onPick={(v) => setAttrs(v.attrs)} /></div>}
+              {same && type && <AttrForm type={type} attrs={view} onChange={setAttrs} />}
+              {single && styled && <BlockStyleSections tab="settings" type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
+              {styled && single && BG_IN_SETTINGS.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
+              {styled && single && <LayoutSection type={first.type} style={view.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} />}
+              {Custom && <Custom block={first} attrs={view} setAttrs={setAttrs} blockProps={null as never} selected editable labels={labels} />}
               {single && first.type === "syncedPattern" && <PatternOverridesSection block={first} setAttrs={setAttrs} />}
-              {same && nodes.length === 1 && <PluginPanels type={first.type} attrs={first.attrs} setAttrs={setAttrs} />}
+              {same && nodes.length === 1 && <PluginPanels type={first.type} attrs={view} setAttrs={setAttrs} />}
               {nodes.length === 1 && bindable?.length && <BindingsPanel block={first} bindable={bindable} onChange={(b) => setAttrs({ bindings: b })} />}
             </div>
           ) : tab === "style" ? (
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {/* Khối chứa: Nền là mục đầu của tab Kiểu dáng (như bộ khối lớn) */}
-              {single && BG_FIRST.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}
-              {single && (first.type === "group" || first.type === "columns") && <DividerSection key={`d${first.id}`} attrs={first.attrs} setAttrs={setAttrs} />}
-              <StyleTab type={first.type} style={first.attrs.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="style"
-                variants={variants.length ? variants : undefined} variant={(first.attrs.blockStyle as string) ?? null} onVariantChange={(v) => setAttrs({ blockStyle: v ?? undefined })}
+              {single && BG_FIRST.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
+              {single && (first.type === "group" || first.type === "columns") && <DividerSection key={`d${first.id}`} attrs={view} setAttrs={setAttrs} />}
+              <StyleTab type={first.type} style={view.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="style"
+                variants={variants.length ? variants : undefined} variant={(view.blockStyle as string) ?? null} onVariantChange={(v) => setAttrs({ blockStyle: v ?? undefined })}
                 parts={hasParts}
                 lead={single && <>
-                  <PartsSections blockId={first.id} type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />
-                  <BlockStyleSections type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} legacyOnly={hasParts} />
-                  {!BG_IN_SETTINGS.has(first.type) && !BG_FIRST.has(first.type) && (styleGroups(first.type, type).has("background") || !!(first.attrs.style as { background?: unknown } | undefined)?.background) && <BackgroundControl key={first.id} type={first.type} attrs={first.attrs} setAttrs={setAttrs} device={device} />}
+                  <PartsSections blockId={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />
+                  <BlockStyleSections type={first.type} attrs={view} setAttrs={setAttrs} device={device} legacyOnly={hasParts} />
+                  {!BG_IN_SETTINGS.has(first.type) && !BG_FIRST.has(first.type) && (styleGroups(first.type, type).has("background") || !!(view.style as { background?: unknown } | undefined)?.background) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
                 </>} />
-              {single && <PluginPanels type={first.type} attrs={first.attrs} setAttrs={setAttrs} tab="style" />}
+              {single && <PluginPanels type={first.type} attrs={view} setAttrs={setAttrs} tab="style" />}
             </div>
           ) : (
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
-              {styled && <StyleTab type={first.type} style={first.attrs.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="advanced"
-                structure={single && TAGGED.has(first.type) && (
-                  <Row k="tagName" label={t.htmlTag} onReset={first.attrs.tagName ? () => setAttrs({ tagName: undefined }) : undefined}>
-                    <Select aria-label={t.htmlTag} value={String(first.attrs.tagName ?? "div")} onChange={(e) => setAttrs({ tagName: e.target.value === "div" ? undefined : e.target.value })}>
+              {styled && <StyleTab type={first.type} style={view.style} onChange={(st) => setAttrs({ style: st ?? undefined })} device={device} onDeviceChange={setDevice} part="advanced" />}
+              {single && <OverrideKeySection block={first} setAttrs={setAttrs} />}
+              {nodes.length === 1 && <PluginPanels type={first.type} attrs={view} setAttrs={setAttrs} tab="advanced" />}
+              {/* Ô kỹ thuật đứng cuối thẻ: thẻ khác, tên trong mục lục, đánh dấu liên kết, liên kết neo, lớp CSS, CSS riêng */}
+              {same && type && <Section title={t.advanced} defaultOpen>
+                <AttrForm type={type} attrs={view} onChange={setAttrs} technical />
+                {single && styled && TAGGED.has(first.type) && (
+                  <Row k="tagName" label={t.htmlTag} onReset={view.tagName ? () => setAttrs({ tagName: undefined }) : undefined}>
+                    <Select aria-label={t.htmlTag} value={String(view.tagName ?? "div")} onChange={(e) => setAttrs({ tagName: e.target.value === "div" ? undefined : e.target.value })}>
                       {CONTAINER_TAGS.map((x) => <option key={x} value={x}>{x}</option>)}
                     </Select>
                   </Row>
-                )} />}
-              {nodes.length === 1 && allowCtl("advanced") && (allowCtl("anchor") || allowCtl("className")) && (
-                <Section title={t.advanced} defaultOpen>
-                  {allowCtl("anchor") && <Field data-ecx-key="anchor" label={attrName("anchor", labels.lang) ?? "anchor"}><TextInput value={String(first.attrs.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>}
-                  {allowCtl("className") && <Field data-ecx-key="className" label={attrName("className", labels.lang) ?? "className"}><TextInput value={String(first.attrs.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>}
-                </Section>
-              )}
-              {single && <OverrideKeySection block={first} setAttrs={setAttrs} />}
-              {nodes.length === 1 && <PluginPanels type={first.type} attrs={first.attrs} setAttrs={setAttrs} tab="advanced" />}
+                )}
+                {nodes.length === 1 && allowCtl("advanced") && allowCtl("anchor") && <Field data-ecx-key="anchor" label={attrName("anchor", labels.lang) ?? "anchor"}><TextInput value={String(view.anchor ?? "")} onChange={(e) => setAttrs({ anchor: e.target.value.replace(/[^\w-]/g, "") || undefined })} /></Field>}
+                {nodes.length === 1 && allowCtl("advanced") && allowCtl("className") && <Field data-ecx-key="className" label={attrName("className", labels.lang) ?? "className"}><TextInput value={String(view.className ?? "")} onChange={(e) => setAttrs({ className: e.target.value || undefined })} /></Field>}
+              </Section>}
+              {single && styled && <CustomCssSection type={first.type} style={view.style} onChange={(st) => setAttrs({ style: st ?? undefined })} />}
             </div>
           )}
           </SectionGroup>
+          </HiddenLocs.Provider>
         </>
       )}
     </div>

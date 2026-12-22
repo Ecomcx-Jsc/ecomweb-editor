@@ -59,7 +59,7 @@ export const legacyDynamic = {
   grid: "Grid",
   columns: "Columns",
   slug: "Part (slug, e.g. header)",
-  tagName: "HTML tag",
+  tagName: "Use another tag",
   left: "Left",
   center: "Center",
   right: "Right",

@@ -75,10 +75,10 @@ test.describe("bảng cài đặt khối", () => {
     await color.getByRole("button", { name: "Đặt lại" }).click();
     expect((await blockOf(page, "paragraph")).attrs.style?.color).toBeUndefined();
     const typo = insp(page).locator(".ecx-style-section").first();
-    await typo.getByRole("radio", { name: "lg" }).click();
+    await typo.getByRole("radio", { name: "Lớn", exact: true }).click();
     await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
-    await expect(typo.getByRole("spinbutton", { name: "Cỡ chữ: tuỳ chỉnh" })).toHaveAttribute("placeholder", /lg/);
-    await typo.getByRole("radio", { name: "sm" }).click();
+    await expect(typo.getByRole("spinbutton", { name: "Cỡ chữ: tuỳ chỉnh" })).toHaveAttribute("placeholder", /Lớn/);
+    await typo.getByRole("radio", { name: "Nhỏ", exact: true }).click();
     expect((await blockOf(page, "paragraph")).attrs.style.fontSize).toEqual({ base: "lg", mobile: "sm" });
   });
 
@@ -131,9 +131,11 @@ test.describe("bảng cài đặt khối", () => {
     expect(await h.evaluate((n) => getComputedStyle(n, "::before").content)).toBe("none");
     await insp.getByRole("textbox", { name: "Chú thích icon" }).fill("Nổi bật");
     await expect(h).toHaveAttribute("title", "Nổi bật");
+    await insp.getByRole("tab", { name: "Nâng cao" }).click(); // ô kỹ thuật: cuối thẻ Nâng cao
     await insp.getByRole("textbox", { name: "Tên trong mục lục" }).fill("Mở đầu");
     const a = (await blockOf(page, "heading")).attrs;
     expect(a).toMatchObject({ icon: "star", iconPosition: "right", iconTitle: "Nổi bật", tocTitle: "Mở đầu" });
+    await insp.getByRole("tab", { name: "Cài đặt" }).click();
     await insp.locator(".ecx-icon-picker-btn").click();
     await page.getByRole("option", { name: "Không có icon" }).click();
     expect((await blockOf(page, "heading")).attrs.icon).toBeUndefined();

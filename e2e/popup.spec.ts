@@ -36,8 +36,11 @@ test("popup: cài đặt hiện đủ, đổi kiểu nút mở và độ rộng 
   await expect(insp.getByText("triggerText")).toHaveCount(0); // chữ nút sửa ngay trên khối, không lặp ở bảng phải
   await insp.getByRole("radio", { name: "Chữ liên kết" }).click();
   await insp.getByRole("radio", { name: "Lớn", exact: true }).click();
-  await insp.getByRole("radio", { name: "Giữa", exact: true }).click();
-  expect((await blockOf(page, "popup")).attrs).toMatchObject({ triggerStyle: "link", size: "lg", triggerAlign: "center" });
+  // Căn nút mở và căn chữ là một việc: chỉ còn ô "Căn" ở Kiểu dáng › Kiểu chữ
+  await insp.getByRole("tab", { name: "Kiểu dáng" }).click();
+  await insp.getByRole("button", { name: "Kiểu chữ", exact: true }).click();
+  await insp.getByRole("radio", { name: "Căn giữa", exact: true }).click();
+  expect((await blockOf(page, "popup")).attrs).toMatchObject({ triggerStyle: "link", size: "lg", style: { textAlign: { base: "center" } } });
   const root = c.locator(".ecx-popup").first();
   await expect(root).toHaveClass(/is-size-lg/);
   await expect(root.locator(".ecx-popup-trigger")).toHaveClass(/is-link/);

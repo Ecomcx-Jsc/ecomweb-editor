@@ -201,8 +201,10 @@ test("khối plugin: insert / set / style / variation / bind / move / wrap / rem
       { op: "move", ids: [id], index: 3 },
       { op: "wrap", ids: [id], block: "group" },
     ]);
-    assert.equal(r2.applied, 6, JSON.stringify(r2.skipped));
-    assert.equal(r2.skipped.length, 1);
+    // biến thể "warn" đặt đúng giá trị vừa đặt ở lệnh đầu: không đổi gì → không tính là đã làm (plan 81 A3)
+    assert.equal(r2.applied, 5, JSON.stringify(r2.skipped));
+    assert.deepEqual(r2.skipped.map((x) => x.index), [1, 3]);
+    assert.equal(r2.results?.[3]?.code, "no_change");
     assert.equal(blk(store, id).attrs.size, 4);
     assert.equal((blk(store, id).attrs.style as any)["color"]?.background ?? (blk(store, id).attrs.style as any)["color.background"], "#fee");
     assert.equal((blk(store, id).attrs.bindings as any).label.source, "core/post");

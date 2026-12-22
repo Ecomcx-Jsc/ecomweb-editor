@@ -1,3 +1,4 @@
+import { useSizeName } from "./size-names";
 import { rovingKeys, tab0 } from "./roving";
 import { normalizeStyle } from "@ecomcx/ecomweb-content";
 import { Link2, Link2Off } from "lucide-react";
@@ -94,6 +95,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
   /** Phần tử được tô (mặc định: khối đang chọn) — vd một phần của khối. */
   vizTarget?(): HTMLElement | null;
 }) {
+  const sizeName = useSizeName();
   const { store, ui } = useEditor();
   const t = useMsgs("controls");
   const sides = sidesOf(value);
@@ -103,7 +105,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
   const ref = useRef<HTMLDivElement>(null);
   const ok = (v: string) => !!normalizeStyle({ padding: v });
   const blockEl = () => { if (vizTarget) return vizTarget(); const s = store.getState().selection; const id = s.ids[0] ?? s.editing; return id ? ui.blockEl(id) : null; };
-  const names = () => Object.fromEntries(SIDES.map((s) => [s, sides[s] && steps.includes(sides[s]) ? sides[s].toUpperCase() : undefined])) as Partial<Record<Side, string>>;
+  const names = () => Object.fromEntries(SIDES.map((s) => [s, sides[s] && steps.includes(sides[s]) ? sizeName(sides[s]) : undefined])) as Partial<Record<Side, string>>;
   const viz = (side: Side | null) => { if (!side) { hideSpacingViz(ui.canvasDoc); return; } showSpacingViz(blockEl(), kind, linked ? SIDES : [side], names()); };
   // Giá trị đổi khi đang rê / đang mở bảng chọn: vẽ lại lớp tô sau khi khối nhận CSS mới
   useEffect(() => { const s = open ?? hover.current; if (!s) return; const r = requestAnimationFrame(() => viz(s)); return () => cancelAnimationFrame(r); });
@@ -123,7 +125,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
     onChange(!vals.length ? undefined : vals.length === 4 && vals.every((x) => x === vals[0]) ? vals[0] : next);
   };
   const target = (side: Side) => (linked ? SIDES : [side]);
-  const shown = (v?: string) => (v === undefined ? "–" : steps.includes(v) ? (v === "0" ? "0" : v.toUpperCase()) : v);
+  const shown = (v?: string) => (v === undefined ? "–" : steps.includes(v) ? sizeName(v) : v);
   const cur = open ? sides[open] : undefined;
   return (
     <div className="ecx-box4" ref={ref} onMouseLeave={() => { hover.current = null; if (!open) viz(null); }}>
@@ -147,7 +149,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
           <div className="ecx-pop-title">{label}{linked ? "" : ` · ${labels[open]}`}</div>
           <div className="ecx-box4-steps" role="radiogroup" aria-label={label} onKeyDown={rovingKeys}>
             {steps.map((st, i) => (
-              <button key={st} type="button" role="radio" aria-checked={cur === st} tabIndex={tab0(cur === st, i, steps.includes(cur as never))} className={cx("ek-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{st === "0" ? "0" : st.toUpperCase()}</button>
+              <button key={st} type="button" role="radio" aria-checked={cur === st} tabIndex={tab0(cur === st, i, steps.includes(cur as never))} className={cx("ek-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{sizeName(st)}</button>
             ))}
           </div>
           <UnitInput label={`${label}: ${t.customValue}`} value={cur && !steps.includes(cur) ? cur : undefined} max={160} min={kind === "margin" ? -10000 : 0} onChange={(v) => set(target(open), v)} />
