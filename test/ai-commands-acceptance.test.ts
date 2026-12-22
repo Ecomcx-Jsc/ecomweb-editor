@@ -101,11 +101,11 @@ const T: Task[] = [
   { name: "thêm nút", cmds: [{ op: "block.insert", after: "p4", type: "button", text: "Xem menu", href: "/menu" }], check: (s) => { const b = s.getState().docs.root.blocks.at(-1)!; assert.equal(b.type, "buttons"); assert.equal(b.content![0].attrs.text, "Xem menu"); assert.equal(b.content![0].attrs.href, "/menu"); } },
   { name: "đổi chữ nút", cmds: [{ op: "text.set", id: "bt1", text: "Đặt bàn ngay" }], check: (s) => assert.equal(B(s, "bt1").attrs.text, "Đặt bàn ngay") },
   { name: "đổi liên kết nút", cmds: [{ op: "block.set", id: "bt1", control: "Liên kết", value: "/booking" }], check: (s) => assert.equal(B(s, "bt1").attrs.href, "/booking") },
-  { name: "màu nền nút", cmds: [{ op: "block.set", id: "bt1", control: "Màu nền", value: "cam" }], check: (s) => assert.equal(B(s, "bt1").attrs.buttonBg, "#fb8c00") },
-  { name: "nhãn đủ “Màu nền (hover)” → ô hover, không phải Màu nền", cmds: [{ op: "block.set", id: "bt1", control: "Màu nền (hover)", value: "black" }], check: (s, r) => { ok(r); assert.equal(B(s, "bt1").attrs.buttonHoverBg, "#000000"); assert.equal(B(s, "bt1").attrs.buttonBg, undefined); } },
+  { name: "màu nền nút", cmds: [{ op: "block.set", id: "bt1", control: "Màu nền", value: "cam" }], check: (s) => assert.equal((B(s, "bt1").attrs.parts as any)?.button.style.color.background, "#fb8c00") },
+  { name: "nhãn đủ “Màu nền (hover)” → ô hover, không phải Màu nền", cmds: [{ op: "block.set", id: "bt1", control: "Màu nền (hover)", value: "black" }], check: (s, r) => { ok(r); assert.equal((B(s, "bt1").attrs.parts as any)?.button.hover.color.background, "#000000"); assert.equal((B(s, "bt1").attrs.parts as any)?.button.style, undefined); } },
   { name: "khoá ô thường + state hover → báo lý do, không đổi ô thường", cmds: [{ op: "block.set", id: "bt1", control: "buttonBg", state: "hover", value: "black" }], check: (s, r) => { fails(r, /rê chuột/); assert.equal(B(s, "bt1").attrs.buttonBg, undefined); } },
   { name: "chèn có cả after lẫn before chỉ hai chỗ khác nhau → báo, không đoán", cmds: [{ op: "block.insert", type: "heading", level: 3, after: "h1", before: "t", text: "Bảng giá" }], check: (s, r) => { fails(r, /chỉ dùng một/); assert.ok(!s.getState().docs.root.blocks.some((b) => b.type === "heading" && inlineText(b.inline) === "Bảng giá")); } },
-  { name: "màu nền nút khi rê chuột", cmds: [{ op: "block.set", id: "bt1", control: "Màu nền", state: "hover", value: "#000000" }], check: (s) => assert.equal(B(s, "bt1").attrs.buttonHoverBg, "#000000") },
+  { name: "màu nền nút khi rê chuột", cmds: [{ op: "block.set", id: "bt1", control: "Màu nền", state: "hover", value: "#000000" }], check: (s) => assert.equal((B(s, "bt1").attrs.parts as any)?.button.hover.color.background, "#000000") },
   { name: "căn giữa tiêu đề", cmds: [{ op: "block.set", id: "h1", control: "Căn chữ", value: "giữa" }], check: (s) => { const b = B(s, "h1"); assert.ok(b.attrs.textAlign === "center" || (b.attrs.style as any)?.textAlign === "center"); } },
   { name: "màu chữ đoạn văn đỏ", cmds: [{ op: "block.set", id: "p1", control: "Màu chữ", value: "đỏ" }], check: (s) => assert.equal((B(s, "p1").attrs.style as any).color.text, "#e53935") },
   { name: "cỡ chữ trên điện thoại", cmds: [{ op: "block.set", id: "p1", control: "Cỡ chữ", value: 18, device: "mobile" }], check: (s) => assert.deepEqual((B(s, "p1").attrs.style as any).fontSize, { mobile: "18px" }) },
@@ -113,7 +113,7 @@ const T: Task[] = [
   { name: "đổi chữ tiêu đề", cmds: [{ op: "text.set", id: "h1", text: "Thực đơn mùa hè" }], check: (s) => assert.equal(inlineText(B(s, "h1").inline), "Thực đơn mùa hè") },
   { name: "ẩn trên điện thoại", cmds: [{ op: "block.set", id: "img", control: "Ẩn trên khổ", value: ["điện thoại"] }], check: (s) => assert.deepEqual((B(s, "img").attrs.style as any).hide, ["mobile"]) },
   { name: "khoảng đệm cột", cmds: [{ op: "block.set", id: "col1", control: "Khoảng đệm trong", value: "20px" }], check: (s) => assert.equal((B(s, "col1").attrs.style as any).padding, "20px") },
-  { name: "bo góc ảnh (ô riêng thắng)", cmds: [{ op: "block.set", id: "img", control: "Bo góc", value: 12 }], check: (s) => assert.equal(B(s, "img").attrs.imageRadius, "12px") },
+  { name: "bo góc ảnh (ô riêng thắng)", cmds: [{ op: "block.set", id: "img", control: "Bo góc", value: 12 }], check: (s) => assert.equal((B(s, "img").attrs.parts as any).image.style.radius, "12px") },
   { name: "khoảng giữa các cột", cmds: [{ op: "block.set", id: "cols", control: "Khoảng giữa các cột", value: "32px" }], check: (s) => assert.equal(B(s, "cols").attrs.columnsGap, "32px") },
   { name: "khối plugin: đổi ô theo nhãn", cmds: [{ op: "block.set", id: "promo", control: "Tiêu đề khuyến mãi", value: "Giảm 20%" }, { op: "block.set", id: "promo", control: "Giọng", value: "loud" }], check: (s, r) => { ok(r, 1); assert.equal(B(s, "promo").attrs.heading, "Giảm 20%"); assert.equal(B(s, "promo").attrs.tone, "loud"); } },
   { name: "khối plugin: chèn", cmds: [{ op: "block.insert", after: "p4", type: "Khuyến mãi", attrs: { heading: "Mua 1 tặng 1" } }], check: (s) => { const b = s.getState().docs.root.blocks.at(-1)!; assert.equal(b.type, "shopx/promo"); assert.equal(b.attrs.heading, "Mua 1 tặng 1"); } },
@@ -391,8 +391,8 @@ test("ẩn theo khổ nhận value true/false + device; căn chữ cả cột b�
   assert.equal((B(store, "img").attrs.style as any)?.hide, undefined);
   const before = JSON.stringify(rows(store));
   ok(await runAiOps(ctx, [{ op: "table.mark", table: "t", column: "Giá", marks: { textAlign: "end" } }]));
-  assert.equal(B(store, "c21p").attrs.textAlign, "right");
-  assert.equal(B(store, "h1cp").attrs.textAlign, "right");
+  assert.equal((B(store, "c21p").attrs.style as any).textAlign, "right");
+  assert.equal((B(store, "h1cp").attrs.style as any).textAlign, "right");
   assert.equal(JSON.stringify(rows(store)), before);
 });
 

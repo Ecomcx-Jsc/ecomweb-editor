@@ -5,7 +5,8 @@ import type { BlockTypeRegistry } from "../core/registry";
 import { hintOf, hintText, optionLabel } from "../ui/attr-hints";
 import { CONTAINERS } from "../ui/layout-panel";
 import { controlFilter, styleGroups } from "../ui/style-supports";
-import { HOMES, PART_HOVER, PART_PATHS, STYLE_FIELDS, isResponsivePath, type AiControlKind, type FieldGroup, type FieldSpec } from "./fields";
+import { locOfControl } from "../core/one-home";
+import { HOMES, ONE_HOME, PART_HOVER, PART_PATHS, STYLE_FIELDS, isResponsivePath, type AiControlKind, type FieldGroup, type FieldSpec } from "./fields";
 import { fold, str } from "./values";
 
 export type { AiControlKind } from "./fields";
@@ -14,6 +15,10 @@ export interface AiControl {
   tab: "settings" | "style" | "advanced"; target: "attr" | "style" | "part";
   /** Đường dẫn trong kiểu (style / part). */
   path?: string; part?: string;
+  /** Mục của bảng thiết lập chứa ô (tên ô không được trùng trong một mục). */
+  section?: string;
+  /** Ô cũ cùng việc với ô này (ONE_HOME): khoá / nhãn vẫn gọi được. */
+  aliases?: AiControl[];
 }
 
 /** Controls whose target appears only after an icon is chosen. */
@@ -95,13 +100,14 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
       ? Object.fromEntries((c.options ?? []).filter((o) => typeof o !== "string").map((o) => [(o as { value: string }).value, (o as { label?: string }).label]))
       : Object.fromEntries((options ?? []).map((o, i) => [o, spec.enumLabels?.[i] ?? optionLabel(hint, o, lang)]));
     out.push({ key, label, kind, ...(options?.length ? { options, optionLabels } : {}), ...(c?.responsive ? { perDevice: true } : {}), ...(c?.state ? { state: c.state } : {}),
-      tab: c ? (c.tab === "settings" ? "settings" : "style") : key === "anchor" || key === "className" ? "advanced" : "settings", target: "attr" });
+      tab: c ? (c.tab === "settings" ? "settings" : "style") : key === "anchor" || key === "className" ? "advanced" : "settings", target: "attr",
+      section: c?.section ?? (key === "anchor" || key === "className" ? "advanced" : "settings") });
   }
   // Hàng cột: hướng xếp theo khổ (Inspector › Bố cục) — "xếp dọc 1 cột trên điện thoại" = column + device mobile
   if (type === "columns" && !out.some((c) => c.key === "columnsDirection"))
     out.push({ key: "columnsDirection", label: en ? "Direction (stack columns)" : "Hướng xếp (xếp dọc các cột)", kind: "enum", options: ["row", "column", "column-reverse"],
       optionLabels: en ? { row: "Side by side", column: "Stacked", "column-reverse": "Stacked, reversed" } : { row: "Cạnh nhau", column: "Xếp dọc", "column-reverse": "Xếp dọc, đảo thứ tự" },
-      perDevice: true, tab: "settings", target: "attr" });
+      perDevice: true, tab: "settings", target: "attr", section: "columns" });
   if (t.supports?.style !== false) {
     const groups = styleGroups(type, t) as Set<string>;
     const allow = controlFilter(undefined, t);
@@ -112,11 +118,28 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
       if (hidden(s.path) || !(homed.has(s.path) || groupOk(s.group, type, groups, t.kind))) continue;
       // Trùng khoá với ô riêng của khối (vd "width" của ảnh): ô Kiểu dáng gọi bằng "style.<khoá>"
       const key = out.some((c) => c.target === "attr" && c.key === s.path) ? `style.${s.path}` : s.path;
-      out.push({ key, path: s.path, label: en ? s.en : s.vi, kind: s.kind, ...(s.options ? { options: [...s.options] } : {}), ...(isResponsivePath(s.path) ? { perDevice: true } : {}), tab: tabOf(s), target: "style" });
+      out.push({ key, path: s.path, label: en ? s.en : s.vi, kind: s.kind, ...(s.options ? { options: [...s.options] } : {}), ...(isResponsivePath(s.path) ? { perDevice: true } : {}), tab: tabOf(s), target: "style", section: s.group });
     }
     for (const [name, spec] of partsFor(blockControls(), type)) out.push(...partControls(name, spec, lang));
   }
-  return out;
+  return oneHome(type, out);
+}
+
+/** Mỗi nhóm ONE_HOME chỉ còn ô chính; ô cũ đi theo làm bí danh. */
+function oneHome(type: string, list: AiControl[]): AiControl[] {
+  const at = new Map(list.map((c) => [locOfControl(c), c]));
+  const gone = new Set<AiControl>();
+  for (const group of ONE_HOME[type] ?? []) {
+    const main = at.get(group.at);
+    if (!main) continue;
+    for (const loc of group.also) {
+      const old = at.get(loc);
+      if (old && !gone.has(old)) { gone.add(old); (main.aliases ??= []).push(old); }
+    }
+    // Ô Kiểu dáng phải mang khoá "style.x" vì trùng ô riêng; ô riêng đã gộp thì lấy lại khoá gọn
+    if (main.target === "style" && main.key !== main.path && main.aliases?.some((a) => a.key === main.path)) main.key = main.path!;
+  }
+  return list.filter((c) => !gone.has(c));
 }
 
 function partControls(name: string, spec: PartSpec, lang: string): AiControl[] {
@@ -128,13 +151,13 @@ function partControls(name: string, spec: PartSpec, lang: string): AiControl[] {
     const suffix = state === "hover" ? (en ? " (hover)" : " (rê chuột)") : state === "active" ? (en ? " (open)" : " (đang mở)") : "";
     return {
       key: `parts.${name}.${state ? `${state}.` : ""}${path}`, label: `${title}${suffix}: ${en ? s.en : s.vi}`, kind: s.kind, ...(s.options ? { options: [...s.options] } : {}),
-      ...(isResponsivePath(path) ? { perDevice: true } : {}), ...(state ? { state } : {}), tab: "style", target: "part", path, part: name,
+      ...(isResponsivePath(path) ? { perDevice: true } : {}), ...(state ? { state } : {}), tab: "style", target: "part", path, part: name, section: `part:${name}`,
     };
   };
   const out = paths.map((p) => make(p));
   if (spec.hover) out.push(...paths.filter((p) => PART_HOVER.has(p)).map((p) => make(p, "hover")));
   if (spec.active) out.push(...paths.filter((p) => PART_HOVER.has(p)).map((p) => make(p, "active")));
-  if (spec.toggle) out.push({ key: `parts.${name}.hidden`, label: en ? `${title}: hide` : `${title}: ẩn đi`, kind: "boolean", tab: "style", target: "part", part: name, path: "hidden" });
+  if (spec.toggle) out.push({ key: `parts.${name}.hidden`, label: en ? `${title}: hide` : `${title}: ẩn đi`, kind: "boolean", tab: "style", target: "part", part: name, path: "hidden", section: `part:${name}` });
   return out;
 }
 
@@ -144,7 +167,30 @@ export function aiStyleFields(lang = "vi") {
   return STYLE_FIELDS.map((s) => ({ key: s.path, label: en ? s.en : s.vi, kind: s.kind, perDevice: isResponsivePath(s.path), hover: !!s.hover }));
 }
 
-export function findControl(list: AiControl[], name: string, state?: string): AiControl | { error: string } {
+export function findControl(controls: AiControl[], name: string, state?: string): AiControl | { error: string } {
+  // Tìm trên cả ô cũ (bí danh) rồi trả ô chính
+  const main = new Map<AiControl, AiControl>();
+  const list = controls.flatMap((c) => [c, ...(c.aliases ?? []).map((old) => { main.set(old, c); return old; })]);
+  const found = findIn(list, name, state, main);
+  if ("error" in found) return found;
+  const owner = main.get(found);
+  if (!owner) return found;
+  if (state !== "hover" || owner.state === "hover") return owner;
+  // Ô cũ + "khi rê chuột": sang ô rê chuột tương ứng nếu nó cũng được gộp
+  if (found.target !== "attr") {
+    const hover = ONE_HOME_HOVER(controls, found);
+    return hover ?? found;
+  }
+  return found;
+}
+
+/** Ô chính đang giữ "khi rê chuột" của một ô Kiểu dáng / phần cũ. */
+function ONE_HOME_HOVER(controls: AiControl[], old: AiControl): AiControl | undefined {
+  return controls.find((c) => c.state === "hover" && c.aliases?.some((a) => a.target === old.target && a.path === old.path && a.part === old.part))
+    ?? controls.find((c) => c.state === "hover" && c.target === "part" && c.path === old.path && c.part === (old.part ?? c.part));
+}
+
+function findIn(list: AiControl[], name: string, state: string | undefined, main: Map<AiControl, AiControl>): AiControl | { error: string } {
   const exact = list.filter((c) => c.key === name || c.key.toLowerCase() === name.toLowerCase());
   // Nhãn đủ trước (ô có ngoặc trong nhãn), rồi mới tới nhãn bỏ phần trong ngoặc
   const full = fold(name);
@@ -159,6 +205,6 @@ export function findControl(list: AiControl[], name: string, state?: string): Ai
   // Cùng nhãn ở ô riêng của khối và ở Kiểu dáng chung: ô riêng thắng (như Inspector đặt ô riêng lên đầu)
   const own = pool.filter((c) => c.target === "attr");
   const final = own.length === 1 ? own : pool;
-  if (final.length > 1 && !exact.length) return { error: `“${name}” trùng nhiều ô: ${final.slice(0, 5).map((c) => `${c.label} (${c.key})`).join(", ")} — dùng khoá` };
+  if (new Set(final.map((c) => main.get(c) ?? c)).size > 1 && !exact.length) return { error: `“${name}” trùng nhiều ô: ${final.slice(0, 5).map((c) => `${c.label} (${c.key})`).join(", ")} — dùng khoá` };
   return final[0];
 }

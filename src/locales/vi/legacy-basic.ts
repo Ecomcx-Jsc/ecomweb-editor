@@ -17,7 +17,7 @@ export const legacyBasic = {
   right: "Phải",
   "space-between": "Dàn đều",
   image: "Ảnh",
-  alt: "Mô tả ảnh (alt)",
+  alt: "Mô tả ảnh",
   overlay: "Màu phủ",
   opacity: "Độ đậm lớp phủ (%)",
   minHeight: "Cao tối thiểu",

@@ -1,3 +1,4 @@
+import { useSizeName } from "../ui/size-names";
 import { normalizeStyle, type BlockStyle, type Device } from "@ecomcx/ecomweb-content";
 import { AlignCenter, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignHorizontalSpaceAround, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, StretchHorizontal } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -65,6 +66,7 @@ export function ColumnsInspector({ block, attrs, setAttrs }: BlockEditProps) {
   const cols = block.content ?? [];
   const n = cols.length;
   const widths = widthsOf(cols);
+  const sizeName = useSizeName();
   const spaces = host.presets?.spacing ? ["0", ...byStep(Object.keys(host.presets.spacing))] : ["0", "xs", "sm", "md", "lg", "xl"];
 
   const setCount = (k: number) => {
@@ -122,7 +124,7 @@ export function ColumnsInspector({ block, attrs, setAttrs }: BlockEditProps) {
       {(["columnsGap", "columnsRowGap"] as const).map((k) => (
         <Row k={k} key={k} label={k === "columnsGap" ? t.gap : t.rowGap} device={device} onReset={gap(k) !== undefined ? () => setGap(k, undefined) : undefined}>
           <Seg label={k === "columnsGap" ? t.gap : t.rowGap} value={spaces.includes(gap(k) ?? "") ? gap(k) : undefined} onChange={(v) => setGap(k, v)}
-            options={spaces.map((s) => [s, s === "0" ? "0" : s.toUpperCase(), s] as [string, string, string])} />
+            options={spaces.map((s) => [s, sizeName(s), sizeName(s)] as [string, string, string])} />
           <UnitInput label={`${k === "columnsGap" ? t.gap : t.rowGap}: px`} value={gap(k) && !spaces.includes(gap(k)!) ? gap(k) : undefined} units={["px", "rem", "%"]} max={160} onChange={(v) => setGap(k, v)} />
         </Row>
       ))}
@@ -147,6 +149,7 @@ export function ColumnInspector({ attrs, setAttrs }: BlockEditProps) {
   const device: Device = ui.device === "desktop" ? "base" : ui.device;
   const style = (normalizeStyle(attrs.style) ?? {}) as BlockStyle;
   const layout: NonNullable<BlockStyle["layout"]> = style.layout ?? { type: "flex", direction: { base: "column" } };
+  const sizeName = useSizeName();
   const spaces = host.presets?.spacing ? ["0", ...byStep(Object.keys(host.presets.spacing))] : ["0", "xs", "sm", "md", "lg", "xl"];
   const put = (patch: Partial<NonNullable<BlockStyle["layout"]>>) => setAttrs({ style: normalizeStyle({ ...style, layout: { ...layout, ...patch, type: "flex" } }) });
   const field = <K extends "direction" | "justify" | "align">(k: K) => atDevice<string>(layout[k] as Responsive<string>, device);
@@ -184,7 +187,7 @@ export function ColumnInspector({ attrs, setAttrs }: BlockEditProps) {
       </Row>
       <Row k="gap" label={t.innerGap} device={device} onReset={gap !== undefined ? () => setGap(undefined) : undefined}>
         <Seg label={t.innerGap} value={spaces.includes(gap ?? "") ? gap : undefined} onChange={setGap}
-          options={spaces.map((s) => [s, s === "0" ? "0" : s.toUpperCase(), s] as [string, string, string])} />
+          options={spaces.map((s) => [s, sizeName(s), sizeName(s)] as [string, string, string])} />
         <UnitInput label={`${t.innerGap}: px`} value={gap && !spaces.includes(gap) ? gap : undefined} units={["px", "rem", "em"]} max={160} onChange={setGap} />
       </Row>
       <Row k="textAlign" label={t.textAlign} device={device} onReset={resp("textAlign") ? () => setResp("textAlign", undefined) : undefined}>

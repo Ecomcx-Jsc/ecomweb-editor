@@ -43,6 +43,7 @@ export const controls = {
   advanced: "Advanced",
   /** Tên biến thể kiểu khối của lõi (CORE_BLOCK_STYLES). */
   blockStyle: { stripes: "Stripes", rounded: "Rounded", circle: "Circle", plain: "Plain", pullquote: "Pullquote", dots: "Dots", wide: "Wide", pill: "Pill", card: "Card" },
+  sizes: { "3xs": "Tiniest", "2xs": "Tiny", xs: "Extra small", sm: "Small", md: "Medium", lg: "Large", xl: "Extra large", "2xl": "Huge", "3xl": "Giant" },
   stateNormal: "Normal", stateHover: "Hover", structure: "Structure",
-  htmlTag: "HTML tag", zIndex: "Z-index", grow: "Flex grow", order: "Order in parent", orderHelp: "Order: switch device to reorder on mobile (lower numbers come first).",
+  htmlTag: "Use another tag", zIndex: "Layer", grow: "Grow ratio", order: "Order in parent", orderHelp: "Order: switch device to reorder on mobile (lower numbers come first).",
 };

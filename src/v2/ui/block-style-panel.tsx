@@ -6,6 +6,8 @@ import { Row, Section, Tabs } from "./style-controls";
 import { UnitInput } from "./unit-controls";
 import { overridesOf } from "./device-logic";
 import { Select } from "../../kit";
+import { useHidden } from "./one-home-context";
+import { hintOf } from "./attr-hints";
 
 type State = "normal" | "hover" | "active";
 /** Ô rời mà phần (attrs.parts) chưa thay được — luôn hiện ở khối đã chia phần. */
@@ -20,10 +22,13 @@ const KEEP = new Set(["imageFit", "imageOpacity", "imageFilter", "imageHoverEffe
 /** `tab="settings"`: chỉ các ô khai `tab: "settings"` (bố cục / cách hiển thị) — hiện ở tab Cài đặt; mặc định là các ô còn lại (tab Kiểu dáng). */
 export function BlockStyleSections({ type, attrs, setAttrs, device, legacyOnly, tab = "style" }: { type: string; attrs: Record<string, any>; setAttrs(a: Record<string, unknown>): void; device: Device; legacyOnly?: boolean; tab?: "style" | "settings" }) {
   const t = useMsgs("blockStyle");
+  const hidden = useHidden();
   const sections = new Map<string, Array<[string, ControlSpec]>>();
   for (const [name, spec] of Object.entries(coreControlsFor(type))) {
-    if (name === "tabsAlign") continue; // sửa ở tab Cài đặt
+    if (name === "tabsAlign" || hidden(`attr:${name}`)) continue; // tabsAlign sửa ở tab Cài đặt
     if ((spec.tab ?? "style") !== tab) continue;
+    const when = hintOf(type, name).when; // ô phụ thuộc (màu / cỡ biểu tượng…) chỉ hiện khi có thứ nó chỉnh
+    if (when && !when(attrs)) continue;
     const k = spec.section ?? "text";
     sections.set(k, [...(sections.get(k) ?? []), [name, spec]]);
   }

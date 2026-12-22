@@ -1,4 +1,5 @@
-import { DIVIDER_SHAPES, MOTION_EASE, MOTION_HOVER, MOTION_IN, MOTION_LOOP, MOTION_PARALLAX, OVERLAY_BLENDS, PLACE_TYPES, TRANSFORM_ORIGINS, type PartProp } from "@ecomcx/ecomweb-content";
+import { DIVIDER_SHAPES, MOTION_EASE, MOTION_HOVER, MOTION_IN, MOTION_LOOP, MOTION_PARALLAX, OVERLAY_BLENDS, PLACE_TYPES, TRANSFORM_ORIGINS } from "@ecomcx/ecomweb-content";
+import { ONE_HOME, PART_HOVER, PART_PATHS, type OneHome } from "../core/one-home";
 import { RESPONSIVE } from "../ui/device-style";
 
 /**
@@ -150,51 +151,27 @@ export const CSS_PROPS: Record<string, string[]> = {
   "border.width": ["border-width", "border"], "border.style": ["border-style", "border"], "border.color": ["border-color", "border"], radius: ["border-radius"], shadow: ["box-shadow"],
 };
 
-// ---------------------------------------------------------------- phần (parts)
-/** Nhóm thuộc tính của phần (content PartSpec.props) → đường dẫn trong kiểu của phần (như bảng Phần của Inspector). */
-export const PART_PATHS: Record<PartProp, string[]> = {
-  typography: ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform", "textDecoration", "textAlign", "textShadow"],
-  color: ["color.text", "textGradient"],
-  background: ["color.background", "gradient"],
-  border: ["border.width", "border.style", "border.color"],
-  radius: ["radius"],
-  shadow: ["shadow"],
-  padding: ["padding"],
-  margin: ["margin"],
-  size: ["width"],
-  iconSize: ["fontSize"],
-};
-/** Ô "Rê chuột" của phần. */
-export const PART_HOVER = new Set(["color.text", "color.background", "border.color", "shadow"]);
+export { PART_HOVER, PART_PATHS, ONE_HOME, type OneHome };
 
-// ---------------------------------------------------------------- một thuộc tính nhìn thấy, nhiều chỗ lưu
+// ---------------------------------------------------------------- lệnh AI theo ONE_HOME (core/one-home)
+const attr = (key: string) => `attr:${key}`;
+const style = (path: string) => `style:${path}`;
 /**
- * Với vài loại khối, cùng một thứ người dùng nhìn thấy có thể lưu ở nhiều chỗ (ô riêng, phần, Kiểu dáng của khung bọc).
- * Mỗi nhóm: chỗ ĐẦU là chỗ đúng (ô chung của AI ghi vào đó); ghi chỗ nào thì xoá các chỗ còn lại để không che nhau.
- * "part:<tên>:<đường dẫn>" | "attr:<khoá>" | "style:<đường dẫn>"
+ * Bản của ONE_HOME cho lệnh AI (ai/commands.ts: chỗ đầu nhóm là chỗ ghi, ghi chỗ nào thì xoá các chỗ còn lại).
+ * Bỏ phần có trạng thái "đang mở" (khoá tra của lệnh không phân biệt trạng thái, sẽ xoá nhầm ô thường).
  */
-const mainPart = (part: string, paths: string[]) => paths.map((p) => [`part:${part}:${p}`, `style:${p}`]);
-const join = (groups: string[][], extra: Record<string, string>) => groups.map((g) => {
-  const path = g[1].slice("style:".length);
-  return extra[path] ? [...g, `attr:${extra[path]}`] : g;
-});
-export const HOMES: Record<string, string[][]> = {
-  button: [
-    ...join(mainPart("button", ["color.text", "color.background", "textGradient", "gradient", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textTransform", "textDecoration", "textAlign", "textShadow", "border.width", "border.style", "border.color", "radius", "shadow", "padding"]),
-      { "color.text": "buttonColor", "color.background": "buttonBg", fontWeight: "buttonWeight", radius: "buttonRadius", shadow: "buttonShadow", textDecoration: "buttonUnderline" }),
-    ["part:button:hover.color.text", "style:hover.color.text", "attr:buttonHoverColor"],
-    ["part:button:hover.color.background", "style:hover.color.background", "attr:buttonHoverBg"],
-    ["part:button:hover.border.color", "style:hover.border.color"],
-    ["part:button:hover.shadow", "style:hover.shadow"],
-  ],
-  image: join(mainPart("image", ["border.width", "border.style", "border.color", "radius", "shadow", "padding", "color.background"]),
-    { "border.width": "imageBorderWidth", "border.color": "imageBorderColor", radius: "imageRadius", shadow: "imageShadow" }),
+const ACTIVE_PARTS = new Set(["accordion:title", "details:title", "tabs:tab"]);
+/** Viền / bo của bảng: khác hình nên bảng vẫn hiện cả hai, nhưng lệnh AI coi là một. */
+const LINKED: Record<string, string[][]> = {
   table: [
-    ["attr:tableBorderWidth", "style:border.width"], ["attr:tableBorderStyle", "style:border.style"], ["attr:tableBorderColor", "style:border.color"],
-    ["attr:tableRadius", "style:radius"],
+    [attr("tableBorderWidth"), style("border.width")], [attr("tableBorderStyle"), style("border.style")], [attr("tableBorderColor"), style("border.color")],
+    [attr("tableRadius"), style("radius")],
   ],
-  blockquote: [["style:color.text", "attr:quoteColor"]],
 };
+export const HOMES: Record<string, string[][]> = Object.fromEntries(Object.entries(ONE_HOME).map(([type, list]) => [type, [
+  ...list.filter((g) => { const [kind, name] = g.at.split(":"); return !(kind === "part" && ACTIVE_PARTS.has(`${type}:${name}`)); }).map((g) => [g.at, ...g.also]),
+  ...(LINKED[type] ?? []),
+]]));
 /** Ô riêng phủ lên Màu chữ / Màu nền chung (bộ chọn mạnh hơn): đặt ô chung thì gỡ các ô này. */
 export const COVERED_BY: Record<string, Record<string, string[]>> = {
   table: { "color.text": ["tableCellColor", "tableHeaderColor"] },

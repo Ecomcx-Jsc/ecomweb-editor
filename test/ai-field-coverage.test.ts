@@ -63,7 +63,8 @@ const GROUP: Record<string, string[]> = {
 test("phủ tính năng: ô của Inspector, ô riêng của khối và từng phần có tên đều có cho AI, từng loại khối", () => {
   const missing: string[] = [];
   for (const t of registry.all()) {
-    const keys = new Set(aiControls(registry, t.name).map((c) => c.key));
+    // Ô đã gộp (mỗi thứ một ô) vẫn gọi được bằng khoá cũ: tính cả bí danh
+    const keys = new Set(aiControls(registry, t.name).flatMap((c) => [c.key, ...(c.aliases ?? []).map((a) => a.key)]));
     const need = (key: string) => { if (!keys.has(key)) missing.push(`${t.name}: ${key}`); };
     if (t.supports?.style !== false) {
       const groups = styleGroups(t.name, t) as Set<string>;

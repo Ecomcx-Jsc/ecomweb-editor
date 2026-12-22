@@ -145,7 +145,7 @@ export const v2 = {
   aiWritePrompt: "Bạn muốn AI viết gì? Ví dụ: giới thiệu ngắn về cửa hàng trà, 3 câu",
   aiWriteRun: "Viết",
   aiInsert: "Chèn vào bài",
-  aiAlt: "Tạo mô tả ảnh (alt) bằng AI",
+  aiAlt: "Tạo mô tả ảnh bằng AI",
   aiAltNoMedia: "Chọn ảnh từ thư viện media trước",
   aiAltDone: "Đã điền mô tả",
   widthDefault: "Theo cột chữ",

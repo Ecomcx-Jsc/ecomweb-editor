@@ -59,7 +59,7 @@ export const legacyDynamic = {
   grid: "Lưới",
   columns: "Số cột",
   slug: "Phần (slug, vd header)",
-  tagName: "Thẻ HTML",
+  tagName: "Dùng thẻ khác",
   left: "Trái",
   center: "Giữa",
   right: "Phải",
