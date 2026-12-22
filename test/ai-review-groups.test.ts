@@ -7,7 +7,10 @@ import { BlockTypeRegistry } from "../src/v2/core/registry";
 import { EditorStore } from "../src/v2/core/store";
 import { labelsV2 } from "../src/v2/labels";
 import { reviewGroups, revertItem } from "../src/v2/ai/groups";
+import { aiOutline } from "../src/v2/ai/outline";
 import { AiSession, runAiOps } from "../src/v2/ai/run-ops";
+import { aiControls } from "../src/v2/ai/commands";
+import { readable } from "../src/v2/ai/describe";
 
 const registry = new BlockTypeRegistry();
 registerCoreBlocks(registry, labelsV2("vi"));
@@ -83,7 +86,7 @@ test("khối mới là một dòng dù AI sửa tiếp bên trong; thêm hàng v
   const g = t.groups();
   assert.equal(g.length, 2);
   assert.deepEqual(g.map((x) => x.kind).sort(), ["attrs", "insert"]);
-  assert.equal(g.find((x) => x.kind === "insert")!.items.length, 0);
+  assert.deepEqual(g.find((x) => x.kind === "insert")!.items.map((x) => [x.label, x.after]), [["Cỡ chữ", "20px"]]);
 });
 
 test("thêm hàng, xoá cột ghi rõ và trả lại riêng được; cột vẫn gọi đúng tên khi bảng vừa có hàng mới", async () => {
@@ -136,4 +139,106 @@ test("điền ô trống: số chữ không khớp số ô thì báo tên từng
   assert.deepEqual(["e1", "e2", "e3"].map((id) => inlineText(v.B(id).content![0].inline!)), ["65", "55", "5"]);
   const u = setup([t0]), done = await runAiOps({ store: u.store, registry }, [{ op: "table.fill_empty", table: "tb", texts: ["1", "2", "3"] }], {}, u.session);
   assert.match(done.results![0].note!, /Giá của Trà đá = “3”/);
+});
+
+test("sửa tiếp bên trong hàng cột AI vừa dựng: vẫn một dòng 'mới thêm', khối có sẵn của bài thì vẫn ghi riêng", async () => {
+  const t = setup([P("p1", "Đoạn có sẵn")]);
+  await t.run("m1", { op: "block.insert", type: "columns", columns: [[{ type: "heading", text: "Cột trái" }, { type: "paragraph", text: "Chữ mẫu" }], [{ type: "paragraph", text: "Phải" }]], to: "end" });
+  const row = t.root().at(-1)!, [head, para] = row.content![0].content!;
+  await t.run("m2", { op: "block.remove", id: head.id }, { op: "block.set", id: para.id, control: "color.text", value: "#e53935" });
+  assert.deepEqual(t.groups().map((g) => [g.id, g.kind]), [[row.id, "insert"]]);
+  await t.run("m3", { op: "block.remove", id: "p1" });
+  assert.deepEqual(t.groups().map((g) => g.kind), ["insert", "remove"]);
+});
+
+test("chữ chuyển màu đọc bằng tên màu, không hiện mã", () => {
+  assert.equal(readable("linear-gradient(135deg, #e53935 0%, #43a047 20%, #1e88e5 100%)", "textGradient"), "đỏ, xanh lá, xanh dương");
+});
+
+test("lệnh bị lệnh KHÁC phía sau đè mất hết thì báo chưa làm; đặt lại cùng một ô là cố ý", async () => {
+  const t = setup([table()]);
+  const run = (...ops: unknown[]) => runAiOps({ store: t.store, registry }, ops, { revision: "m" }, t.session);
+  const lost = await run({ op: "table.mark", table: "tb", rows: [1], marks: { color: "#e53935" } }, { op: "table.paint", table: "tb", by: "row", background: "auto" });
+  assert.deepEqual(lost.results!.map((r) => r.code ?? "ok"), ["overwritten", "ok"]);
+  const kept = await run({ op: "table.paint", table: "tb", by: "row", background: ["#fde2e2", "#e2f0fd", "#e2fde8"] }, { op: "table.mark", table: "tb", rows: [1], marks: { color: "#b91c1c" } });
+  assert.deepEqual(kept.results!.map((r) => r.code ?? "ok"), ["ok", "ok"]);
+  const again = await run({ op: "block.set", id: "p11", control: "fontSize", value: "18px" }, { op: "block.set", id: "p11", control: "fontSize", value: "20px" });
+  assert.deepEqual(again.results!.map((r) => r.code ?? "ok"), ["ok", "ok"]);
+});
+
+test("màu nền của nút vào đúng cái nút, không tô vỏ khối", async () => {
+  const t = setup([{ ...makeBlock("button", { text: "Đặt bàn" }), id: "b1" }]);
+  await t.run("m1", { op: "block.set", id: "b1", control: "color.background", value: "#e53935" });
+  const attrs = t.B("b1").attrs as any;
+  assert.equal(attrs.parts?.button?.style?.color?.background, "#e53935");
+  assert.equal(attrs.style?.color?.background, undefined);
+});
+
+test("khối mới nói rõ AI đã đặt hiệu ứng gì ở cột nào; lệnh xem không đổi bài", async () => {
+  const t = setup([P("p1", "Đoạn có sẵn")]);
+  await t.run("m1", { op: "block.insert", type: "columns", columns: [[{ type: "paragraph", text: "Trái" }], [{ type: "paragraph", text: "Phải" }]], to: "end" });
+  const [left, right] = t.root().at(-1)!.content!;
+  await t.run("m2", { op: "block.set", id: left.id, control: "motion.in", value: "slide-right" }, { op: "block.set", id: right.id, control: "motion.in", value: "slide-left" });
+  const [g] = t.groups();
+  assert.equal(g.kind, "insert");
+  assert.deepEqual(g.items.filter((x) => x.label === "Hiệu ứng khi cuộn tới").map((x) => x.place), ["Cột 1", "Cột 2"]);
+  const before = JSON.stringify(t.root());
+  const r = await runAiOps({ store: t.store, registry }, [{ op: "view", do: "play" }, { op: "view", do: "play", ids: ["p1"] }], {}, t.session);
+  assert.deepEqual(r.results!.map((x) => x.ok), [true, false]);
+  assert.equal(JSON.stringify(t.root()), before);
+});
+
+test("mọi lựa chọn AI đặt được đều hiện bằng chữ, không ghi 'Đã chọn' chung chung", async () => {
+  const missing: string[] = [];
+  for (const c of aiControls(registry, "paragraph")) for (const value of c.kind === "enum" && c.target === "style" ? c.options ?? [] : []) {
+    const t = setup([P("p1", "Chữ")]);
+    await runAiOps({ store: t.store, registry }, [{ op: "block.set", id: "p1", control: c.key, value }], {}, t.session);
+    for (const g of t.groups()) for (const x of g.items) if (x.after === "Đã chọn") missing.push(`${c.key}=${value}`);
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("kết quả trả cho AI nói đúng mấy ô đã đổi, không để một ô bị tưởng là cả hàng", async () => {
+  const t = setup([table()]);
+  const run = async (...ops: unknown[]) => (await runAiOps({ store: t.store, registry }, ops, { revision: "m" }, t.session)).results![0].note!;
+  assert.match(await run({ op: "table.mark", table: "tb", row: 1, column: "Món", marks: { color: "#e53935" } }), /color = #e53935: 1 \(Món\)/);
+  assert.match(await run({ op: "table.mark", table: "tb", row: 1, marks: { color: "#b91c1c" } }), /color = #b91c1c: 2 \(Món, Giá\)/);
+});
+
+test("bảng: trỏ dòng, cột, cả bảng theo một cách; tên màu website thành màu thật trên cụm chữ", async () => {
+  const t = setup([table()]);
+  const run = async (op: unknown) => (await runAiOps({ store: t.store, registry, colors: { primary: "#1d4ed8" } }, [op], { revision: "m" }, t.session)).results![0];
+  assert.match((await run({ op: "table.mark", table: "tb", rows: [2], marks: { color: "primary" } })).note!, /color = #1d4ed8: 2 /);
+  assert.match((await run({ op: "table.mark", table: "tb", marks: { color: "accent" } })).note!, /color = var\(--ecx-color-accent, accent\): \d+ \(Món, Giá/);
+  assert.match((await run({ op: "table.mark", table: "tb", columns: ["Món", "Giá"], rows: [1], marks: { bold: true } })).note!, /bold = .*: 2 \(Món, Giá\)/);
+  assert.match((await run({ op: "table.paint", table: "tb", rows: [1], background: "primary" })).note!, /color\.background = #1d4ed8: 2 /);
+  assert.match((await run({ op: "table.mark", table: "tb", rows: [1], marks: { border: { width: "2px" } } })).reason!, /border\.width/);
+});
+
+test("dàn bài đưa cho AI ghi màu thật của từng dòng bảng", async () => {
+  const t = setup([table()]);
+  await runAiOps({ store: t.store, registry }, [{ op: "table.mark", table: "tb", rows: [1], marks: { color: "#e53935" } }, { op: "table.paint", table: "tb", rows: [1], background: "#000000" },
+    { op: "table.mark", table: "tb", rows: [2], columns: ["Giá"], marks: { color: "#1e88e5" } }], { revision: "m" }, t.session);
+  const text = aiOutline(t.store, registry);
+  assert.match(text, /1: .*\{text #e53935; bg #000000\}/);
+  assert.match(text, /2: .*\{text - \| #1e88e5\}/);
+});
+
+test("bảng AI chèn luôn có hàng tiêu đề, dù gửi tên cột riêng hay dựng từng ô", async () => {
+  const cell = (text: string) => ({ type: "tableCell", children: [{ type: "paragraph", text }] });
+  for (const shape of [{ rows: [["Mục", "Giá"], ["Trà", "35"]] }, { columns: ["Mục", "Giá"], rows: [["Trà", "35"]] }, { headers: ["Mục", "Giá"], rows: [["Mục", "Giá"], ["Trà", "35"]] },
+    { children: [{ type: "tableRow", children: [cell("Mục"), cell("Giá")] }, { type: "tableRow", children: [cell("Trà"), cell("35")] }] }]) {
+    const t = setup([table()]);
+    const [r] = (await runAiOps({ store: t.store, registry }, [{ op: "block.insert", type: "table", to: "end", ...shape }], { revision: "m" }, t.session)).results!;
+    assert.equal(r.ok, true, r.reason);
+    assert.match(aiOutline(t.store, registry), new RegExp(`${r.ids![0]} table \\(2 rows, row 1 = header\\)`), JSON.stringify(shape));
+  }
+});
+
+test("tô chữ hàng tiêu đề khi ô còn trống: ô nhận màu, không báo suông", async () => {
+  const t = setup([table()]);
+  const [made] = (await runAiOps({ store: t.store, registry }, [{ op: "block.insert", type: "table", to: "end" }], { revision: "m" }, t.session)).results!;
+  const [r] = (await runAiOps({ store: t.store, registry }, [{ op: "table.mark", table: made.ids![0], rows: [1], marks: { color: "red" } }], { revision: "m2" }, t.session)).results!;
+  assert.equal(r.ok, true, r.reason);
+  assert.match(r.note!, /color\.text = #e53935: 2/);
 });

@@ -2,7 +2,8 @@ import type { BNode } from "../core/model";
 import { kindOf } from "../core/model";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
-import { aiControls, aiStyleFields } from "./commands";
+import { aiControls, aiStyleFields, mainTextKey } from "./commands";
+import { marksAt } from "./groups";
 import { blockActionsFor } from "../../shared/panel-store";
 
 /**
@@ -20,6 +21,22 @@ const plain = (b: BNode): string => {
 const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 const q = (s: string) => JSON.stringify(s);
 const LISTS = new Set(["bulletList", "orderedList"]);
+/** Màu đang có ở từng ô của dòng ("{text #e53935 | -; bg #000000}"): AI đối chiếu bài thật, không dựa vào lời của lệnh cũ. */
+function rowLook(row: BNode): string {
+  const leaves = (b: BNode): BNode[] => b.inline ? [b] : (b.content ?? []).flatMap(leaves);
+  const style = (b: BNode, key: string) => (b.attrs.style as { color?: Record<string, unknown> } | undefined)?.color?.[key];
+  const cells = row.content ?? [];
+  const show = (name: string, values: unknown[]) => {
+    const list = values.map((v) => (typeof v === "string" && v ? v : "-"));
+    return list.every((v) => v === "-") ? [] : [`${name} ${new Set(list).size === 1 ? list[0] : list.join(" | ")}`];
+  };
+  const text = cells.map((c) => {
+    const seen = new Set(leaves(c).flatMap((b) => marksAt(b.inline).map((m) => m.color ?? style(b, "text") ?? style(c, "text"))));
+    return seen.size > 1 ? "mixed" : [...seen][0] ?? style(c, "text");
+  });
+  const look = [...show("text", text), ...show("bg", cells.map((c) => style(c, "background")))];
+  return look.length ? ` {${look.join("; ")}}` : "";
+}
 
 function valueText(v: unknown): string {
   if (v && typeof v === "object" && !Array.isArray(v)) {
@@ -105,7 +122,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
         const rows = b.content ?? [];
         const header = rows[0]?.content?.length && rows[0].content.every((c) => c.type === "tableHeader");
         lines.push(`${pad}${sel}${b.id} table (${rows.length} rows${header ? ", row 1 = header" : ""})${flags(b)}`);
-        rows.slice(0, 40).forEach((r, n) => lines.push(`${pad}  ${n + 1}: ${(r.content ?? []).map((c) => cut(plain(c), 40) + (Number(c.attrs.colspan) > 1 ? `{spans ${c.attrs.colspan} cols}` : "") + (Number(c.attrs.rowspan) > 1 ? `{spans ${c.attrs.rowspan} rows}` : "")).join(" | ")}`));
+        rows.slice(0, 40).forEach((r, n) => lines.push(`${pad}  ${n + 1}: ${(r.content ?? []).map((c) => cut(plain(c), 40) + (Number(c.attrs.colspan) > 1 ? `{spans ${c.attrs.colspan} cols}` : "") + (Number(c.attrs.rowspan) > 1 ? `{spans ${c.attrs.rowspan} rows}` : "")).join(" | ")}${rowLook(r)}`));
         if (rows.length > 40) lines.push(`${pad}  … ${rows.length - 40} more rows`);
         consider(b, containsSel);
         continue;
@@ -142,7 +159,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
       else if (b.type === "button") text = ` ${q(cut(String(b.attrs.text ?? ""), 60))}${b.attrs.href ? ` → ${b.attrs.href}` : ""}`;
       else if (b.type === "image") text = ` ${String(b.attrs.src ?? "").split("/").pop() ?? ""}${b.attrs.alt ? ` alt=${q(cut(String(b.attrs.alt), 60))}` : ""}`;
       else if (kindOf(b.type) === "atom" && !t) text = " (plugin block)";
-      else if (kindOf(b.type) === "atom") { const s = ["title", "text", "heading", "label", "summary"].map((k) => b.attrs[k]).find((v) => typeof v === "string" && v); if (s) text = ` ${q(cut(String(s), 60))}`; }
+      else if (kindOf(b.type) === "atom") { const s = [mainTextKey(registry, b.type), "title", "text", "heading", "label", "summary"].map((k) => k && b.attrs[k]).find((v) => typeof v === "string" && v); if (s) text = ` ${q(cut(String(s), 60))}`; }
       else if (b.type === "details" && b.attrs.summary) text = ` ${q(cut(String(b.attrs.summary), 60))}`;
       lines.push(`${pad}${sel}${b.id} ${b.type}${extra}${text}${flags(b)}`);
       consider(b, false);

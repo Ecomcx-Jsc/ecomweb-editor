@@ -241,6 +241,7 @@ export const v2 = {
   colBefore: "Thêm cột bên trái",
   colAfter: "Thêm cột bên phải",
   deleteRow: "Xoá hàng",
+  selectRow: "Chọn cả hàng", selectColumn: "Chọn cả cột", selectAllCells: "Chọn mọi ô",
   deleteColumn: "Xoá cột",
   mergeRight: "Gộp với ô bên phải",
   mergeCells: "Gộp các ô đã chọn",

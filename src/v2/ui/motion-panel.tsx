@@ -4,6 +4,7 @@ import { Play } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { useEditor, useEditorState } from "../context";
+import { previewMotion } from "../canvas/scroll-motion";
 import { useMsgs } from "../i18n";
 import { Row, Section, Seg, cx } from "./style-controls";
 import { Checkbox, Select, TextInput } from "../../kit";
@@ -18,16 +19,6 @@ type Motion = NonNullable<BlockStyle["motion"]>;
 
 const DELAYS = [0, 100, 200, 300, 500, 800, 1200];
 const DURATION_MS = { fast: 300, normal: 600, slow: 1000 } as const;
-
-/** Chạy lại hiệu ứng cuộn của một khối trong khung soạn: gỡ rồi đặt lại `is-in` (CSS của khối gắn animation vào `.is-in`). */
-export function previewMotion(el: HTMLElement | null, m: Motion | undefined) {
-  if (!el || !m?.in) return;
-  el.classList.remove("is-in");
-  void el.offsetWidth; // đo lại để trình duyệt khởi động lại animation
-  el.classList.add("is-in");
-  const total = (m.durationMs ?? DURATION_MS[m.duration ?? "normal"]) + (m.delay ?? 0) + (m.stagger ? 12 * (m.staggerStep ?? 80) : 0) + 100;
-  window.setTimeout(() => el.classList.remove("is-in"), total);
-}
 
 const STAGGER_ATOMS = new Set(["gallery", "iconList", "socialLinks"]);
 

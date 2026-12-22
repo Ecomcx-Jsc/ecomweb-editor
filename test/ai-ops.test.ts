@@ -266,3 +266,21 @@ test("mọi khối × mọi ô Kiểu dáng lõi: giá trị mẫu theo kiểu/e
   }
   assert.ok(checked > 150 && perDevice > 20, `matrix too small: ${checked}/${perDevice}`);
 });
+
+test("khối plugin lạ: chữ vào đúng ô, số vượt mức có báo, gọi nhầm lệnh mẫu vẫn chèn, lỗi nêu các ô nhận", async () => {
+  const { defineBlock } = await import("@ecomcx/ecomweb-content");
+  const { store, registry, ctx } = setup();
+  registry.registerDefinition(defineBlock({ name: "la/the", title: "Thẻ lạ", content: "none", attributes: { mau: { type: "string", enum: ["a", "b"] }, tieu_de: { type: "string" }, cao: { type: "integer", min: 10, max: 50 } } }) as never);
+  const add = await runAiOps(ctx, [{ op: "block.insert", type: "la/the", text: "Xin chào", attrs: { cao: 5000 }, to: "end" }]);
+  const id = store.getState().docs.root.blocks.at(-1)!.id;
+  assert.equal(blk(store, id).attrs.tieu_de, "Xin chào");
+  assert.equal(blk(store, id).attrs.cao, 50);
+  assert.match(JSON.stringify(add), /ngoài giới hạn 10–50, đã đặt 50/);
+  assert.equal((await runAiOps(ctx, [{ op: "text.set", id, text: "Mới" }])).applied, 1);
+  assert.equal(blk(store, id).attrs.tieu_de, "Mới");
+  const wrong = await runAiOps(ctx, [{ op: "block.insert", type: "la/the", children: [{ type: "paragraph", text: "x" }], to: "end" }]);
+  assert.match(wrong.skipped[0].reason, /không chứa khối con.*tieu_de/);
+  const before = ids(store).length;
+  assert.equal((await runAiOps(ctx, [{ op: "pattern.insert", name: "la/the", to: "end" }])).applied, 1);
+  assert.equal(ids(store).length, before + 1);
+});
