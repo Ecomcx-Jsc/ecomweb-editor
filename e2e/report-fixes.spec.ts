@@ -24,10 +24,10 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     await clickEnd(c, "Nội dung bài viết.");
     await insp(page).getByRole("tab", { name: "Kiểu dáng" }).click();
     const typo = insp(page).locator(".ecx-style-section").first();
-    await typo.getByRole("radio", { name: "lg" }).click();
+    await typo.getByRole("radio", { name: "Lớn", exact: true }).click();
     await insp(page).getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
     // Đổi khổ vẽ lại bảng phải trong ~300ms (khung soạn đổi cỡ liên tục): chờ đứng yên rồi mới bấm (WebKit chạy song song hay bấm trượt lúc này)
-    const sm = typo.getByRole("radio", { name: "sm" });
+    const sm = typo.getByRole("radio", { name: "Nhỏ", exact: true });
     await expect(async () => { const a = (await sm.boundingBox())!; await page.waitForTimeout(150); expect((await sm.boundingBox())!.y).toBe(a.y); }).toPass();
     await sm.click();
     expect((await blockOf(page, "paragraph")).attrs.style.fontSize).toEqual({ base: "lg", mobile: "sm" });
@@ -90,7 +90,7 @@ test.describe("báo cáo khách hàng: sửa lỗi trình soạn", () => {
     await insp(page).getByRole("button", { name: `${L}: Chỉnh từng cạnh` }).click();
     for (const side of ["trên", "phải", "dưới", "trái"]) await expect(insp(page).getByRole("button", { name: `${L} ${side}: –` })).toBeVisible();
     await insp(page).getByRole("button", { name: `${L} dưới: –` }).click();
-    await insp(page).locator(".ecx-box4-pop").getByRole("radio", { name: "SM" }).click();
+    await insp(page).locator(".ecx-box4-pop").getByRole("radio", { name: "Nhỏ", exact: true }).click();
     const pad = (await blockOf(page, "paragraph")).attrs.style.padding;
     expect(Object.keys(pad.base)).toEqual(["bottom"]);
   });

@@ -54,7 +54,7 @@ export const STYLE_FIELDS: readonly FieldSpec[] = [
   f("minHeight", "Cao tối thiểu", "Min height", "length", "structure"),
   f("aspectRatio", "Tỉ lệ khung", "Aspect ratio", "enum", "structure", ["1/1", "4/3", "3/2", "16/9", "21/9", "3/4", "2/3", "9/16"]),
   f("gap", "Khoảng cách giữa các khối con", "Gap", "length", "container"),
-  f("zIndex", "Lớp xếp chồng", "Layer (z-index)", "number", "container"),
+  f("zIndex", "Lớp xếp chồng", "Layer", "number", "container"),
   f("grow", "Hệ số giãn", "Grow", "number", "container"),
   f("order", "Thứ tự hiển thị", "Display order", "number", "container"),
   f("border.width", "Độ dày viền", "Border width", "length", "border"),

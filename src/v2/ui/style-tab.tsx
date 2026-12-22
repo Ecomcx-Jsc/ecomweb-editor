@@ -150,7 +150,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
   const inheritedValue = (k: string): any => (!RESPONSIVE.has(k) || device === "base" || get(k) !== undefined ? undefined : effectiveValue(rawOf(k), device));
   const inherited = (k: string): string | undefined => {
     const v = inheritedValue(k);
-    return v === undefined ? undefined : `${t.inherited}: ${typeof v === "object" ? "…" : v}`;
+    return v === undefined ? undefined : `${t.inherited}: ${typeof v === "object" ? "…" : sizes.includes(v) ? sizeName(v) : v}`;
   };
   /** Ô chưa đặt ở khổ này: hiện giá trị kế thừa (mờ); sửa là ghi giá trị riêng của khổ. */
   const shown = (k: string): any => get(k) ?? inheritedValue(k);

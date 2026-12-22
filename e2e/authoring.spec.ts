@@ -158,11 +158,11 @@ test.describe("trải nghiệm soạn", () => {
     await insp.getByRole("tab", { name: "Nâng cao" }).click(); // khoảng cách: lớp chung của mọi khối (như Advanced của Elementor)
     const L = "Khoảng cách trong";
     await insp.getByRole("button", { name: `${L} trên: –` }).click(); // ô 4 cạnh: đang liên kết thì đặt cả 4
-    await insp.locator(".ecx-box4-pop").getByRole("radio", { name: "LG" }).click();
+    await insp.locator(".ecx-box4-pop").getByRole("radio", { name: "Lớn", exact: true }).click();
     expect((await blocks(page))[1].attrs.style).toMatchObject({ padding: { base: "lg" } });
     await insp.getByRole("button", { name: `${L}: Chỉnh từng cạnh` }).click();
     for (const side of ["phải", "trái"]) { // giá trị tuỳ chỉnh có đơn vị
-      await insp.getByRole("button", { name: `${L} ${side}: LG` }).click();
+      await insp.getByRole("button", { name: `${L} ${side}: Lớn` }).click();
       await insp.getByRole("spinbutton", { name: `${L}: Giá trị tuỳ chỉnh` }).fill("24");
     }
     expect((await blocks(page))[1].attrs.style).toMatchObject({ padding: { base: { top: "lg", bottom: "lg", left: "24px", right: "24px" } } });
