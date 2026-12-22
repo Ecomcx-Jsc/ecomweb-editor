@@ -8,7 +8,7 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
-import { AI_COMMAND_NAMES, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias } from "./commands";
+import { AI_COMMAND_NAMES, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, textOfBlock } from "./commands";
 import { normalizeValue } from "./values";
 import { aiControls, findControl, showsAtOnce } from "./controls";
 import { coveredBy, layoutSignature, visibleSignature } from "./effective";
@@ -129,6 +129,8 @@ export class AiSession {
   /** Số lần chạy lệnh AI trong phiên (đánh dấu thay đổi theo lần). */
   runs = 0;
   skipped: AiRunResult["skipped"] = [];
+  /** Khối / ô đã có chữ lúc tin nhắn bắt đầu: lệnh "chỉ điền chỗ trống" không được ghi vào (chữ mẫu AI vừa điền trong chính tin đó thì được sửa tiếp). */
+  filled: { revision?: string; ids: Set<string> } = { ids: new Set() };
   /** Khôi phục một thay đổi (vạch "Đã xoá · Khôi phục"); duyệt gán. */
   restore?: (ch: AiChange) => void;
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
@@ -606,6 +608,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   // Lệnh ý định (plan 78): chạy bằng chính các thao tác trên (cùng phiên / dấu duyệt / hoàn tác)
   const kit = {
     store, registry, err, docOf, editable, attrsChange, ops: handlers,
+    keepFilled: (o: Record<string, unknown>, id: string) => { if (o.onlyEmpty === true && session.filled.ids.has(id)) err(ctx.labels?.lang === "en" ? "This place already has content; the owner only asked to fill empty places. It stays as it is." : "chỗ này đã có dữ liệu, người dùng chỉ nhờ điền chỗ trống — giữ nguyên", "kept"); },
     lang: String(ctx.labels?.lang ?? "vi"),
     brand: ctx.colors ?? {},
     createPattern: ctx.createPattern,
@@ -722,6 +725,8 @@ const NOT_SHOWN = {
 /** Đã đổi loại: đổi id khối → dấu lề theo id mới. */
 export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOptions = {}, session = new AiSession()): Promise<AiRunResult & { session: AiSession }> {
   const { store } = ctx;
+  if (!opts.revision || session.filled.revision !== opts.revision)
+    session.filled = { revision: opts.revision, ids: new Set(Object.values(store.getState().docs).flatMap((doc) => flatten(doc.blocks)).filter((b) => textOfBlock(b).trim()).map((b) => b.id)) };
   const runner = createRunner(ctx, session);
   const warnings: string[] = [];
   const list = (Array.isArray(ops) ? ops : []).slice(0, AI_MAX_OPS);

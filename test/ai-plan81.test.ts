@@ -926,3 +926,19 @@ test("đảo cột trên điện thoại: cột đang xếp chồng nên đảo 
   ok(await t.run({ op: "block.set", id: "cols", control: "columnsDirection", value: "row-reverse", device: "mobile" }));
   assert.match(JSON.stringify(t.B("cols").attrs.columnsDirection), /"mobile":"column-reverse"/);
 });
+
+test("chỉ điền chỗ trống: ô đã có dữ liệu giữ nguyên dù AI gửi lệnh ghi đè cả bảng; chữ mẫu vừa điền thì sửa tiếp được", async () => {
+  const t = setup();
+  const cells = () => t.B("tb").content!.map((r) => r.content!.map((c) => inlineText(c.content![0].inline ?? [])));
+  const before = cells();
+  const ops = before.flatMap((row, r) => row.map((_, c) => ({ op: "table.set_cell", table: "tb", row: r + 1, column: c + 1, text: `mẫu ${r}${c}`, onlyEmpty: true })));
+  const session = new AiSession();
+  const r = await runAiOps({ store: t.store, registry }, ops, { revision: "m1" }, session);
+  assert.deepEqual(cells().map((row, i) => row.map((x, c) => before[i][c] ? x === before[i][c] : x === `mẫu ${i}${c}`)).flat().filter((x) => !x), []);
+  assert.equal(r.results!.filter((x) => !x.ok).every((x) => x.code === "kept"), true);
+  const [i, c] = before.flatMap((row, a) => row.flatMap((x, b) => x ? [] : [[a, b]]))[0];
+  const again = { op: "table.set_cell", table: "tb", row: i + 1, column: c + 1, text: "hay hơn", onlyEmpty: true };
+  ok(await runAiOps({ store: t.store, registry }, [again], { revision: "m1" }, session));
+  const later = await runAiOps({ store: t.store, registry }, [{ ...again, text: "đè" }], { revision: "m2" }, session);
+  assert.equal(later.results![0].ok, false);
+});

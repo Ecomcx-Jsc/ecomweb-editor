@@ -55,6 +55,8 @@ const STYLE_HOVER = new Set(["color.text", "color.background", "border.color", "
 
 // ---------------------------------------------------------------- bộ chạy lệnh
 export interface CommandKit {
+  /** Lệnh mang onlyEmpty: dừng nếu khối / ô đã có dữ liệu từ trước. */
+  keepFilled(o: Record<string, unknown>, id: string): void;
   store: EditorStore;
   registry: BlockTypeRegistry;
   lang: string;
@@ -68,7 +70,7 @@ export interface CommandKit {
 }
 export interface CommandApplied { ids: string[]; kind: "insert" | "move" | "attrs" | "remove"; note?: string; warnings?: string[]; keys?: string[]; tab?: "settings" | "style" | "advanced"; [k: string]: unknown }
 
-const textOfBlock = (b: BNode | undefined): string => {
+export const textOfBlock = (b: BNode | undefined): string => {
   if (!b) return "";
   if (b.inline) return b.inline.map((c) => (c.type === "text" ? c.text ?? "" : c.type === "hardBreak" ? " " : "")).join("");
   if (typeof b.attrs.text === "string") return b.attrs.text;
@@ -1434,6 +1436,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     "text.set"(o, i, label) {
       if (typeof o.text !== "string") err("thiếu text");
       const target = block(o.id);
+      k.keepFilled(o, target.id);
       if (["bulletList", "orderedList", "iconList"].includes(target.type)) err("chọn tên hoặc số của mục cần sửa trong danh sách");
       if (["table", "tableRow"].includes(target.type)) err("chọn dòng và cột của ô cần sửa trong bảng");
       // Mục xổ ra / tab: chữ người dùng thấy là tên mục (summary / title), không phải nội dung bên trong
@@ -1611,6 +1614,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           where = ` (dòng ${r + 1} “${short(cellText(t.content?.[r]?.content?.[0] ?? cell), 30)}”, cột ${c + 1} “${short(cellText(t.content?.[0]?.content?.[c] ?? cell), 20)}”)`;
         }
         const was = cellText(cell);
+        k.keepFilled(o, cell.id);
         fill([cell], [o.text]);
         return `ô${where}: “${short(was, 30)}” → “${short(o.text)}”`;
       });
