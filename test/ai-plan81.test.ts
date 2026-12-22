@@ -482,6 +482,16 @@ test("ramp reaches its endpoint on the final block and color-only list edits pre
   assert.equal(inlineText(B("u1p").inline), "A");
 });
 
+test("receipts say what really happened: contents of each column, text colour is not a background", async () => {
+  const { run } = setup();
+  const [columns] = (await run({ op: "block.insert", type: "columns", to: "end", columns: [["Một", "Hai"], [{ type: "image" }]] })).results;
+  assert.match(columns.note!, /cột 1 = paragraph \+ paragraph; cột 2 = image \(trống\)/);
+  const [mark] = (await run({ op: "table.mark", table: "tb", column: 1, marks: { color: "#aa0000" } })).results;
+  assert.match(mark.note!, /màu CHỮ, chưa đổi nền/);
+  const [bold] = (await run({ op: "table.mark", table: "tb", column: 1, marks: { bold: true } })).results;
+  assert.doesNotMatch(bold.note ?? "", /màu CHỮ/);
+});
+
 test("columns accept explicit children and parse Markdown lists", async () => {
   const { run, top } = setup();
   ok(await run({ op: "block.insert", type: "columns", children: [

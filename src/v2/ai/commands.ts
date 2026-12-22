@@ -940,7 +940,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const filled = (b: BNode): boolean => !!textOfBlock(b).trim() || ["src", "url", "heading", "title", "summary", "label"].some((key) => typeof b.attrs[key] === "string" && String(b.attrs[key]).trim())
         || (b.content ?? []).some(filled);
       const empty = made && kindOf(made.type) === "container" && !filled(made);
-      return { ...r, note: `đã thêm ${s.type} (id ${r.ids[0]})${empty ? " — còn trống" : ""}`, ...(empty ? { warnings: ["khối mới còn trống: chưa có chữ hay ảnh nào bên trong"] } : {}) };
+      // Nói rõ từng cột đang chứa gì: AI thấy "3 đoạn văn" thì không báo nhầm là đã có danh sách
+      const inside = made?.type === "columns" ? ": " + (made.content ?? []).map((column, at) => `cột ${at + 1} = ${(column.content ?? []).map((child) => child.type + (filled(child) ? "" : " (trống)")).join(" + ") || "trống"}`).join("; ") : "";
+      return { ...r, note: `đã thêm ${s.type} (id ${r.ids[0]})${inside}${empty ? " — còn trống" : ""}`, ...(empty ? { warnings: ["khối mới còn trống: chưa có chữ hay ảnh nào bên trong"] } : {}) };
     },
     // "chèn hết tất cả các khối": mọi loại trong hộp Thêm khối, mỗi loại một khối có nội dung mẫu
     "block.insert_all"(o, i, label) {
@@ -1230,7 +1232,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         }
         const values = markValues(marks0);
         const done = markText([...cells.values()].map((block) => ({ block, values })), o, i, label);
-        return first === 1 ? { ...done, note: `${done.note ? done.note + "; " : ""}${cells.size} ô dữ liệu, dòng tiêu đề giữ nguyên` } : done;
+        // "color" ở đây là màu CHỮ: nói rõ để câu trả lời không báo nhầm là đã đổi nền
+        const what = [done.note, "color" in values.style ? "đã đổi màu CHỮ, chưa đổi nền ô (nền ô: table.paint)" : "", first === 1 ? `${cells.size} ô dữ liệu, dòng tiêu đề giữ nguyên` : ""].filter(Boolean).join("; ");
+        return what ? { ...done, note: what } : done;
       }
       // "giá trên 100" trên cột giá tính bằng đồng (35.000 ₫…): người nói nghĩ theo nghìn đồng → 100.000
       const nums = [...cells.values()].map((b) => price(cellText(b))).filter((n) => Number.isFinite(n) && n > 0);

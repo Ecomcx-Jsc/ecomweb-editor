@@ -445,7 +445,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       editable(b.id, true);
       const t = typeOf(b);
       const tr = t?.transforms?.find((x) => x.to === o.to);
-      if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được`);
+      if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được — thêm khối ${o.to} mới ngay sau nó bằng block.insert, rồi bỏ khối này nếu trống`);
       const out = tr!.convert([b]);
       if (inside && out?.length === 1) out[0] = { ...out[0], id: b.id, attrs: { ...b.attrs, ...out[0].attrs } };
       if (!out?.length) err("không đổi được");
