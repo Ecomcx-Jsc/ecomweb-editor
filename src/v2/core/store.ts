@@ -263,7 +263,29 @@ export class EditorStore {
   }
   /** Vị trí con trỏ gần nhất do khối chữ báo lên (để hoàn tác trả con trỏ về đúng chỗ). */
   private lastCaret: Caret | null = null;
-  reportCaret(c: Caret | null) { this.lastCaret = c; }
+  reportCaret(c: Caret | null) {
+    const before = this.lastCaret;
+    this.lastCaret = c;
+    if (c && this.state.caret?.id === c.id) this.set({ caret: null, range: this.state.range });
+    else if (before?.id !== c?.id || before?.offset !== c?.offset || before?.to !== c?.to) this.set({});
+  }
+
+  /** UTF-16 positions, including one position for each inline image or line break. */
+  selectedText(): Array<{ id: string; from: number; to: number; text: string }> {
+    const info = this.rangeInfo();
+    const caret = this.state.caret ?? this.lastCaret;
+    const active = caret && caret.id === this.state.selection.editing ? this.block(caret.id) : null;
+    const blocks = info?.texts ?? (active ? [active] : []);
+    return blocks.flatMap((block) => {
+      const length = inlineLength(block.inline);
+      const from = Math.max(0, info ? block.id === info.from.id ? info.from.offset : 0 : caret!.offset);
+      const to = Math.min(length, info ? block.id === info.to.id ? info.to.offset : length : caret!.to ?? from);
+      if (to <= from) return [];
+      const text = (block.inline ?? []).map(node => node.type === "text" ? node.text ?? ""
+        : node.type === "hardBreak" ? "\n" : "\ufffc").join("").slice(from, to);
+      return [{ id: block.id, from, to, text }];
+    });
+  }
 
   private mergeInto(into: HistoryEntry, e: HistoryEntry) {
     for (const c of e.changes) {
@@ -324,15 +346,17 @@ export class EditorStore {
   select(ids: string[], opts: { editing?: string | null } = {}) {
     const selection: Selection = { ids, editing: opts.editing !== undefined ? opts.editing : ids.length ? null : this.state.selection.editing };
     if (sameSel(selection, this.state.selection)) return;
-    this.set({ selection });
+    this.lastCaret = null;
+    this.set({ selection, caret: null });
   }
   /** Khối chữ báo đang được gõ (focus). */
   setEditing(id: string | null) {
     const s = this.state.selection;
     if (s.editing === id && !s.ids.length) return;
-    this.set({ selection: { ids: [], editing: id } });
+    this.lastCaret = null;
+    this.set({ selection: { ids: [], editing: id }, caret: null });
   }
-  clearSelection() { if (this.state.selection.ids.length || this.state.selection.editing || this.state.range) this.set({ selection: emptySel }); }
+  clearSelection() { if (this.state.selection.ids.length || this.state.selection.editing || this.state.range) this.set({ selection: emptySel, caret: null }); }
   /** Shift+bấm: chọn dải khối cùng cha từ khối đang chọn tới `id`. */
   selectRange(id: string) {
     const anchor = this.currentIds[0];
@@ -428,6 +452,7 @@ export class EditorStore {
   consumeCaret(id: string): Caret | null {
     const c = this.state.caret;
     if (!c || c.id !== id) return null;
+    this.lastCaret = c;
     this.state = { ...this.state, caret: null };
     return c;
   }

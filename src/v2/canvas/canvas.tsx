@@ -4,6 +4,7 @@ import { blockAssets, blockControls, blockReadyFns, onBlockPanelsChange } from "
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { onAnimationsChange, pluginAnimations } from "../../shared/animation-store";
 import { createPortal } from "react-dom";
+import { forceOverTheme, settled } from "./rendered";
 import { DEFAULT_BREAKPOINTS, FRAME_WIDTH, frameFit } from "./fit";
 import { DocBlocks, TailOverlay } from "./block-list";
 import { BLOCKS_MIME, blocksFromClipboard, serializeBlocks } from "../core/clipboard";
@@ -162,6 +163,7 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   useMoveAnimation(doc);
   useTableRangeSelect(doc);
   const hasRange = useRangeHighlight(doc);
+  useForceOverTheme(doc);
   // Đang sửa trang trong template: gốc = template (class template như website), class nội dung chỉ ở khối "Nội dung bài" bên trong
   const framed = !focus && viewId !== activeId;
   const rootClass = framed ? (host.canvasTemplateClass ?? "ecx-template") : [contentClassName, host.canvasContentClass].filter(Boolean).join(" ");
@@ -665,37 +667,71 @@ export function zoomIn(store: { getState(): { selection: { ids: string[] } } }, 
   if (id) requestAnimationFrame(() => ui.blockEl(id)?.scrollIntoView({ block: "center" }));
 }
 
+/** Người dùng vừa chỉnh kiểu của khối đang chọn mà theme đang đè: ép đúng thuộc tính đó để chỉnh là thấy đổi. */
+function useForceOverTheme(doc: Document) {
+  const { store } = useEditor();
+  useEffect(() => {
+    const last = new Map<string, unknown>();
+    const timers = new Map<string, number>();
+    const look = () => {
+      const { ids, editing } = store.getState().selection;
+      for (const id of editing ? [...ids, editing] : ids) {
+        const attrs = store.block(id)?.attrs;
+        // Lần đầu thấy khối chỉ ghi nhớ; hoàn tác / làm lại trả đúng bản cũ nên không sửa thêm
+        if (last.has(id) && attrs && last.get(id) !== attrs && !store.canRedo) {
+          clearTimeout(timers.get(id));
+          timers.set(id, window.setTimeout(async () => {
+            const el = () => doc.querySelector(`[data-ecx-block="${CSS.escape(id)}"]`);
+            await settled(el());
+            forceOverTheme(store, id, el());
+          }, 150));
+        }
+        last.set(id, attrs);
+      }
+    };
+    look();
+    const stop = store.subscribe(look);
+    return () => { stop(); timers.forEach((t) => clearTimeout(t)); };
+  }, [store, doc]);
+}
+
 /**
  * Tô dải chữ chọn qua nhiều khối: CSS Custom Highlight (không đụng vùng chọn / focus của ô gõ); khối nguyên ở giữa (ảnh…)
  * có viền chọn. Trình duyệt chưa có Highlight → tô cả khối chữ.
  */
 function useRangeHighlight(doc: Document): boolean {
   const { store, ui } = useEditor();
-  const range = useEditorState((s) => s.range);
-  const revision = useEditorState((s) => s.revision);
+  const state = useEditorState(s => s);
+  const range = state.range;
   useLayoutEffect(() => {
     const win = doc.defaultView as (Window & { Highlight?: new (...r: Range[]) => unknown; CSS: { highlights?: Map<string, unknown> } }) | null;
     const marked: HTMLElement[] = [];
     const info = range ? store.rangeInfo() : null;
-    if (info && win) {
-      const a = richViews.get(info.from.id), b = richViews.get(info.to.id);
-      const highlights = win.CSS?.highlights;
-      if (a && b && highlights && win.Highlight) {
-        try {
-          const r = doc.createRange();
-          const s = a.domAtPos(Math.min(info.from.offset, a.state.doc.content.size)), t = b.domAtPos(Math.min(info.to.offset, b.state.doc.content.size));
-          r.setStart(s.node, s.offset);
-          r.setEnd(t.node, t.offset);
-          highlights.set("ecx-range", new win.Highlight(r));
-        } catch { highlights.delete("ecx-range"); }
-      } else for (const tb of info.texts) { const el = ui.blockEl(tb.id); if (el) { el.classList.add("is-in-range"); marked.push(el); } }
-      for (const id of info.whole) { const el = ui.blockEl(id); if (el) { el.classList.add("is-in-range"); marked.push(el); } }
+    const selected = store.selectedText();
+    const highlights = win?.CSS?.highlights;
+    const ranges = selected.flatMap(({ id, from, to }) => {
+      const view = richViews.get(id);
+      if (!view || !highlights || !win?.Highlight) return [];
+      try {
+        const r = doc.createRange();
+        const start = view.domAtPos(Math.min(from, view.state.doc.content.size));
+        const end = view.domAtPos(Math.min(to, view.state.doc.content.size));
+        r.setStart(start.node, start.offset);
+        r.setEnd(end.node, end.offset);
+        return [r];
+      } catch { return []; }
+    });
+    if (ranges.length && win?.Highlight) highlights?.set("ecx-range", new win.Highlight(...ranges));
+    const fallback = ranges.length ? [] : selected.map(part => part.id);
+    for (const id of [...fallback, ...(info?.whole ?? [])]) {
+      const el = ui.blockEl(id);
+      if (el) { el.classList.add("is-in-range"); marked.push(el); }
     }
     return () => {
       win?.CSS?.highlights?.delete("ecx-range");
       for (const el of marked) el.classList.remove("is-in-range");
     };
-  }, [range, revision, doc, store, ui]);
+  }, [state, range, doc, store, ui]);
   return !!range;
 }
 

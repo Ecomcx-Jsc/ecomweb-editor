@@ -418,22 +418,137 @@ test("icon-only text styles require an icon in the text block", async () => {
   }
 });
 
-test("list.paint applies an explicit palette once and rejects duplicate colors without changing the list", async () => {
-  const { run, B, style } = setup();
+test("list.paint preserves valid supplied colors and adds distinct readable colors", async () => {
+  const { run, style } = setup();
   ok(await run({ op: "list.paint", list: "ul", colors: ["#000", "#000099"] }));
   assert.deepEqual([style("u1").color.text, style("u2").color.text], ["#000000", "#000099"]);
-  const before = B("ul");
-  const result = await run({ op: "list.paint", list: "ul", colors: ["#000", "#000000"] });
-  assert.equal(result.results![0].code, "invalid_value");
-  assert.deepEqual(B("ul"), before);
+  ok(await run({ op: "list.paint", list: "ul", colors: ["#000000"] }));
+  assert.equal(style("u1").color.text, "#000000");
+  assert.notEqual(style("u2").color.text, "#000000");
+  assert.ok(contrast("#ffffff", style("u2").color.text) >= 4.5);
 });
 
-test("list.paint checks an explicit palette against the background at each breakpoint", async () => {
-  const { run, B } = setup();
+test("list.paint adjusts the supplied colors for contrast at every breakpoint", async () => {
+  const { run, style } = setup();
   ok(await run({ op: "block.set", id: "ul", control: "background.color", device: "tablet", value: "#000" }));
-  const before = B("ul");
-  const result = await run({ op: "list.paint", list: "ul", colors: ["#000", "#000099"] });
-  assert.equal(result.results![0].code, "invalid_value");
-  assert.deepEqual(B("ul"), before);
-  ok(await run({ op: "list.paint", list: "ul", colors: ["#757575", "#767676"] }));
+  ok(await run({ op: "list.paint", list: "ul", colors: ["#000", "#000099"] }));
+  const colors = [style("u1").color.text, style("u2").color.text];
+  assert.equal(new Set(colors).size, 2);
+  for (const color of colors) {
+    assert.ok(contrast("#ffffff", color) >= 4.5);
+    assert.ok(contrast("#000000", color) >= 4.5);
+  }
+});
+
+test("text selection follows document order, including pending and nested text", () => {
+  const { store } = setup();
+  store.selectText({ id: "p1", offset: 0 }, { id: "p1", offset: 4 });
+  assert.deepEqual(store.selectedText(), [{ id: "p1", from: 0, to: 4, text: "Đoạn" }]);
+  store.reportCaret({ id: "p1", offset: 4, to: 4 });
+  assert.deepEqual(store.selectedText(), []);
+  store.selectText({ id: "u2p", offset: 1 }, { id: "u1p", offset: 0 });
+  assert.deepEqual(store.selectedText().map(x => x.id), ["u1p", "u2p"]);
+  store.select(["p2"]);
+  assert.deepEqual(store.selectedText(), []);
+});
+
+test("range plus find edits exactly one repeated phrase, even when it shifts", async () => {
+  const { run, B } = setup([P("repeat", "one two one")]);
+  ok(await run({ op: "mark.apply", id: "repeat", find: "one", range: { from: 8, to: 11 }, marks: { bold: true } }));
+  assert.deepEqual(B("repeat").inline!.map(x => [x.text, !!x.marks?.length]), [["one two ", false], ["one", true]]);
+  ok(await run({ op: "text.replace", id: "repeat", find: "one", range: { from: 7, to: 10 }, with: "three" }));
+  assert.deepEqual(B("repeat").inline!.map(x => [x.text, !!x.marks?.length]), [["one two ", false], ["three", true]]);
+});
+
+test("short palettes expand and session undo restores only the requested block", async () => {
+  const { run, B, style } = setup();
+  const before = JSON.stringify(B("tb"));
+  ok(await run({ op: "table.paint", table: "tb", background: ["#ffffff"] }));
+  assert.equal(new Set(B("tb").content!.flatMap(r => r.content!.map(c => style(c.id).color.background))).size, 12);
+  ok(await run({ op: "table.add_row", table: "tb" }, { op: "text.set", id: "p1", text: "Keep me" }));
+  ok(await run({ op: "change.undo", scope: "session", id: "tb" }));
+  assert.equal(JSON.stringify(B("tb")), before);
+  assert.equal(inlineText(B("p1").inline), "Keep me");
+});
+
+test("ramp reaches its endpoint on the final block and color-only list edits preserve text", async () => {
+  const ids = Array.from({ length: 72 }, (_, i) => "ramp" + i);
+  const { run, B, style } = setup(ids.map(id => P(id, id)));
+  ok(await run({ op: "block.set", ids, control: "fontSize", ramp: { from: 14, to: 32, step: 1 } }));
+  const sizes = ids.map(id => parseFloat(style(id).fontSize));
+  assert.equal(sizes[71], 32);
+  assert.ok(sizes.every((size, i) => !i || size > sizes[i - 1]));
+  ok(await run({ op: "list.set_item", list: "ul", item: 1, textColor: "#ff0000" }));
+  assert.equal(inlineText(B("u1p").inline), "A");
+});
+
+test("receipts say what really happened: contents of each column, text colour is not a background", async () => {
+  const { run } = setup();
+  const [columns] = (await run({ op: "block.insert", type: "columns", to: "end", columns: [["Một", "Hai"], [{ type: "image" }]] })).results;
+  assert.match(columns.note!, /cột 1 = paragraph \+ paragraph; cột 2 = image \(trống\)/);
+  const [mark] = (await run({ op: "table.mark", table: "tb", column: 1, marks: { color: "#aa0000" } })).results;
+  assert.match(mark.note!, /màu CHỮ, chưa đổi nền/);
+  const [painted] = (await run({ op: "table.paint", table: "tb", by: "row", rows: [1], background: "#ffee00" })).results;
+  assert.match(painted.note!, /đã tô 1 dòng \(số 1/);
+  const [bold] = (await run({ op: "table.mark", table: "tb", column: 1, marks: { bold: true } })).results;
+  assert.doesNotMatch(bold.note ?? "", /màu CHỮ/);
+});
+
+test("common ways a model phrases an edit do what was asked", async () => {
+  const { run, B, style, css } = setup();
+  ok(await run({ op: "block.set", ids: ["p1", "p2"], control: "color.text", colors: "auto" }));
+  assert.ok(style("p1").color.text && style("p2").color.text && style("p1").color.text !== style("p2").color.text);
+  assert.equal((await run({ op: "block.set", id: "p1", control: "color.text" })).results[0].ok, false);
+  assert.ok(style("p1").color.text);
+  ok(await run({ op: "block.set", id: "p1", control: "margin", value: { top: "4px" } }));
+  ok(await run({ op: "block.set", ids: ["p1", "p2"], control: "margin", value: { bottom: "16px" } }));
+  assert.deepEqual(style("p1").margin, { top: "4px", bottom: "16px" });
+  assert.match(css("p2"), /margin-bottom: ?16px/);
+  ok(await run({ op: "block.set", id: "bt", control: "shadow", value: "#ff69b4" }, { op: "block.set", id: "bt", control: "text", value: "Đặt" }));
+  const size = await run({ op: "block.set", id: "bt", control: "shadow", value: "lg" });
+  assert.match(size.results[0].warnings!.join(), /màu bóng đặt trước đó đã mất/);
+  ok(await run({ op: "block.set", id: "bt", control: "shadow", value: "none" }));
+  assert.doesNotMatch(css("bt"), /#ff69b4/);
+  const made = [(await run({ op: "block.transform", id: "p1", to: "heading" })).results[0], (await run({ op: "block.transform", id: "p2", to: "h3" })).results[0]];
+  assert.deepEqual(made.map((r) => B(r.ids![0]).attrs.level), [2, 3]);
+});
+
+test("columns accept explicit children and parse Markdown lists", async () => {
+  const { run, top } = setup();
+  ok(await run({ op: "block.insert", type: "columns", children: [
+    { type: "column", children: [{ type: "paragraph", text: "- a\n- b" }] },
+    { type: "column", children: [{ id: "img" }] },
+  ] }));
+  assert.deepEqual(top().at(-1)!.content!.map(col => col.content![0].type), ["bulletList", "image"]);
+  assert.equal(top().at(-1)!.content![1].content![0].id, "img");
+});
+
+test("block.set extends a short color palette while keeping the supplied colors first", async () => {
+  const { run, style } = setup();
+  ok(await run({ op: "block.set", ids: ["p1", "p2", "h"], control: "color.text", values: ["#112233", "#445566"] }));
+  const colors = ["p1", "p2", "h"].map(id => style(id).color.text);
+  assert.deepEqual(colors.slice(0, 2), ["#112233", "#445566"]);
+  assert.equal(new Set(colors).size, 3);
+  assert.ok(contrast("#ffffff", colors[2]) >= 4.5);
+});
+
+test("table.paint targets the requested cells and hover lift accepts redundant hover state", async () => {
+  const { run, B, style } = setup();
+  const before = B("c12");
+  ok(await run({ op: "table.paint", table: "tb", cells: ["c10", "c11"], background: "#ffff00" }));
+  assert.equal(B("c12"), before);
+  assert.equal(style("c10").color.background, "#ffff00");
+  assert.equal(style("c11").color.background, "#ffff00");
+  ok(await run({ op: "block.set", id: "p1", control: "hover.lift", state: "hover", value: true }));
+});
+
+test("undoing the rest of a turn preserves a table already restored separately", async () => {
+  const { run, B } = setup();
+  const before = JSON.stringify(B("tb"));
+  ok(await run({ op: "table.add_row", table: "tb" }));
+  ok(await run({ op: "table.add_column", table: "tb" }, { op: "text.set", id: "p1", text: "New draft" }));
+  ok(await run({ op: "change.undo", scope: "session", id: "tb" }));
+  ok(await run({ op: "change.undo", scope: "turn" }));
+  assert.equal(JSON.stringify(B("tb")), before);
+  assert.equal(inlineText(B("p1").inline), "Đoạn một");
 });

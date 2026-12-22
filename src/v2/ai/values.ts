@@ -117,6 +117,11 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
     case "length": {
       if (typeof s === "number") return { value: `${s}px` };
       if (c.key === "backdropBlur" && typeof s === "string" && /^\d+$/.test(s)) return { value: `${s}px` };
+      // Từng cạnh ({ bottom: "16px" }): chỉ đổi cạnh được nhắc
+      if ((c.key === "padding" || c.key === "margin") && isObjLike(raw)) {
+        const sides = Object.entries(raw as Record<string, unknown>).map(([side, v]) => [side, typeof v === "number" ? (v ? `${v}px` : "0") : toPx(str(v).trim().toLowerCase())] as const);
+        if (sides.length && sides.every(([side, v]) => ["top", "right", "bottom", "left"].includes(side) && LENGTH_RE.test(v))) return { value: Object.fromEntries(sides) };
+      }
       if (typeof s !== "string") return { error: "cần một cỡ (vd 16px)" };
       // Viết tắt kiểu CSS cho đệm / lề ("0 0 16px 0", "8px 16px"): trên phải dưới trái, như ô 4 cạnh của Inspector
       const parts = s.trim().toLowerCase().split(/\s+/);

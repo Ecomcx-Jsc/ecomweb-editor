@@ -1,3 +1,7 @@
+import { FORCE_PROPS } from "@ecomcx/ecomweb-content";
+import type { EditorStore } from "../core/store";
+import { mapBlock } from "../core/ops";
+
 /**
  * Thứ người dùng THẬT SỰ thấy trong khung soạn, đọc từ trình duyệt (kiểu đã tính, vị trí thật) chứ không suy từ dữ liệu.
  * Bảng thiết lập (giá trị đang hiện của ô chưa đặt) và AI (lệnh có đổi gì trên trang không) dùng chung.
@@ -47,6 +51,72 @@ export function renderedSignature(el: Element | null | undefined): string {
     }
   }
   return out.join("\n");
+}
+
+type Rule = { selector: string; style: CSSStyleDeclaration };
+/** Mọi quy tắc CSS đang có hiệu lực ở khổ này, tách từng bộ chọn. Tệp khác tên miền trình duyệt không cho đọc → bỏ qua. */
+function activeRules(doc: Document): Rule[] {
+  const out: Rule[] = [];
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      const r = rule as CSSStyleRule & CSSMediaRule;
+      if (r.media && !doc.defaultView!.matchMedia(r.media.mediaText).matches) continue;
+      if (r.selectorText && r.style) for (const one of r.selectorText.split(/,(?![^(]*\))/)) out.push({ selector: one.trim(), style: r.style });
+      if (r.cssRules?.length) visit(r.cssRules);
+    }
+  };
+  for (const sheet of doc.styleSheets) try { visit(sheet.cssRules); } catch { /* khác tên miền */ }
+  return out;
+}
+const matches = (el: Element, selector: string) => { try { return el.matches(selector); } catch { return false; } };
+const count = (s: string, rx: RegExp) => s.match(rx)?.length ?? 0;
+const strength = ({ selector, style }: Rule, prop: string) => (style.getPropertyPriority(prop) === "important" ? 1e6 : 0) + count(selector, /#[\w-]+/g) * 1e4
+  + count(selector, /\.[\w-]+|\[[^\]]*\]|(?<!:):(?!:|where|is|not)[\w-]+/g) * 100 + count(selector, /(?:^|[\s>+~(])[a-z][\w-]*/gi);
+/** Quy tắc do trình soạn sinh cho một khối: ".x.x…". */
+const OWN = /(\.ecx-[\w-]+)\1/;
+const fromTheme = (rule: Rule) => !/\.ecx-|\.cms-|data-ecx/.test(rule.selector);
+const say = (rule: Rule, prop: string) => `${rule.selector} { ${prop}: ${rule.style.getPropertyValue(prop)}${rule.style.getPropertyPriority(prop) ? " !important" : ""} }`;
+
+/** Kiểu đã đặt cho khối (cả các phần) mà theme đang đè: thuộc tính cần ép + quy tắc thủ phạm. */
+export function themeConflicts(el: Element | null | undefined): Array<{ prop: string; rule: string }> {
+  if (!el?.ownerDocument.defaultView) return [];
+  const rules = activeRules(el.ownerDocument), own = rules.filter((r) => OWN.test(r.selector) && !/:hover|::|:not\(#_\)/.test(r.selector));
+  const nodes = [el, ...el.querySelectorAll("*")].filter((n) => n.closest("[data-ecx-block]") === el || n === el).slice(0, LIMIT);
+  const theme = rules.filter((r) => fromTheme(r) && !/::/.test(r.selector) && nodes.some((n) => matches(n, r.selector)));
+  const out = new Map<string, string>();
+  if (theme.length) for (const mine of own) for (const node of nodes) {
+    if (!matches(node, mine.selector)) continue;
+    for (const prop of mine.style) {
+      const name = FORCE_PROPS.find((p) => prop === p || prop.startsWith(`${p}-`));
+      if (!name || out.has(name)) continue;
+      const winner = theme.find((r) => r.style.getPropertyValue(prop) && matches(node, r.selector) && strength(r, prop) > strength(mine, prop));
+      if (winner) out.set(name, say(winner, prop));
+    }
+  }
+  return [...out].map(([prop, rule]) => ({ prop, rule }));
+}
+
+/** Quy tắc theme ép thẳng lên khối ở các thuộc tính này (kiểu đặt qua biến CSS nên không ép lại được) → nói tên cho người dùng. */
+export function themeOverride(el: Element | null | undefined, props: string[]): string | null {
+  if (!el || !props.length) return null;
+  const nodes = [el, ...el.querySelectorAll(":scope > a")];
+  for (const rule of activeRules(el.ownerDocument).filter(fromTheme)) {
+    const prop = props.find((p) => rule.style.getPropertyValue(p) && strength(rule, p) >= 300);
+    if (prop && nodes.some((n) => matches(n, rule.selector))) return say(rule, prop);
+  }
+  return null;
+}
+
+/** Khối bị theme đè: ghi các thuộc tính cần ép vào kiểu của khối. Trả các quy tắc đã ép; không tạo bước hoàn tác riêng. */
+export function forceOverTheme(store: EditorStore, id: string, el: Element | null | undefined): string[] {
+  const block = store.block(id);
+  if (!block) return [];
+  const loc = store.locate(id)!, style = (block.attrs.style ?? {}) as { force?: string[] };
+  const found = themeConflicts(el).filter((x) => !style.force?.includes(x.prop));
+  if (!found.length) return [];
+  const force = [...new Set([...(style.force ?? []), ...found.map((x) => x.prop)])];
+  store.commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, id, (b) => ({ ...b, attrs: { ...b.attrs, style: { ...style, force } } })), { history: false, structural: false });
+  return found.map((x) => x.rule);
 }
 
 /** Phần tử chứa chữ của khối (nút, trích dẫn… bọc nhiều lớp): kiểu chữ đọc ở đây mới đúng cái người dùng thấy. */

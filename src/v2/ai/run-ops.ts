@@ -11,7 +11,8 @@ import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets } from "./commands";
 import { aiControls, findControl, showsAtOnce } from "./controls";
 import { coveredBy, visibleSignature } from "./effective";
-import { renderedSignature, settled } from "../canvas/rendered";
+import { CSS_PROPS } from "./fields";
+import { renderedSignature, settled, forceOverTheme, themeOverride } from "../canvas/rendered";
 import { aiHistory, revertBlock, revertEdit, revertTurn, snapshot, type AiEdit } from "./history";
 
 /** Điều khiển nằm ở tab Kiểu dáng: chữ, màu, nền, viền (+ hover); còn lại (khoảng cách, bố cục, biến đổi, dính, chuyển động, ẩn hiện…) ở tab Nâng cao. Theo khoá đầu tiên. */
@@ -444,8 +445,11 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const b = inside ?? wrapper;
       editable(b.id, true);
       const t = typeOf(b);
-      const tr = t?.transforms?.find((x) => x.to === o.to);
-      if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được`);
+      // Tiêu đề: đúng cấp được nhờ; không nói cấp = H2 (H1 là tiêu đề trang)
+      const level = o.to === "heading" ? Number((o as { level?: number }).level) || 2 : 0;
+      const options = t?.transforms?.filter((x) => x.to === o.to) ?? [];
+      const tr = options.find((x) => level && x.title === `H${level}`) ?? options[0];
+      if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được — thêm khối ${o.to} mới ngay sau nó bằng block.insert, rồi bỏ khối này nếu trống`);
       const out = tr!.convert([b]);
       if (inside && out?.length === 1) out[0] = { ...out[0], id: b.id, attrs: { ...b.attrs, ...out[0].attrs } };
       if (!out?.length) err("không đổi được");
@@ -455,7 +459,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, b.id, () => out!));
       attrsChange(out![0].id, b, ["type"], label, i);
       // Khối mới có thể mang id mới: chuyển dấu theo
-      return { ids: [out![0].id], kind: "attrs", keys: ["type"], tab: "settings" };
+      return { ids: [out![0].id], kind: "attrs", keys: ["type"], tab: "settings", ...(level ? { note: `thành tiêu đề cấp ${out![0].attrs.level}` } : {}) };
     },
     variation(o, i, label) {
       const b = needBlock(o.id);
@@ -637,7 +641,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const picture = async (ids: string[], drawn: boolean) => {
     if (ctx.picture) return ctx.picture(ids);
     const els = elements(ids);
-    if (!els.length) return "";
+    if (!els.length) return null; // khối trống vẽ ra "" vẫn là đã nhìn thấy trang
     if (drawn) await settled(els[0]);
     return elements(ids).map((el) => renderedSignature(el)).join("\n\n");
   };
@@ -665,20 +669,21 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         const before = visibleNow();
         let note = "";
         let gone: (c: AiChange) => boolean = () => true;
-        if (scope === "session") {
+        if (scope === "session" && typeof raw.id !== "string") {
           if (edits.length) revertTurn(store, { run, edits: edits.splice(0), undone: new Set() });
           for (const turn of [...history.turns].reverse()) revertTurn(store, turn);
           history.turns = [];
           note = "đã gỡ mọi thay đổi của AI từ lúc bắt đầu cuộc chat, giữ phần người dùng tự sửa";
-        } else if (scope === "block") {
+        } else if (scope === "block" || scope === "session") {
           const id = typeof raw.id === "string" ? raw.id : "";
           if (!id) { fail("failed", "thiếu id khối cần trả lại"); continue; }
           if (edits.length) history.turns.push(currentTurn);
-          const reverted = revertBlock(store, history, id);
+          const related = new Set(session.changes.filter(c => c.blockId === id || store.locate(c.blockId)?.ancestors.includes(id)).map(c => c.blockId));
+          const reverted = revertBlock(store, history, id, scope === "session");
           if (edits.length) history.turns.pop();
           if (!reverted) { fail("nothing_to_undo", "không có lần sửa nào của AI ở khối này để trả lại"); continue; }
-          note = "đã trả khối về đúng như trước lần sửa gần nhất";
-          gone = (c) => c.blockId === id;
+          note = scope === "session" ? "đã trả khối về trước khi AI sửa trong cuộc chat" : "đã trả khối về đúng như trước lần sửa gần nhất";
+          gone = (c) => related.has(c.blockId);
         } else {
           const turn = edits.length ? { run, revision: opts.revision, edits: edits.splice(0), undone: new Set<string>() } : history.turns.pop();
           if (!turn) { fail("nothing_to_undo", "không có lượt sửa nào của AI trong cuộc chat này để trả lại"); continue; }
@@ -722,7 +727,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       }
       // Khối người dùng vừa sửa: bỏ op nhắm tới
       const touched = fx?.touched?.();
-      if (touched?.size) {
+      const anchored = (command.op === "mark.apply" || command.op === "text.replace") && command.range
+        && typeof command.find === "string" && command.find.length > 0;
+      if (touched?.size && !anchored) {
         const targets = commandTargets(op as unknown as Record<string, unknown>);
         if (targets.some((t) => touched.has(t))) { skip("bạn vừa sửa khối này"); continue; }
       }
@@ -747,15 +754,29 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           const name = String(op.op);
           const done = edit as AiEdit | null;
           const dataChanged = !!done && JSON.stringify(done.after) !== JSON.stringify(done.before);
+          let theme: string | null = null; // đọc khi kiểu mới còn trên trang, trước khi gỡ
           let changed = TRUSTED.has(name) || seen || (HIDDEN_EFFECT.has(name) && dataChanged), unseen = false;
-          if (pictureBefore && dataChanged && (!changed || mustShow(act, targets))) {
-            const same = await picture(targets, true) === pictureBefore;
+          if (pictureBefore !== null && dataChanged && (!changed || mustShow(act, targets))) {
+            let same = await picture(targets, true) === pictureBefore;
+            // Theme đè: ép đúng thuộc tính đó ở đúng khối đó rồi xem lại
+            if (same && ctx.ui?.blockEl) {
+              const beaten = targets.flatMap((id) => forceOverTheme(store, id, ctx.ui.blockEl(id)));
+              if (beaten.length) {
+                edit = { before: edit!.before, after: snapshot(store) };
+                same = await picture(targets, true) === pictureBefore;
+                if (!same) res.note = [res.note, `đã ép mạnh hơn giao diện (theme) đang đặt “${beaten[0]}”`].filter(Boolean).join("; ");
+              }
+            }
             if (!same) changed = true;
             else if (changed) {
               // Lệnh sau trong đợt còn làm tiếp trên khối này (vd đặt kiểu chú thích rồi mới thêm chú thích) → giữ, chỉ nhắc
               const later = list.slice(i + 1).some((next) => isObj(next) && commandTargets(next).some((id) => targets.includes(id)));
               if (later) (res.warnings ??= []).push(NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"]);
-              else { changed = false; unseen = true; }
+              else {
+                changed = false; unseen = true;
+                const path = (res.keys ?? []).slice(1).join(".");
+                theme = themeOverride(ctx.ui?.blockEl?.(targets[0]), CSS_PROPS[path] ?? CSS_PROPS[String(act.control)] ?? []);
+              }
             }
           }
           if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
@@ -767,7 +788,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             const cover = !dataChanged ? null : field ? coveredBy(target?.attrs.style, field)
               : (target?.attrs.style as { textGradient?: unknown } | undefined)?.textGradient ? "chữ chuyển màu (textGradient) của khối đang che màu vừa đặt — bỏ textGradient trước" : null;
             rollback();
-            const why = cover ?? (unseen ? NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"] : dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
+            const why = cover ?? (theme ? `giao diện (theme) của website đang ép kiểu này bằng quy tắc “${theme}” nên chỉnh ở khối không ăn; chưa đổi gì. Nói rõ cho người dùng là do giao diện` : unseen ? NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"] : dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
             const reason = [why, res.note].filter(Boolean).join(" — ");
             session.skipped.push({ index: i, label, reason });
             results.push({ index: i, ok: false, changed: false, code: dataChanged ? "covered" : "no_change", reason, ...(res.warnings?.length ? { warnings: res.warnings } : {}) });

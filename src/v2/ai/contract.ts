@@ -152,8 +152,10 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["block.wrap", { op: "block.wrap", ids: ["l", "img"], block: "columns" }, "bulletList"],
   ["block.unwrap", { op: "block.unwrap", id: "g" }, "group"],
   ["text.set", { op: "text.set", id: "p", text: "Chữ mới" }, "paragraph"],
+  ["text.replace/range", { op: "text.replace", id: "p", find: "phin", range: { from: 11, to: 15 }, with: "máy" }, "paragraph"],
   ["text.replace", { op: "text.replace", id: "p", find: "phin", with: "máy" }, "paragraph"],
   ["text.image", { op: "text.image", id: "p", at: 0, attrs: { src: "/uploads/mau.jpg" } }, "paragraph"],
+  ["mark.apply/range", { op: "mark.apply", id: "p", find: "phin", range: { from: 11, to: 15 }, marks: { bold: true } }, "paragraph"],
   ["mark.apply", { op: "mark.apply", id: "p", marks: { bold: true } }, "paragraph"],
   ["table.mark", { op: "table.mark", table: "tb", column: 2, marks: { color: "#e53935" } }, "table"],
   ["doc.write", { op: "doc.write", markdown: "## Mới\n\nNội dung mới." }, "paragraph"],
@@ -171,6 +173,9 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["table.header_row", { op: "table.header_row", table: "tb", on: false }, "table"],
   ["block.insert_all", { op: "block.insert_all" }, "paragraph"],
   ["block.wrap/columns", { op: "block.wrap", block: "columns", columns: [["l"], ["img"]], after: "tb" }, "columns"],
+  ["block.set/hover-lift", { op: "block.set", id: "p", control: "hover.lift", state: "hover", value: true }, "paragraph"],
+  ["list.set_item/color", { op: "list.set_item", list: "l", item: 1, textColor: "#112233" }, "bulletList"],
+  ["table.paint/cells", { op: "table.paint", table: "tb", cells: ["c11", "c12"], background: ["#ffffff"] }, "table"],
   ["table.paint", { op: "table.paint", table: "tb", by: "cell", background: "auto" }, "table"],
   ["table.row_height", { op: "table.row_height", table: "tb", row: 2 }, "table"],
   ["table.fill_empty", { op: "table.fill_empty", table: "tb" }, "table"],
@@ -183,6 +188,7 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["list.outdent", { op: "list.outdent", list: "l", item: "1.1" }, "bulletList"],
   ["change.undo/turn", { op: "change.undo", scope: "turn" }, "paragraph"],
   ["change.undo/block", { op: "change.undo", scope: "block", id: "tb" }, "table"],
+  ["change.undo/session-block", { op: "change.undo", scope: "session", id: "tb" }, "table"],
   ["change.undo/session", { op: "change.undo", scope: "session" }, "paragraph"],
   ["insert", { op: "insert", index: 0, block: { type: "paragraph", text: "Đầu bài" } }, "paragraph"],
   ["move", { op: "move", ids: ["p"], index: 0 }, "paragraph"],
@@ -248,6 +254,7 @@ const PREPARE: Record<string, Array<Record<string, unknown>>> = {
   "list.outdent": [{ op: "list.indent", list: "l", item: 2 }],
   "change.undo/turn": [{ op: "text.set", id: "p", text: "Đổi" }],
   "change.undo/block": [{ op: "table.add_row", table: "tb" }],
+  "change.undo/session-block": [{ op: "table.add_row", table: "tb" }, { op: "table.add_column", table: "tb" }],
   "change.undo/session": [{ op: "text.set", id: "p", text: "Đổi" }],
 };
 
@@ -259,18 +266,19 @@ export async function checkContract(registry: BlockTypeRegistry, list: ContractR
     const store = new EditorStore({ blocks: row.make!() });
     const ctx = { store, registry };
     for (const op of PREPARE[row.id] ?? []) await runAiOps(ctx, [op]);
-    const made = find(store.getState().docs.root.blocks, "t")!;
+    const id = typeof row.command.id === "string" ? row.command.id : "t";
+    const made = find(store.getState().docs.root.blocks, id);
     const before = visibleSignature(store.getState().docs.root.blocks, specs);
     const run = await runAiOps(ctx, [row.command]);
     const result = run.results?.[0];
     if (!result?.ok || !result.changed) { problems.push(`${row.id} = ${JSON.stringify(row.command.value)}: ${result?.code} ${result?.reason}`); continue; }
-    if (row.op !== "block.set") continue;
+    if (row.op !== "block.set" || !made) continue;
     // Ô khối mẫu đã có giá trị (chữ mẫu của khối): trả về giá trị đó; còn lại là đặt về mặc định
     const control = aiControls(registry, made.type).find((c) => c.key === row.command.control)!;
     const was = control.target === "attr" ? made.attrs[control.key] : control.target === "style" ? pathGet(made.attrs.style, control.path!) : undefined;
     const reset = await runAiOps(ctx, [{ ...row.command, value: was ?? null }]);
     if (!reset.results?.[0]?.ok) problems.push(`${row.id} đặt lại: ${reset.results?.[0]?.reason}`);
-    else if (visibleSignature(store.getState().docs.root.blocks, specs) !== before) problems.push(`${row.id}: đặt lại mặc định không về như cũ: ${JSON.stringify(find(store.getState().docs.root.blocks, "t")?.attrs)}`);
+    else if (visibleSignature(store.getState().docs.root.blocks, specs) !== before) problems.push(`${row.id}: đặt lại mặc định không về như cũ: ${JSON.stringify(find(store.getState().docs.root.blocks, id)?.attrs)}`);
   }
   return problems;
 }
