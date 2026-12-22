@@ -8,7 +8,7 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
-import { AI_COMMAND_NAMES, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, textOfBlock } from "./commands";
+import { AI_COMMAND_NAMES, attrNames, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, textOfBlock } from "./commands";
 import { normalizeValue } from "./values";
 import { aiControls, findControl, showsAtOnce } from "./controls";
 import { overwritten, whatChanged, type RanCommand } from "./overwritten";
@@ -296,7 +296,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
         }
         if (COMMON_ATTRS.includes(k) && (typeof v === "string" || v === null)) { out[k] = v || undefined; continue; }
         if (styleAttr(type, k, v, out, priorStyle)) continue;
-        warnings.push(`${type}.${k}: thuộc tính không có`); continue;
+        warnings.push(`${type}.${k}: thuộc tính không có; khối nhận: ${attrNames(registry, type)}`); continue;
       }
       // Ô theo khổ của khối (resp): { base, tablet, mobile } — mỗi khổ kiểm như giá trị thường
       if (isObj(v) && coreControlsFor(type)[k]?.responsive && Object.keys(v).length > 0 && Object.keys(v).every((d) => d === "base" || d === "tablet" || d === "mobile")) {
@@ -314,6 +314,8 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const r = checkAttr(spec, v);
       if ("error" in r) { if (!styleAttr(type, k, v, out, priorStyle)) warnings.push(`${type}.${k}: ${r.error}`); continue; }
       out[k] = r.value;
+      // Số vượt giới hạn được kéo về mức gần nhất: phải nói ra, không thì AI báo là đã đặt đúng số người dùng bảo
+      if (typeof r.value === "number" && Math.abs(Number(v) - r.value) >= 1) warnings.push(`${type}.${k}: ${v} ngoài giới hạn ${spec.min ?? "…"}–${spec.max ?? "…"}, đã đặt ${r.value}`);
     }
     return out;
   };

@@ -26,6 +26,17 @@ import type { AiTreeSpec } from "./run-ops";
  * mục danh sách (store.indentItem…), khối (chèn / xoá / chuyển / nhân bản), chữ, và ô điều khiển của tab Cài đặt / Kiểu dáng / Nâng cao
  * gọi theo nhãn tiếng Việt hoặc khoá. Trình soạn dựng cấu trúc; AI chỉ nói ý. Mỗi lệnh trả kết quả thật (ok / lý do cụ thể).
  */
+/** Ô chữ chính của khối không có thân chữ: tên quen thuộc trước, không có thì ô chữ thường đầu tiên khối khai (khối của plugin đặt tên tuỳ ý). */
+export function mainTextKey(registry: BlockTypeRegistry, type: string): string | undefined {
+  const attributes = registry.get(type)?.attributes ?? {};
+  const plainText = (key: string) => { const s = attributes[key]; return !!s && (s.type ?? "string") === "string" && !s.enum && !s.pattern && (!s.control || ["text", "textarea"].includes(s.control)); };
+  return ["text", "heading", "title", "label", "content", "caption", "summary"].find(plainText)
+    ?? Object.keys(attributes).find((key) => plainText(key) && !/(^|_)(id|class|classname|anchor|icon|color|colour)$|(Id|Class|ClassName|Icon|Color)$/.test(key));
+}
+/** Các ô khối nhận, để lệnh sai được sửa đúng ngay lượt sau. */
+export const attrNames = (registry: BlockTypeRegistry, type: string) =>
+  Object.entries(registry.get(type)?.attributes ?? {}).filter(([, s]) => s.control !== "hidden").map(([k]) => k).slice(0, 40).join(", ") || "—";
+
 export const AI_COMMAND_NAMES = [
   "pattern.insert", "pattern.create", "block.action", "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
   "block.wrap", "block.insert_all", "change.undo", "view", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
@@ -318,7 +329,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         : { type: childType, ...(title && typeof value === "string" ? { title: value } : Array.isArray(value) ? { children: value } : { text: typeof value === "number" ? String(value) : value }) };
     let children: any[] | undefined;
     if (field === "children") {
-      if (!Array.isArray(o.children) || kind !== "container") err(`${here}.children: cần danh sách khối con của khối chứa`);
+      if (kind !== "container") err(`${here}: khối này không chứa khối con; điền chữ vào attrs: ${attrNames(registry, type)}`);
+      if (!Array.isArray(o.children)) err(`${here}.children: cần danh sách khối con của khối chứa`);
       children = o.children;
       // Bảng dựng bằng từng ô: dòng đầu là hàng tiêu đề như khi gửi rows, trừ khi nói rõ là không
       const top = type === "table" && o.header !== false && o.children.length > 1 ? o.children[0] : null;
@@ -364,7 +376,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       err(`${here}.${field}: khối chứa rỗng`);
     if (kind === "text" && text !== undefined) used.add("text");
     if (kind === "atom" && text !== undefined) {
-      const key = ["text", "heading", "title", "label", "content", "caption", "summary"].find((k) => attributes[k] && (attributes[k].type ?? "string") === "string");
+      const key = mainTextKey(registry, type);
       if (key && attrs[key] === undefined) { attrs[key] = text; used.add("text"); }
     }
     if (type === "column" && attrs.width != null) attrs.width = columnWidth(attrs.width) ?? err(`${here}.attrs.width: cần phần trăm từ 0 đến 100`);
@@ -437,7 +449,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
   const writeText = (b: BNode, text: string, label: string, i: number): string => {
     if (kindOf(b.type) === "text") { setInline(b, inlineNodes(text.replace(/\s*\n+\s*/g, " ").trim()), label, i); return b.id; }
-    if (registry.get(b.type)?.attributes?.text && kindOf(b.type) === "atom") { k.ops.set({ id: b.id, attrs: { text } }, i, label); return b.id; }
+    const key = kindOf(b.type) === "atom" ? mainTextKey(registry, b.type) : undefined;
+    if (key) { k.ops.set({ id: b.id, attrs: { [key]: text } }, i, label); return b.id; }
     const t = firstText(b);
     if (t) return writeText(t, text, label, i);
     if (kindOf(b.type) === "container") { const r = k.ops.insert({ parent: b.id, index: 0, block: { type: "paragraph", text } }, i, label); return r.ids[0]; }
@@ -1118,6 +1131,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     "pattern.insert"(o, i, label) {
       const name = fold(str(o.name));
       const matches = registeredPatterns().filter((pattern) => [pattern.name, pattern.title].some((value) => fold(value) === name));
+      if (!matches.length && registry.get(str(o.name))) return (this as unknown as Record<string, (o: any, i: number, label: string) => CommandApplied>)["block.insert"]({ ...o, op: "block.insert", type: str(o.name), name: undefined }, i, label);
       if (matches.length !== 1) err("không tìm thấy một mẫu phù hợp");
       const nodes = patternBlocks(matches[0]);
       if (!nodes.length) err("mẫu này không có khối");

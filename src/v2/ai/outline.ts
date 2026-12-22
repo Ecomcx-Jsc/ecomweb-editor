@@ -2,7 +2,7 @@ import type { BNode } from "../core/model";
 import { kindOf } from "../core/model";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
-import { aiControls, aiStyleFields } from "./commands";
+import { aiControls, aiStyleFields, mainTextKey } from "./commands";
 import { marksAt } from "./groups";
 import { blockActionsFor } from "../../shared/panel-store";
 
@@ -159,7 +159,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
       else if (b.type === "button") text = ` ${q(cut(String(b.attrs.text ?? ""), 60))}${b.attrs.href ? ` → ${b.attrs.href}` : ""}`;
       else if (b.type === "image") text = ` ${String(b.attrs.src ?? "").split("/").pop() ?? ""}${b.attrs.alt ? ` alt=${q(cut(String(b.attrs.alt), 60))}` : ""}`;
       else if (kindOf(b.type) === "atom" && !t) text = " (plugin block)";
-      else if (kindOf(b.type) === "atom") { const s = ["title", "text", "heading", "label", "summary"].map((k) => b.attrs[k]).find((v) => typeof v === "string" && v); if (s) text = ` ${q(cut(String(s), 60))}`; }
+      else if (kindOf(b.type) === "atom") { const s = [mainTextKey(registry, b.type), "title", "text", "heading", "label", "summary"].map((k) => k && b.attrs[k]).find((v) => typeof v === "string" && v); if (s) text = ` ${q(cut(String(s), 60))}`; }
       else if (b.type === "details" && b.attrs.summary) text = ` ${q(cut(String(b.attrs.summary), 60))}`;
       lines.push(`${pad}${sel}${b.id} ${b.type}${extra}${text}${flags(b)}`);
       consider(b, false);
