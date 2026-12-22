@@ -155,7 +155,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   // Lệnh làm một lần thay cho nhiều lệnh nhỏ (AI đọc từ dàn bài, không phải đoán)
   const commandHint = [
     'table.paint {table, by:"cell"|"row"|"column", background:"auto"|colour|[colours], color?, rows?, columns?}',
-    "table.row_height {table, row, height?px}", "table.fill_empty {table, texts?} (only empty cells)",
+    "table.row_height {table, row, height?px}", "table.fill_empty {table, cells:[{row, column, text}]} (only empty cells)",
     "table.insert {table, row?, column?, type, items?|attrs?} (into a cell; default first empty cell)",
     "table.merge {table, columns:[2,3]} merges in every row; table.split {table} splits all",
     "block.insert/block.wrap children: recursive {type,attrs?,text?,children?}; wrap uses {id} leaves. block.insert/block.move inside with at:start/end or before/after. insert/wrap as:name; columns widths:[2,1]",

@@ -1824,11 +1824,28 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           const title = head ? cellText(cellAt(t, 0, c)?.node ?? cell).trim() : "";
           return title ? `${title} mẫu` : "Nội dung mẫu";
         };
-        // Thiếu / thừa chữ thì điền lệch ô (giá vào cột ghi chú): kể tên từng ô trống để AI đưa đủ, đúng thứ tự
-        const nameOf = (cell: BNode) => { const at = cellRect(t, cell.id, cell.id)!; const col = head ? cellText(cellAt(t, 0, at.c0)?.node ?? cell).trim() : ""; return `${col || `cột ${at.c0 + 1}`} của ${short(cellText(cellAt(t, at.r0, 0)?.node ?? cell).trim() || `dòng ${at.r0 + 1}`, 24)}`; };
-        if (texts.length > 1 && texts.length !== empty.length) err(`có ${empty.length} ô trống nhưng texts có ${texts.length} chữ; gửi lại đủ ${empty.length} chữ theo đúng thứ tự: ${empty.slice(0, 24).map(nameOf).join(", ")}`);
-        fill(empty, empty.map((cell, n) => (texts.length ? texts[n % texts.length] : typeof o.text === "string" ? o.text : sample(cell))));
-        return `đã điền ${empty.length} ô trống, ô có chữ giữ nguyên`;
+        const at = (cell: BNode) => cellRect(t, cell.id, cell.id)!;
+        // Bảng chưa bật hàng tiêu đề vẫn hay ghi tên cột ở dòng đầu
+        const colName = (cell: BNode) => (at(cell).r0 ? cellText(cellAt(t, 0, at(cell).c0)?.node ?? cell).trim() : "") || String(at(cell).c0 + 1);
+        const nameOf = (cell: BNode) => `${colName(cell)} của ${short(cellText(cellAt(t, at(cell).r0, 0)?.node ?? cell).trim() || `dòng ${at(cell).r0 + 1}`, 24)}`;
+        const named = empty.slice(0, 40).map(nameOf);
+        const blank = (x: unknown) => typeof x !== "string" && typeof x !== "number" || !String(x).trim();
+        const given = new Map<string, unknown>();
+        for (const c of Array.isArray(o.cells) ? o.cells as Array<Record<string, unknown>> : []) {
+          const id = cellAt(t, rowIndex(t, c.row, -1), colIndex(t, c.column, -1))?.node.id;
+          if (id && !blank(c.text)) given.set(id, c.text);
+        }
+        // Chữ xếp theo thứ tự thì AI hay đếm lệch (giá rơi vào cột ghi chú): bảng nhiều cột trống phải ghi rõ hàng + cột
+        const oneColumn = new Set(empty.map((c) => at(c).c0)).size === 1;
+        if (texts.length && !texts.some(blank) && (texts.length === 1 || oneColumn && texts.length === empty.length)) empty.forEach((c, n) => given.set(c.id, texts[n % texts.length]));
+        else if (!blank(o.text)) empty.forEach((c) => { if (!given.has(c.id)) given.set(c.id, o.text); });
+        const missing = empty.filter((c) => !given.has(c.id));
+        if (missing.length && empty.length <= 40)
+          err(`gửi lại kèm cells, điền text thật cho đủ các ô: ${JSON.stringify(missing.map((c) => ({ row: at(c).r0 + 1, column: colName(c), text: "" })))} (${missing.map(nameOf).join(", ")})`);
+        const wrote = empty.map((cell) => given.get(cell.id) ?? sample(cell));
+        fill(empty, wrote);
+        const now = named.map((n, k) => `${n} = “${short(String(wrote[k]), 30)}”`).join(", ");
+        return `đã điền ${empty.length} ô trống, ô có chữ giữ nguyên: ${now}`;
       });
     },
     "table.insert"(o, i, label) {

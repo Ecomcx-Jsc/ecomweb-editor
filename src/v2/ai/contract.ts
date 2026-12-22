@@ -195,7 +195,7 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["table.paint/cells", { op: "table.paint", table: "tb", cells: ["c11", "c12"], background: ["#ffffff"] }, "table"],
   ["table.paint", { op: "table.paint", table: "tb", by: "cell", background: "auto" }, "table"],
   ["table.row_height", { op: "table.row_height", table: "tb", row: 2 }, "table"],
-  ["table.fill_empty", { op: "table.fill_empty", table: "tb" }, "table"],
+  ["table.fill_empty", { op: "table.fill_empty", table: "tb", text: "Mẫu" }, "table"],
   ["table.insert", { op: "table.insert", table: "tb", type: "bulletList", items: ["Một"] }, "table"],
   ["list.add_item", { op: "list.add_item", list: "l", text: "Bốn" }, "bulletList"],
   ["list.remove_item", { op: "list.remove_item", list: "l", item: 1 }, "bulletList"],

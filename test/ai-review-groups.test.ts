@@ -124,7 +124,16 @@ test("điền ô trống: số chữ không khớp số ô thì báo tên từng
   const t0 = table(); t0.content![1].content![1] = blank("e1"); t0.content![2].content![1] = blank("e2"); t0.content!.push(box("r3", "tableRow", [box("c30", "tableCell", [P("p30", "Trà đá")]), blank("e3")]));
   const t = setup([t0]);
   const bad = await runAiOps({ store: t.store, registry }, [{ op: "table.fill_empty", table: "tb", texts: ["a", "b"] }], {}, t.session);
-  assert.match(bad.results![0].reason!, /3 ô trống.*Giá của Phở bò, Giá của Bún chả, Giá của Trà đá/);
+  assert.match(bad.results![0].reason!, /Giá của Phở bò, Giá của Bún chả, Giá của Trà đá/);
+  for (const op of [{}, { texts: ["1", "", "3"] }]) {
+    const r = await runAiOps({ store: t.store, registry }, [{ op: "table.fill_empty", table: "tb", ...op }], {}, t.session);
+    assert.match(r.results![0].reason!, /Giá của Phở bò/);
+  }
   await t.run("m", { op: "table.fill_empty", table: "tb", texts: ["65.000 ₫", "55.000 ₫", "5.000 ₫"] });
   assert.equal(inlineText(t.B("e3").content![0].inline!), "5.000 ₫");
+  const v = setup([t0]); // ghi rõ hàng + cột: gửi lộn thứ tự vẫn vào đúng ô
+  await v.run("m", { op: "table.fill_empty", table: "tb", cells: [{ row: "Trà đá", column: "Giá", text: "5" }, { row: 2, column: 2, text: "65" }, { row: 3, column: "Giá", text: 55 }] });
+  assert.deepEqual(["e1", "e2", "e3"].map((id) => inlineText(v.B(id).content![0].inline!)), ["65", "55", "5"]);
+  const u = setup([t0]), done = await runAiOps({ store: u.store, registry }, [{ op: "table.fill_empty", table: "tb", texts: ["1", "2", "3"] }], {}, u.session);
+  assert.match(done.results![0].note!, /Giá của Trà đá = “3”/);
 });

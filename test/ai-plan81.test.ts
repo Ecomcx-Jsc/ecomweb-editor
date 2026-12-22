@@ -218,7 +218,7 @@ test("t14-t16: chỉ điền ô trống; trả lại dữ liệu trước khi ch
   const before = JSON.stringify(B("tb"));
   const texts = () => B("tb").content!.flatMap((row) => row.content!.map((c) => inlineText(c.content![0].inline)));
   const old = texts();
-  ok(await run({ op: "table.fill_empty", table: "tb" }));
+  ok(await run({ op: "table.fill_empty", table: "tb", text: "mẫu" }));
   texts().forEach((t, i) => { if (old[i]) assert.equal(t, old[i]); else assert.ok(t.length > 0, `ô ${i} còn trống`); });
   assert.equal((B("c10p").attrs.style as any).color.text, "#e53935");
   ok(await run({ op: "change.undo", scope: "block", id: "tb" }));
