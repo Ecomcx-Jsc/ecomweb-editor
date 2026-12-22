@@ -118,6 +118,7 @@ const T: Task[] = [
   { name: "khối plugin: đổi ô theo nhãn", cmds: [{ op: "block.set", id: "promo", control: "Tiêu đề khuyến mãi", value: "Giảm 20%" }, { op: "block.set", id: "promo", control: "Giọng", value: "loud" }], check: (s, r) => { ok(r, 1); assert.equal(B(s, "promo").attrs.heading, "Giảm 20%"); assert.equal(B(s, "promo").attrs.tone, "loud"); } },
   { name: "khối plugin: chèn", cmds: [{ op: "block.insert", after: "p4", type: "Khuyến mãi", attrs: { heading: "Mua 1 tặng 1" } }], check: (s) => { const b = s.getState().docs.root.blocks.at(-1)!; assert.equal(b.type, "shopx/promo"); assert.equal(b.attrs.heading, "Mua 1 tặng 1"); } },
   { name: "đổi đoạn thành tiêu đề", cmds: [{ op: "block.transform", id: "p4", to: "heading" }], check: (s) => assert.equal(s.getState().docs.root.blocks.at(-1)!.type, "heading") },
+  { name: "danh sách biểu tượng: chèn đoạn vào trong = thêm mục", cmds: [{ op: "block.insert", type: "paragraph", text: "Thanh toán thẻ", parent: "icl", to: "end" }], check: (s, r) => { ok(r); assert.equal((B(s, "icl").attrs.items as any[]).at(-1).text, "Thanh toán thẻ"); assert.equal(B(s, "icl").content?.length ?? 0, 0); } },
   { name: "danh sách biểu tượng: thêm mục", cmds: [{ op: "list.add_item", list: "icl", text: "Thanh toán thẻ" }], check: (s) => assert.equal((B(s, "icl").attrs.items as any[]).at(-1).text, "Thanh toán thẻ") },
   { name: "màu thương hiệu", cmds: [{ op: "block.set", id: "h1", control: "Màu chữ", value: "màu thương hiệu" }], check: (s) => assert.equal((B(s, "h1").attrs.style as any).color.text, "#1a597b") },
   { name: "màu sai → lý do cụ thể → sửa", cmds: [{ op: "block.set", id: "p1", control: "Màu chữ", value: "lấp lánh" }], retry: [{ op: "block.set", id: "p1", control: "Màu chữ", value: "#7cb342" }], check: (s, r, r2) => { fails(r, /không phải màu/); ok(r2!); } },
@@ -150,6 +151,7 @@ const T: Task[] = [
     check: (s, r) => { ok(r); const d = B(s, "cols").attrs.columnsDirection as any; assert.equal(d?.mobile, "column"); assert.equal(d?.base, undefined); } },
   { name: "mở khoá (inner null) trên khối không có con", cmds: [{ op: "block.lock", id: "p1", move: true, remove: true }, { op: "block.lock", id: "p1", move: false, remove: false, inner: null }],
     check: (s, r) => { ok(r, 0); ok(r, 1); assert.equal(B(s, "p1").attrs.lock, undefined); } },
+  { name: "căn chữ chỉ máy tính: dùng ô Kiểu dáng theo khổ, khổ nhỏ căn trái", cmds: [{ op: "block.set", id: "p1", control: "textAlign", value: "center", device: "desktop" }], check: (s, r) => { ok(r); assert.deepEqual((B(s, "p1").attrs.style as any)?.textAlign, { base: "center", tablet: "left", mobile: "left" }); } },
   { name: "chỉ máy tính, chưa có giá trị cũ: khổ nhỏ về trung tính (không kế thừa)", cmds: [{ op: "block.set", id: "p1", control: "textMaxWidth", value: "720px", device: "desktop" }], check: (s, r) => { ok(r); assert.deepEqual(B(s, "p1").attrs.textMaxWidth, { base: "720px", tablet: "none", mobile: "none" }); } },
   { name: "căn chữ chỉ trên máy tính → ô Kiểu dáng theo khổ", cmds: [{ op: "block.set", id: "p1", control: "textAlign", value: "center", device: "desktop" }], check: (s, r) => { ok(r); assert.deepEqual((B(s, "p1").attrs.style as any)?.textAlign, { base: "center", tablet: "left", mobile: "left" }); } },
   { name: "đệm viết tắt kiểu CSS → 4 cạnh", cmds: [{ op: "block.set", id: "p1", control: "padding", value: "0 0 16px 0" }], check: (s, r) => { ok(r); assert.match(JSON.stringify(B(s, "p1").attrs), /"top":"0","right":"0","bottom":"16px","left":"0"/); } },
@@ -424,6 +426,13 @@ test("dàn bài liệt kê hành động plugin trong menu khối", async () => 
   registerBlockAction({ id: "shopx/hl", label: "Đánh dấu nổi bật", blocks: ["paragraph"], run: () => {} });
   try { assert.match(aiOutline(store, registry, { lang: "vi" }), /MENU ACTIONS[^\n]*Đánh dấu nổi bật=shopx\/hl \(paragraph\)/); }
   finally { unregisterBlockAction("shopx/hl"); }
+});
+
+test("table.mark không ô nào khớp: báo lỗi kèm giá trị thật, không ok", async () => {
+  const { ctx } = setup();
+  const r = await runAiOps(ctx, [{ op: "table.mark", table: "t", column: "Giá", rules: [{ op: "gt", value: 900000, marks: { color: "red" } }] }]);
+  assert.equal(r.results?.[0]?.ok, false);
+  assert.match(String(r.results?.[0]?.reason), /chưa đổi gì/);
 });
 
 test("table.mark theo dòng chỉ tô ô của dòng đó", async () => {
