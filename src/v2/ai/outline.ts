@@ -151,7 +151,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     "table.row_height {table, row, height?px}", "table.fill_empty {table, texts?} (only empty cells)",
     "table.insert {table, row?, column?, type, items?|attrs?} (into a cell; default first empty cell)",
     "table.merge {table, columns:[2,3]} merges in every row; table.split {table} splits all",
-    'block.wrap {block:"columns", columns:[[idsLeft],[idsRight]], after?|before?} moves existing blocks into columns',
+    "block.insert/block.wrap children: recursive {type,attrs?,text?,children?}; wrap uses {id} leaves. block.insert/block.move inside with at:start/end or before/after. insert/wrap as:name; columns widths:[2,1]",
     "block.insert_all {after?} one of every block type with sample content",
     'change.undo {scope:"turn"|"block"|"session", id?} restores exactly (block = before its last AI edit; session = entire article since this chat began, only if requested)',
     "list.set_item {list, item, icon?, color?, textColor?} converts flat lists when setting an icon",

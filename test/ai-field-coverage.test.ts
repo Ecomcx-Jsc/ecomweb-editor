@@ -69,6 +69,7 @@ test("phủ tính năng: ô của Inspector, ô riêng của khối và từng p
     if (t.supports?.style !== false) {
       const groups = styleGroups(t.name, t) as Set<string>;
       for (const id of STYLE_FIELD_IDS) {
+        if (t.name === "column" && id === "grow") continue; // Width is stored on the column and rendered by its row.
         const group = Object.keys(GROUP).find((g) => GROUP[g].includes(id));
         if (group ? !groups.has(group) : CONTAINER_ONLY.has(id) && t.kind !== "container") continue;
         if (id === "gradient" && !groups.has("color") && !groups.has("background")) continue;

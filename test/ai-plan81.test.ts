@@ -12,10 +12,11 @@ import { ICON_LIBRARY } from "@ecomcx/ecomweb-content/icon-library";
 import { EditorStore } from "../src/v2/core/store";
 import { labelsV2 } from "../src/v2/labels";
 import { blockControls } from "../src/shared/panel-store";
-import { AiSession, runAiOps } from "../src/v2/ai/run-ops";
+import { AiSession, revertChange, runAiOps } from "../src/v2/ai/run-ops";
 import { aiOutline } from "../src/v2/ai/outline";
 import { changeRows } from "../src/v2/ai/describe";
 import { buildSection } from "../src/v2/ai/build";
+import { layoutSignature } from "../src/v2/ai/effective";
 
 /**
  * Ca nghiệm thu plan 81 (plans/81/ca-nghiem-thu.json) phía trình soạn: "AI giả" gửi lệnh một mô hình tốt sẽ gửi;
@@ -601,4 +602,132 @@ test("cột ghi tên loại khối thành đúng khối; chữ thường vẫn l
   await run({ op: "block.insert", type: "columns", after: "p", columns: [["bulletList"], ["image"], ["Giới thiệu"]] } as any);
   const cols = store.getState().docs.root.blocks.at(-1)!;
   assert.deepEqual(cols.content!.map((c) => c.content![0].type), ["bulletList", "image", "paragraph"]);
+});
+
+test("recursive aliases share the block tree across tabs, table cells, accordions and lists", async () => {
+  const { run, top } = setup();
+  const result = await run({ op: "block.insert", type: "tabs", tabs: [{ title: "Trà", children: [
+    { type: "table", children: [{ type: "tableRow", children: [{ type: "tableCell", children: [
+      { type: "accordion", items: [{ title: "Có trà?", children: [{ type: "bulletList", items: [
+        { children: [{ type: "paragraph", text: "Có" }, { type: "orderedList", items: ["Trà đào"] }] },
+      ] }] }] },
+    ] }] }] },
+  ] }] });
+  ok(result);
+  const tab = top().at(-1)!.content![0];
+  assert.equal(tab.attrs.title, "Trà");
+  const details = tab.content![0].content![0].content![0].content![0].content![0];
+  assert.equal(details.attrs.summary, "Có trà?");
+  const nested = details.content![0].content![0].content![1];
+  assert.equal(nested.type, "orderedList");
+  assert.equal(inlineText(nested.content![0].content![0].inline), "Trà đào");
+});
+
+test("discarded tree fields have a path; invalid or empty content fails without insertion", async () => {
+  const { run, top } = setup();
+  const result = await run({ op: "block.insert", type: "group", children: [
+    { type: "group", children: [{ type: "paragraph", text: "Nội dung", invented: true, attrs: { mystery: "x" } }] },
+  ] });
+  ok(result);
+  assert.match(result.results[0].warnings!.join(" "), /group\.children\[0\]\.children\[0\].*invented.*mystery/);
+  const size = top().length;
+  const invalid = await run(
+    { op: "block.insert", type: "tabs", columns: [["Nội dung"]] },
+    { op: "block.insert", type: "tabs", children: [{ type: "paragraph", text: "Sai con" }] },
+    { op: "block.insert", type: "group", text: "Nội dung", children: [] },
+    { op: "block.insert", type: "group", children: [{ type: "column", text: "Sai cha" }] },
+    { op: "block.insert", type: "image", children: [{ type: "paragraph", text: "Sai cha" }] },
+  );
+  assert.ok(invalid.results.every((receipt) => !receipt.ok));
+  assert.equal(top().length, size);
+});
+
+test("inside anchors and same-run aliases use the new containers while retaining moved blocks", async () => {
+  const { run, B, top, store } = setup();
+  const result = await run(
+    { op: "block.wrap", block: { type: "group", children: [{ type: "group", children: [{ id: "p1" }] }] }, as: "frame" },
+    { op: "block.set", id: "frame", control: "color.background", value: "#eeeeee" },
+    { op: "block.insert", type: "columns", inside: "frame", at: "start", widths: [30, 70], as: "row" },
+    { op: "block.move", id: "img", inside: "frame", before: "row" },
+  );
+  ok(result);
+  const frame = B(result.results[0].ids![0]);
+  assert.deepEqual(frame.content!.map((child) => child.type), ["image", "columns", "group"]);
+  assert.equal(frame.content![2].content![0].id, "p1");
+  assert.match(JSON.stringify(frame.attrs.style), /#eeeeee/);
+  assert.deepEqual(frame.content![1].content!.map((child) => child.attrs.width), [30, 70]);
+  assert.ok(!top().some((child) => child.id === "img" || child.id === "p1"));
+  const before = JSON.stringify(store.getState().docs.root.blocks);
+  const invalid = await run({ op: "block.move", id: "img", inside: frame.id, after: "p2" });
+  assert.equal(invalid.results[0].ok, false);
+  assert.equal(JSON.stringify(store.getState().docs.root.blocks), before);
+  assert.equal((await run({ op: "block.set", id: "frame", control: "radius", value: "8px" })).results[0].ok, false);
+});
+
+test("column controls store real percentages and compare the entire row in the picture", async () => {
+  const { store, run, B } = setup([wrap("row", "columns", {}, [wrap("left", "column", {}, []), wrap("right", "column", {}, [])])]);
+  ok(await run({ op: "block.set", id: "left", control: "width", value: "30%" }));
+  assert.equal(B("left").attrs.width, 30);
+  ok(await run({ op: "block.set", id: "row", control: "widths", value: [2, 1] }));
+  assert.equal(B("left").attrs.width, 100 * (2 / 3));
+  assert.equal(B("right").attrs.width, 100 * (1 / 3));
+  const touched: string[][] = [];
+  const result = await runAiOps({ store, registry, picture: async (ids) => { touched.push(ids); return "unchanged"; } },
+    [{ op: "block.set", id: "left", control: "width", value: 45 }]);
+  assert.deepEqual(touched, [["row", "left", "right"], ["row", "left", "right"]]);
+  assert.equal(result.results[0].changed, false);
+  assert.equal(B("left").attrs.width, 100 * (2 / 3));
+  for (const control of ["style.width", "grow"]) assert.equal((await run({ op: "block.set", id: "left", control, value: 2 })).results[0].ok, false);
+});
+
+test("image display width accepts percentages and px; color values cannot replace a button label", async () => {
+  const { run, B } = setup();
+  ok(await run({ op: "block.set", id: "img", control: "width", value: "60%" }));
+  assert.equal(B("img").attrs.imageWidth, "60%");
+  assert.equal(B("img").attrs.width, undefined);
+  ok(await run({ op: "block.set", id: "img", control: "intrinsicWidth", value: 600 }));
+  ok(await run({ op: "block.set", id: "img", control: "width", value: "50%" }));
+  assert.equal(B("img").attrs.width, 600);
+  assert.match(controlsCss(blockControls(), "image", B("img").attrs)!.css, /width: 50%!important/);
+
+  ok(await run({ op: "block.set", id: "img", control: "imageWidth", value: "180px" }));
+  assert.equal(B("img").attrs.imageWidth, "180px");
+  const paint = await run({ op: "block.set", id: "bt", control: "text", value: "white" });
+  assert.match(paint.results[0].reason!, /color\.text/);
+  assert.equal(B("bt").attrs.text, "Đặt bàn");
+  ok(await run({ op: "text.set", id: "bt", text: "white" }));
+  assert.equal(B("bt").attrs.text, "white");
+});
+
+test("editor outline describes nested children, inside, named aliases and row widths", () => {
+  const { store } = setup();
+  const outline = aiOutline(store, registry);
+  for (const token of ["children", "inside", "as:name", "widths"]) assert.ok(outline.includes(token));
+});
+
+test("layout signature distinguishes position and size changes on unpainted child boxes", () => {
+  let left = 5, width = 30;
+  const rect = (left: number, width: number) => ({ left, top: 0, width, height: 10 });
+  const child = { getClientRects: () => [rect(left, width)], getBoundingClientRect: () => rect(left, width) };
+  const root = {
+    querySelectorAll: () => [child], getClientRects: () => [rect(0, 100)], getBoundingClientRect: () => rect(0, 100),
+    ownerDocument: { documentElement: { getBoundingClientRect: () => rect(0, 100) } },
+  } as unknown as Element;
+  const original = layoutSignature(root);
+  left = 10;
+  assert.notEqual(layoutSignature(root), original);
+  left = 5;
+  width = 40;
+  assert.notEqual(layoutSignature(root), original);
+});
+
+test("discarding a new wrapper returns existing children with their latest content", async () => {
+  const { run, store, top, B } = setup();
+  const result = await run({ op: "block.wrap", block: "group", ids: ["p1", "p2"] });
+  ok(result);
+  ok(await run({ op: "text.set", id: "p1", text: "Edited inside the wrapper" }));
+  const wrapper = result.changes.find((change) => change.blockId === result.results[0].ids![0])!;
+  assert.ok(revertChange({ store, registry }, wrapper));
+  assert.deepEqual(top().slice(0, 4).map((b) => b.id), ["h", "p1", "p2", "q"]);
+  assert.equal(inlineText(B("p1").inline), "Edited inside the wrapper");
 });

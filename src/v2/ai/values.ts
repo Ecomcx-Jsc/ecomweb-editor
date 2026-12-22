@@ -75,6 +75,17 @@ const CLEAR = new Set(["", "mac dinh", "default", "bo", "xoa", "reset", "theo th
 // Chỉ chuỗi rỗng hoặc đúng từ "mặc định / bỏ…" mới là xoá — "+", "!=", "," là giá trị thật
 export const isClear = (v: unknown) => v === null || v === undefined || (typeof v === "string" && (!v.trim() || (!!fold(v) && CLEAR.has(fold(v)))));
 
+export function columnWidth(raw: unknown): number | undefined {
+  const value = typeof raw === "number" || typeof raw === "string" ? Number(String(raw).trim().replace(/%$/, "")) : NaN;
+  return Number.isFinite(value) && value >= 1 && value <= 100 ? value : undefined;
+}
+
+export function isColorValue(raw: unknown, brand: Record<string, string>): boolean {
+  if (typeof raw !== "string") return false;
+  const value = raw.trim();
+  return COLOR_RE.test(value) || THEME_COLOR.test(value) || !!colorStrict(fold(value), brand);
+}
+
 export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string, string> = {}): { value: unknown } | { error: string } {
   if (isClear(raw)) return { value: undefined };
   const s = typeof raw === "string" ? raw.trim() : raw;

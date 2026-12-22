@@ -2,15 +2,15 @@ import { coreControlsFor, isSafeUrl, normalizeStyle, scopeCustomCss, withDevice,
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { cloneBlock, kindOf, makeBlock, type BNode } from "../core/model";
 import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, topLevelOrdered } from "../core/ops";
-import { canContain } from "../core/structure";
+import { canContain, leavesItem, ruleOf } from "../core/structure";
 import { inlineNodes } from "../core/markdown";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
-import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets } from "./commands";
+import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias } from "./commands";
 import { aiControls, findControl, showsAtOnce } from "./controls";
-import { coveredBy, visibleSignature } from "./effective";
+import { coveredBy, layoutSignature, visibleSignature } from "./effective";
 import { CSS_PROPS } from "./fields";
 import { renderedSignature, settled, forceOverTheme, themeOverride } from "../canvas/rendered";
 import { aiHistory, revertBlock, revertEdit, revertTurn, snapshot, type AiEdit } from "./history";
@@ -34,7 +34,8 @@ function alreadyShows(blockEl: ((id: string) => HTMLElement | null) | undefined,
  * Bộ chạy thao tác khối do AI đề xuất (plan 72). Mỗi op đi đúng đường người dùng đi: ops.ts + store.commit, kiểm theo registry
  * (cha / con, thuộc tính, supports, khoá). Op sai → bỏ + báo, op khác vẫn chạy. Cả đợt = MỘT bước hoàn tác.
  */
-export interface AiBlockSpec { type: string; attrs?: Record<string, unknown>; text?: string; children?: AiBlockSpec[] }
+export interface AiBlockSpec { type: string; attrs?: Record<string, unknown>; text?: string; children?: AiTreeSpec[]; ref?: never }
+export type AiTreeSpec = AiBlockSpec | { ref: string; type?: never; children?: never; attrs?: never; text?: never };
 type Base = { label?: string };
 export type AiOp = Base & (
   | { op: "insert"; parent?: string | null; index?: number; block: AiBlockSpec }
@@ -69,6 +70,8 @@ export interface AiChange {
   before?: BNode;
   /** Vị trí gốc (di chuyển / xoá). */
   from?: { parentId: string | null; index: number; prevId: string | null; nextId: string | null };
+  /** Khối cũ được đưa vào vỏ vừa chèn, cần trả lại khi bỏ vỏ. */
+  wrapped?: Array<{ id: string; from: NonNullable<AiChange["from"]> }>;
   /** Tên các thuộc tính đổi (để mở đúng ô / tab). */
   keys: string[];
   status: "pending" | "kept" | "discarded";
@@ -87,6 +90,7 @@ export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry;
 export interface AiApplied {
   ids: string[];
   partialReason?: string;
+  previousId?: string;
   kind: AiChangeKind;
   /** Khối chữ vừa chèn / sửa: chữ đầy đủ để chạy chữ. */
   typeText?: boolean;
@@ -189,20 +193,40 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   const typeOf = (b: BNode) => registry.get(b.type);
   const attrSpecs = (b: BNode) => registry.get(b.type)?.attributes;
 
+  const acceptsChild = (parent: string | null, type: string): boolean => {
+    if (!canContain(parent, type) || leavesItem(parent, type) || (parent && kindOf(parent) !== "container")) return false;
+    if (!parent || ruleOf(parent)?.allowedChildren) return true;
+    // A single registered, hidden core child dedicated to this container defines its item slots.
+    const dedicated = registry.all().filter((candidate) => candidate.source !== "plugin"
+      && candidate.structure?.parents?.length === 1 && candidate.structure.parents[0] === parent);
+    return dedicated.length !== 1 || !dedicated[0].hidden || dedicated[0].name === type;
+  };
+
   /** Dựng khối từ mô tả (đệ quy), kiểm cha / con + thuộc tính. */
-  const build = (spec: AiBlockSpec, parentType: string | null, warnings: string[]): BNode => {
+  const build = (spec: AiTreeSpec, parentType: string | null, warnings: string[], existing?: (id: string) => BNode, path = spec?.type ?? "block"): BNode => {
+    const accepts = (type: string) => acceptsChild(parentType, type);
+    if (spec?.ref !== undefined) {
+      if (!existing) return err(`${path}: không dùng được tham chiếu khối`);
+      const node = existing(spec.ref);
+      if (!accepts(node.type)) err(`${path}: ${node.type} không đặt được trong ${parentType ?? "trang"}`);
+      return node;
+    }
     if (!isObj(spec) || typeof spec.type !== "string") err("thiếu loại khối");
     const t = registry.get(spec.type);
     if (!t) err(`khối "${spec.type}" không có`);
-    if (t!.hidden && !canContain(parentType, spec.type)) err(`khối "${spec.type}" không đặt được ở đây`);
-    if (!canContain(parentType, spec.type)) err(`khối "${spec.type}" không đặt được trong "${parentType ?? "trang"}"`);
-    const attrs = cleanAttrs(spec.type, spec.attrs ?? {}, warnings);
+    if (!accepts(spec.type)) err(`${path}: khối "${spec.type}" không đặt được trong "${parentType ?? "trang"}"`);
+    for (const key of Object.keys(spec)) if (!["type", "attrs", "text", "children"].includes(key)) warnings.push(`${path}.${key}: trường không dùng được`);
+    const localWarnings: string[] = [];
+    const attrs = cleanAttrs(spec.type, spec.attrs ?? {}, localWarnings);
+    warnings.push(...localWarnings.map((warning) => path === spec.type ? warning : `${path}: ${warning}`));
     let node = registry.create(spec.type, attrs);
     node = { ...node, attrs: { ...node.attrs, ...attrs } };
     const kind = kindOf(spec.type);
     if (kind === "text" && typeof spec.text === "string") node = { ...node, inline: inlineOf(spec.text) };
-    if (spec.children?.length && (kind === "container")) {
-      node = { ...node, content: spec.children.map((c) => build(c, spec.type, warnings)) };
+    if (spec.text !== undefined && (kind !== "text" || typeof spec.text !== "string")) err(`${path}.text: khối này không nhận chữ trực tiếp`);
+    if (spec.children !== undefined) {
+      if (!Array.isArray(spec.children) || kind !== "container") err(`${path}.children: cần danh sách khối con của khối chứa`);
+      node = { ...node, content: spec.children.map((c, i) => build(c, spec.type, warnings, existing, `${path}.children[${i}]`)) };
     }
     return node;
   };
@@ -277,10 +301,26 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     const checkPattern = (node: BNode, parent: string | null): boolean => !!registry.get(node.type)
       && canContain(parent, node.type) && (node.content ?? []).every((child) => checkPattern(child, node.type));
     if (pattern && !pattern.every((node) => checkPattern(node, parentType))) err("mẫu có khối không khả dụng tại vị trí này");
-    const nodes = pattern ?? [build(o.block, parentType, warnings)];
+    const moves = new Map<string, ReturnType<typeof siblingsInfo>>();
+    const existing = o.allowRefs ? (id: string) => {
+      const loc = editable(id, true);
+      if (loc.docId !== docId || !store.canMove(id) || !store.canRemove(id)) err("khối không chuyển được hoặc đang khoá", "locked");
+      if (moves.has(id)) err("mỗi khối chỉ được xuất hiện một lần trong cây");
+      if (parentId === id || (parentId && docOf(parentId).ancestors.includes(id))) err("không thể bọc khối vào chính nó");
+      moves.set(id, siblingsInfo(id));
+      return loc.block;
+    } : undefined;
+    const nodes = pattern ?? [build(o.block, parentType, warnings, existing)];
+    const moved = [...moves.keys()];
+    if (moved.some((id) => docOf(id).ancestors.some((ancestor) => moves.has(ancestor)))) err("cây chứa cả khối cha và khối con của nó");
     const doc = store.getState().docs[docId];
-    commit(docId, insertBlocks(doc.blocks, parentId, index, nodes));
-    for (const node of nodes) record({ kind: "insert", blockId: node.id, docId, label, opIndex: i }, i);
+    const insertionIndex = index - [...moves.values()].filter((old) => old.parentId === parentId && old.index < index).length;
+    commit(docId, insertBlocks(removeBlocks(doc.blocks, moved), parentId, insertionIndex, nodes));
+    const wrapped = moves.size ? flatten(doc.blocks).flatMap(({ id }) => {
+      const from = moves.get(id);
+      return from ? [{ id, from }] : [];
+    }) : undefined;
+    for (const node of nodes) record({ kind: "insert", blockId: node.id, docId, label, opIndex: i, wrapped }, i);
     return { ids: nodes.map((node) => node.id), kind: "insert", typeText: !pattern && kindOf(nodes[0].type) === "text" && !!nodes[0].inline?.length, parentId, index, warnings };
   };
 
@@ -297,7 +337,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (parentId) {
         const p = docOf(parentId);
         if (p.docId !== first.docId) err("không chuyển giữa các tài liệu");
-        if (!canContain(p.block.type, first.block.type) || !ids.every((id) => canContain(p.block.type, docOf(id).block.type))) err("khối con không hợp lệ với khối cha");
+        if (!ids.every((id) => acceptsChild(p.block.type, docOf(id).block.type))) err("khối con không hợp lệ với khối cha");
       } else if (!ids.every((id) => canContain(null, docOf(id).block.type))) err("khối không đặt được ở cấp trang");
       for (const id of ids) if (!store.canMove(id)) err("khối đang khoá: không cho di chuyển");
       const leaving = ids.some((id) => (docOf(id).parent?.id ?? null) !== parentId);
@@ -573,8 +613,17 @@ export function revertChange(ctx: AiRunContext, ch: AiChange): boolean {
   if (!doc) return false;
   let blocks = doc.blocks;
   if (ch.kind === "insert") {
-    if (!findBlock(blocks, ch.blockId)) return true;
+    const inserted = findBlock(blocks, ch.blockId);
+    if (!inserted) return true;
+    const wrapped = (ch.wrapped ?? []).flatMap(({ id, from }) => {
+      const live = findBlock(inserted.block.content ?? [], id)?.block;
+      return live ? [{ live, from }] : [];
+    });
     blocks = removeBlocks(blocks, [ch.blockId]);
+    for (const { live, from } of wrapped) {
+      const dest = placeFrom(blocks, from);
+      blocks = insertBlocks(blocks, dest.parentId, dest.index, [live]);
+    }
   } else if (ch.kind === "move" && ch.from) {
     if (!findBlock(blocks, ch.blockId)) return false;
     const dest = placeFrom(blocks, ch.from);
@@ -644,22 +693,35 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const edits: AiEdit[] = [];
   const start = total > 1 ? JSON.stringify(snapshot(store)) : undefined;
   const transformed = new Map<string, string>();
+  const aliases = new Map<string, string>();
+  let lastMade: string | undefined;
   const currentTurn = { run, revision: opts.revision, edits, undone: new Set<string>() };
   let restored = false;
   const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks, (type) => ctx.registry.get(type)?.attributes)}`).join("\n");
   // Có khung soạn thật thì hỏi trang, không đoán từ dữ liệu (SiteBuilder chạy không khung soạn → chỉ còn cách đoán)
   const elements = (ids: string[]) => ids.map((id) => ctx.ui?.blockEl?.(id) as HTMLElement | null).filter((el): el is HTMLElement => !!el);
-  const picture = async (ids: string[], drawn: boolean) => {
-    if (ctx.picture) return ctx.picture(ids);
+  const picture = async (ids: string[], drawn: boolean, layout: boolean) => {
+    const scope = layout ? [...new Set(ids.flatMap((id) => {
+      const loc = store.locate(id);
+      const root = loc?.parent?.type === "columns" ? loc.parent : loc?.block;
+      return root ? flatten([root]).map((block) => block.id) : [];
+    }))] : ids;
+    if (!scope.length) return null;
+    if (ctx.picture) return ctx.picture(scope);
     const els = elements(ids);
     if (!els.length) return null; // khối trống vẽ ra "" vẫn là đã nhìn thấy trang
     if (drawn) await settled(els[0]);
-    return elements(ids).map((el) => renderedSignature(el)).join("\n\n");
+    return elements(scope).map((el) => [renderedSignature(el), layoutSignature(el)].join("\n")).join("\n\n");
   };
+  const columnLayout = (c: Record<string, unknown>, ids: string[]) => c.op === "block.set" && ids.some((id) => {
+    const type = store.block(id)?.type;
+    return type === "column" || type === "columns" ? ["width", "widths", "columnsDirection", "order"].includes(String(c.control ?? c.key)) : false;
+  });
   /** Ô phải thấy ngay ở khổ đang xem. */
   const mustShow = (c: Record<string, unknown>, ids: string[]) => {
     if (c.op !== "block.set" || c.value === null || (c.device && c.device !== "all" && c.device !== (ctx.ui?.device ?? "desktop"))) return false;
     const type = store.block(ids[0])?.type, state = typeof c.state === "string" ? c.state : undefined;
+    if (columnLayout(c, ids)) return true;
     const found = type ? findControl(aiControls(ctx.registry, type, ctx.labels?.lang), String(c.control ?? c.key ?? ""), state) : { error: "" };
     return !("error" in found) && showsAtOnce(found, state);
   };
@@ -724,6 +786,12 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       if (!op) { skip("thao tác không hợp lệ"); continue; }
       const blockSet = String(op.op) === "block.set";
       const command = op as unknown as Record<string, unknown>;
+      if (command.as !== undefined && (!["block.insert", "block.wrap"].includes(op.op) || !validCommandAlias(command.as)
+          || aliases.has(command.as) || store.locate(command.as))) {
+        skip("as cần một tên mới cho block.insert hoặc block.wrap", "invalid_value");
+        continue;
+      }
+      resolveCommandRefs(command, aliases, lastMade);
       if (blockSet || ["text.set", "text.replace", "text.image", "mark.apply"].includes(op.op)) {
         const retarget = (id: unknown) => typeof id === "string" ? transformed.get(id) ?? id : id;
         if (command.id !== undefined) command.id = retarget(command.id);
@@ -755,7 +823,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       try {
         let res: AiApplied | null;
         const act = op as unknown as Record<string, unknown>, targets = commandTargets(act);
-        const pictureBefore = await picture(targets, false);
+        const layout = columnLayout(act, targets);
+        const pictureBefore = await picture(targets, false, layout);
         const run = () => {
           const before = snapshot(store), sig = visibleNow();
           try { return runner.apply(op!, i); } finally { edit = { before: edit?.before ?? before, after: snapshot(store) }; seen ||= visibleNow() !== sig; }
@@ -768,13 +837,13 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           let theme: string | null = null; // đọc khi kiểu mới còn trên trang, trước khi gỡ
           let changed = TRUSTED.has(name) || seen || (HIDDEN_EFFECT.has(name) && dataChanged), unseen = false;
           if (pictureBefore !== null && dataChanged && (!changed || mustShow(act, targets))) {
-            let same = await picture(targets, true) === pictureBefore;
+            let same = await picture(targets, true, layout) === pictureBefore;
             // Theme đè: ép đúng thuộc tính đó ở đúng khối đó rồi xem lại
             if (same && ctx.ui?.blockEl) {
               const beaten = targets.flatMap((id) => forceOverTheme(store, id, ctx.ui.blockEl(id)));
               if (beaten.length) {
                 edit = { before: edit!.before, after: snapshot(store) };
-                same = await picture(targets, true) === pictureBefore;
+                same = await picture(targets, true, layout) === pictureBefore;
                 if (!same) res.note = [res.note, `đã ép mạnh hơn giao diện (theme) đang đặt “${beaten[0]}”`].filter(Boolean).join("; ");
               }
             }
@@ -809,6 +878,10 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           }
           if (name === "block.transform" && typeof command.id === "string" && res.ids[0] && res.ids[0] !== command.id)
             transformed.set(command.id, res.ids[0]);
+          if (res.ids[0] && res.kind === "insert") {
+            lastMade = res.previousId ?? res.ids[0];
+            if (typeof command.as === "string") aliases.set(command.as, res.ids[0]);
+          }
           applied++;
           if (done && dataChanged) edits.push(done);
           const partial = typeof res.partialReason === "string" ? res.partialReason : undefined;

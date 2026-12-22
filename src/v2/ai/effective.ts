@@ -97,3 +97,13 @@ export function coveredBy(style: unknown, path: string): string | null {
   if (CSS_PROPS[path]?.some((p) => props.has(p))) return `CSS riêng của khối (customCss) đang đặt ${CSS_PROPS[path].find((p) => props.has(p))}`;
   return null;
 }
+
+/** Khung không tô nền vẫn có hình học, kể cả khi các khối con đều trống. */
+export function layoutSignature(el: Element): string {
+  const origin = el.ownerDocument.documentElement.getBoundingClientRect();
+  return [el, ...el.querySelectorAll("[data-ecx-block]")].map((node) => {
+    if (!node.getClientRects().length) return "-";
+    const r = node.getBoundingClientRect();
+    return [r.left - origin.left, r.top - origin.top, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(",");
+  }).join(";");
+}
