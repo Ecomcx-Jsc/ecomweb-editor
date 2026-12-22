@@ -78,6 +78,9 @@ const sampleOf = (spec: any): unknown => {
   }
 };
 
+/** Lệnh được nhận: đã làm, hoặc không có gì để đổi (giá trị mẫu trùng mặc định / dữ liệu không hiện trên trang). */
+const accepted = (r: { results?: Array<{ ok: boolean; code?: string }> }) => { const x = r.results?.[0]; return !!x && (x.ok || x.code === "no_change" || x.code === "covered"); };
+
 test("duyệt mọi khối trong registry: thuộc tính, biến thể, bố cục, đổi loại, gắn dữ liệu đều đặt được bằng op", async () => {
   const problems: string[] = [];
   let blocks = 0;
@@ -102,18 +105,18 @@ test("duyệt mọi khối trong registry: thuộc tính, biến thể, bố c�
       if (v === undefined) continue;
       const store = new EditorStore({ blocks: mount() });
       const r = await runAiOps({ store, registry }, [{ op: "set", id: "t", attrs: { [k]: v } }]);
-      if (r.applied !== 1) problems.push(`${t.name}.${k}: ${r.skipped[0]?.reason}`);
+      if (!accepted(r)) problems.push(`${t.name}.${k}: ${r.skipped[0]?.reason}`);
     }
     // 2) biến thể có attrs, bố cục
     for (const v of t.variations ?? []) if (v.attrs) {
       const store = new EditorStore({ blocks: mount() });
       const r = await runAiOps({ store, registry }, [{ op: "variation", id: "t", name: v.name }]);
-      if (r.applied !== 1) problems.push(`${t.name} biến thể ${v.name}: ${r.skipped[0]?.reason}`);
+      if (!accepted(r)) problems.push(`${t.name} biến thể ${v.name}: ${r.skipped[0]?.reason}`);
     }
     for (const l of t.layouts ?? []) {
       const store = new EditorStore({ blocks: mount() });
       const r = await runAiOps({ store, registry }, [{ op: "layout", id: "t", name: l.id }]);
-      if (r.applied !== 1) problems.push(`${t.name} bố cục ${l.id}: ${r.skipped[0]?.reason}`);
+      if (!accepted(r)) problems.push(`${t.name} bố cục ${l.id}: ${r.skipped[0]?.reason}`);
     }
     // 3) đổi loại: op phải nhận (không được báo "không đổi … thành")
     for (const tr of t.transforms ?? []) {
@@ -125,19 +128,19 @@ test("duyệt mọi khối trong registry: thuộc tính, biến thể, bố c�
     for (const attr of (t.bindable ?? CORE_BINDABLE[t.name] ?? [])) {
       const store = new EditorStore({ blocks: mount() });
       const r = await runAiOps({ store, registry }, [{ op: "bind", id: "t", attr, source: "core/post", args: { field: "title" } }]);
-      if (r.applied !== 1) problems.push(`${t.name} gắn ${attr}: ${r.skipped[0]?.reason}`);
+      if (!accepted(r)) problems.push(`${t.name} gắn ${attr}: ${r.skipped[0]?.reason}`);
     }
     // 5) Kiểu dáng + kiểu khối + anchor / className
     if (t.supports?.style !== false && !t.hidden) {
       const store = new EditorStore({ blocks: mount() });
       const r = await runAiOps({ store, registry }, [{ op: "style", id: "t", parts: { "color.text": "#112233" } }]);
-      if (r.applied !== 1) problems.push(`${t.name} style: ${r.skipped[0]?.reason}`);
+      if (!accepted(r)) problems.push(`${t.name} style: ${r.skipped[0]?.reason}`);
     }
     // 6) chèn được ở cấp trang hoặc trong cha hợp lệ
     if (!t.hidden && !t.templateOnly && !t.structure?.parents) {
       const store = new EditorStore({ blocks: [] });
       const r = await runAiOps({ store, registry }, [{ op: "insert", block: { type: t.name } }]);
-      if (r.applied !== 1) problems.push(`${t.name} chèn: ${r.skipped[0]?.reason}`);
+      if (!accepted(r)) problems.push(`${t.name} chèn: ${r.skipped[0]?.reason}`);
     }
     void kindOf;
   }
@@ -201,7 +204,7 @@ test("điều khiển mới của khối plugin xuất hiện và thực thi qua
   const node = plugins.create(definition.name);
   const store = new EditorStore({ blocks: [node] });
   const controls = aiControls(plugins, definition.name);
-  assert.deepEqual(controls.filter((field) => field.target === "attr").map((field) => field.key), Object.keys(definition.attributes!));
+  assert.deepEqual(controls.filter((field) => field.target === "attr" && !["anchor", "className"].includes(field.key)).map((field) => field.key), Object.keys(definition.attributes!));
   const run = await runAiOps({ store, registry: plugins }, [
     { op: "block.set", id: node.id, control: "Ưu đãi", value: "Giảm 20%" },
     { op: "block.set", id: node.id, control: "Tông", value: "Mát" },

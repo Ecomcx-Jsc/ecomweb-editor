@@ -9,6 +9,8 @@ import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets } from "./commands";
+import { coveredBy, visibleSignature } from "./effective";
+import { aiHistory, restoreSnapshot, revertBlock, revertTurn, snapshot, type Snapshot } from "./history";
 
 /** Điều khiển nằm ở tab Kiểu dáng: chữ, màu, nền, viền (+ hover); còn lại (khoảng cách, bố cục, biến đổi, dính, chuyển động, ẩn hiện…) ở tab Nâng cao. Theo khoá đầu tiên. */
 const STYLE_TAB_HEADS = new Set(["fontFamily", "fontSize", "lineHeight", "letterSpacing", "fontWeight", "fontStyle", "textDecoration", "textTransform", "textAlign", "textShadow", "writingMode", "textGradient", "textIconColor", "textIconSize", "textIconGap", "textStrokeWidth", "textStrokeColor", "textBlend", "color", "link", "gradient", "background", "border", "radius", "shadow", "hover"]);
@@ -62,9 +64,9 @@ export interface AiChange {
 
 export interface AiStepEvent { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string }
 /** Kết quả thật của từng op / lệnh (trả lại cho AI trong cùng vòng). */
-export interface AiOpResult { index: number; ok: boolean; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number }
+export interface AiOpResult { index: number; ok: boolean; /** Mã lý do khi không được: no_change, covered, unsupported_field, invalid_value, nothing_to_undo, failed. */ code?: string; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number; /** Bài có đổi nhìn thấy được không. */ changed: boolean }
 export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[]; results?: AiOpResult[] }
-export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false }
+export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false; /** Mã cuộc chat: đổi mã → mốc "về ban đầu" mới. */ conversation?: string }
 export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string>; /** Lưu khối thành mẫu (như menu khối → Tạo mẫu: mở hộp đặt tên của ứng dụng). */ createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null> }
 
 /** Kết quả áp một op (cho hiệu ứng). */
@@ -148,7 +150,7 @@ const inlineOf = (md: string): RichNode[] => inlineNodes(md.replace(/\s*\n+\s*/g
 export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   const { store, registry } = ctx;
   let seq = 0;
-  const err = (reason: string): never => { throw new Error(reason); };
+  const err = (reason: string, code?: string): never => { throw Object.assign(new Error(reason), code ? { code } : {}); };
 
   const docOf = (id: string) => { const loc = store.locate(id); return loc ?? err("không tìm thấy khối"); };
   const editable = (id: string, structural: boolean) => {
@@ -593,6 +595,11 @@ function placeFrom(blocks: BNode[], from: NonNullable<AiChange["from"]>): { pare
   return { parentId: from.parentId, index: Math.min(from.index, len) };
 }
 
+/** Lệnh chỉ đổi dữ liệu không hiện trên trang (tên khối, khoá) — vẫn là đã làm. */
+const HIDDEN_EFFECT = new Set(["block.rename", "block.lock"]);
+/** Lệnh làm việc ngoài bài (mở hộp tạo mẫu, hành động của plugin chạy nền): không đo được ở đây. */
+const TRUSTED = new Set(["pattern.create", "block.action"]);
+
 /** Đã đổi loại: đổi id khối → dấu lề theo id mới. */
 export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOptions = {}, session = new AiSession()): Promise<AiRunResult & { session: AiSession }> {
   const { store } = ctx;
@@ -607,6 +614,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   if (!session.changes.length) session.mark = mark;
   const run = ++session.runs;
   let applied = 0, aborted = false;
+  const history = aiHistory(store, opts.conversation);
+  let turnBefore: Snapshot | null = null;
+  const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks)}`).join("\n");
   const results: AiOpResult[] = [];
   fx?.begin?.(total, session, opts.signal);
   let current = { index: 0, label: "" };
@@ -615,26 +625,45 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     for (let i = 0; i < total; i++) {
       if (opts.signal?.aborted) { aborted = true; break; }
       if (fx?.gate && (await fx.gate()) === "stop") { aborted = true; break; }
-      // "Thôi / để lại / như cũ" ngay sau một lượt AI sửa: trả lại đúng các thay đổi còn chờ duyệt của lần chạy trước (như bấm Bỏ từng chỗ)
+      // "Thôi / như cũ / về ban đầu": trả đúng bản chụp (theo lượt, theo khối, hoặc cả cuộc chat)
       const raw = list[i] as Record<string, unknown> | null;
       if (raw && typeof raw === "object" && (raw.op === "change.undo" || raw.cmd === "change.undo")) {
         const label = typeof raw.label === "string" ? raw.label : "Hoàn tác thay đổi trước";
-        const earlier = session.pending.filter((c) => (c.run ?? 0) < run);
-        const last = Math.max(0, ...earlier.map((c) => c.run ?? 0));
-        const undo = (raw.all === true ? earlier : earlier.filter((c) => (c.run ?? 0) === last)).reverse();
-        if (!undo.length) { session.skipped.push({ index: i, label, reason: "không còn thay đổi nào của AI để trả lại" }); results.push({ index: i, ok: false, reason: "không còn thay đổi đang chờ duyệt để trả lại (đã giữ hoặc đã bỏ) — đặt lại đúng giá trị cũ (EARLIER VALUES) bằng lệnh thường" }); continue; }
-        const done = undo.filter((c) => revertChange(ctx, c));
-        for (const c of done) c.status = "discarded";
-        session.changes = session.changes.filter((c) => !done.includes(c));
-        if (!done.length) { results.push({ index: i, ok: false, reason: "khối đã bị sửa tiếp nên không trả lại được" }); continue; }
+        const scope = raw.scope === "block" || raw.scope === "session" || raw.scope === "turn" ? raw.scope : raw.all === true ? "session" : typeof raw.id === "string" ? "block" : "turn";
+        const fail = (code: string, reason: string) => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, changed: false, code, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
+        const before = visibleNow();
+        let note = "";
+        let gone: (c: AiChange) => boolean = () => true;
+        if (scope === "session") {
+          restoreSnapshot(store, history.origin);
+          history.turns = [];
+          note = "đã trả cả bài về đúng như lúc bắt đầu cuộc chat";
+        } else if (scope === "block") {
+          const id = typeof raw.id === "string" ? raw.id : "";
+          if (!id) { fail("failed", "thiếu id khối cần trả lại"); continue; }
+          if (!revertBlock(store, history, id)) { fail("nothing_to_undo", "không có lần sửa nào của AI ở khối này để trả lại"); continue; }
+          note = "đã trả khối về đúng như trước lần sửa gần nhất";
+          gone = (c) => c.blockId === id;
+        } else {
+          const turn = history.turns.pop();
+          if (!turn) { fail("nothing_to_undo", "không có lượt sửa nào của AI trong cuộc chat này để trả lại"); continue; }
+          revertTurn(store, turn);
+          note = "đã trả lại đúng các thay đổi của lượt sửa trước";
+          gone = (c) => c.run === turn.run;
+        }
+        if (visibleNow() === before) { fail("no_change", "bài đang đúng như vậy rồi, không có gì để trả lại"); continue; }
+        const undone = session.changes.filter(gone);
+        for (const c of undone) c.status = "discarded";
+        session.changes = session.changes.filter((c) => !undone.includes(c));
         applied++;
-        results.push({ index: i, ok: true, note: `đã trả lại ${done.length} thay đổi: ${[...new Set(done.map((c) => c.label))].join("; ")}`, ids: done.map((c) => c.blockId) });
+        results.push({ index: i, ok: true, changed: true, note, ids: undone.map((c) => c.blockId) });
+        opts.onStep?.({ index: i, total, label, status: "done" });
         session.emit();
         continue;
       }
       let op = runner.normalize(list[i]);
       const label = (isObj(list[i]) && typeof (list[i] as { label?: unknown }).label === "string" ? (list[i] as { label: string }).label : undefined) || (ctx.labels?.lang === "en" ? "Edit block" : "Chỉnh sửa khối");
-      const skip = (reason: string) => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
+      const skip = (reason: string, code = "failed") => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, changed: false, code, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
       if (!op) { skip("thao tác không hợp lệ"); continue; }
       const blockSet = String(op.op) === "block.set";
       if (blockSet) {
@@ -655,26 +684,50 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       try { runner.preflight(op); } catch (e) { skip((e as Error).message || "lỗi"); continue; }
       current = { index: i, label };
       opts.onStep?.({ index: i, total, label, status: "doing" });
+      // Mỗi lệnh chạy trên bản chụp: lỗi hoặc không đổi gì nhìn thấy → trả bài và dấu duyệt về như trước lệnh
+      const before = snapshot(store);
+      const beforeSig = visibleNow();
+      const marks = session.changes.map((c) => ({ ...c, keys: [...c.keys] }));
+      const rollback = () => { restoreSnapshot(store, before); session.changes = marks; };
       try {
         let res: AiApplied | null;
         const run = () => runner.apply(op, i);
         res = fx ? await fx.perform(op, i, total, () => { try { return run(); } catch (e) { throw e; } }, { store }) : run();
         if (res) {
-          applied++;
+          const name = String(op.op);
+          const dataChanged = JSON.stringify(snapshot(store)) !== JSON.stringify(before);
+          const changed = TRUSTED.has(name) || visibleNow() !== beforeSig || (HIDDEN_EFFECT.has(name) && dataChanged);
           if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
+          if (!changed) {
+            const o = op as unknown as Record<string, unknown>;
+            const target = typeof o.id === "string" ? store.block(o.id) : (o.ids as string[] | undefined)?.map((id) => store.block(id)).find(Boolean);
+            const field = res.keys?.[0] === "style" ? res.keys[1] : undefined;
+            const cover = dataChanged && field ? coveredBy(target?.attrs.style, field) : null;
+            rollback();
+            const why = cover ?? (dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
+            const reason = [why, res.note].filter(Boolean).join(" — ");
+            session.skipped.push({ index: i, label, reason });
+            results.push({ index: i, ok: false, changed: false, code: dataChanged ? "covered" : "no_change", reason, ...(res.warnings?.length ? { warnings: res.warnings } : {}) });
+            opts.onStep?.({ index: i, total, label, status: "skipped", reason });
+            continue;
+          }
+          applied++;
+          turnBefore ??= before;
           const partial = typeof res.partialReason === "string" ? res.partialReason : undefined;
-          results.push({ index: i, ok: partial === undefined, ...(partial ? { reason: partial } : {}), ...(blockSet ? { appliedCount: res.ids.length } : {}), ...(res.note ? { note: res.note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
+          results.push({ index: i, ok: partial === undefined, changed: true, ...(partial ? { code: "failed", reason: partial } : {}), ...(blockSet ? { appliedCount: res.ids.length } : {}), ...(res.note ? { note: res.note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
           opts.onStep?.({ index: i, total, label, status: "done" });
         }
         else skip("bỏ qua");
       } catch (e) {
-        skip((e as Error).message || "lỗi");
+        rollback();
+        skip((e as Error).message || "lỗi", (e as { code?: string }).code);
       }
     }
   } finally {
     if (fx) fx.onPausedChange = null;
     fx?.end?.();
     store.collapseHistory(mark);
+    if (turnBefore) history.turns.push({ run, before: turnBefore, after: snapshot(store), undone: new Set() });
     session.emit();
   }
   return { applied, skipped: session.skipped, changes: session.changes, aborted, warnings, results, session };

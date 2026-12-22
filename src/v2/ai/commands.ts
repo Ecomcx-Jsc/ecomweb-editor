@@ -1,5 +1,4 @@
-import { coreControlsFor, isSafeUrl, TEXT_SIZES, TEXT_TRANSFORMS, type BlockAttrSpec, type RichNode } from "@ecomcx/ecomweb-content";
-import { messages } from "../../i18n";
+import { isSafeUrl, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
 import { kindOf, makeBlock, type BNode } from "../core/model";
 import { patternBlocks, registeredPatterns } from "../core/patterns";
 import { blockActionsFor } from "../../shared/panel-store";
@@ -8,8 +7,10 @@ import { canContain } from "../core/structure";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { addColumn, addRow, canMerge, canSplit, cellAt, cellRect, cellsInRect, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, splitCell, tableSize, toggleHeaderRow } from "../core/tables";
-import { hintOf, hintText, optionLabel } from "../ui/attr-hints";
-import { RESPONSIVE, pathGet } from "../ui/device-style";
+import { pathGet, pathSet } from "../ui/device-style";
+import { aiControls, findControl, type AiControl } from "./controls";
+import { COMPANIONS, COVERED_BY, HOMES } from "./fields";
+import { DEVICE_WORDS, GRADIENT_RE, fold as foldText, isClear, isObjLike, normalizeValue, str } from "./values";
 import { Transform } from "prosemirror-transform";
 import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
 import { inlineNodes } from "../core/markdown";
@@ -26,245 +27,16 @@ export const AI_COMMAND_NAMES = [
   "list.add_item", "list.remove_item", "list.set_item", "list.indent", "list.outdent",
 ] as const;
 
-// ---------------------------------------------------------------- ô điều khiển
-export type AiControlKind = "color" | "length" | "enum" | "number" | "boolean" | "text" | "url" | "devices";
-export interface AiControl { key: string; label: string; kind: AiControlKind; options?: string[]; optionLabels?: Record<string, string | undefined>; perDevice?: boolean; state?: string; tab: "settings" | "style" | "advanced"; target: "attr" | "style" }
+export { aiControls, aiStyleFields, type AiControl, type AiControlKind } from "./controls";
+export { colorFromWords, normalizeValue, isClear } from "./values";
 
-/** Trường Kiểu dáng chung (tab Kiểu dáng / Nâng cao của mọi khối có Kiểu dáng): khoá đường dẫn trong style + nhãn. */
-const STYLE_FIELDS: Array<[string, string, string, AiControlKind, string[]?]> = [
-  ["color.text", "Màu chữ", "Text colour", "color"], ["color.background", "Màu nền", "Background colour", "color"],
-  ["fontSize", "Cỡ chữ", "Font size", "length"], ["fontWeight", "Độ đậm chữ", "Font weight", "enum", ["300", "400", "500", "600", "700", "800", "900"]],
-  ["fontFamily", "Phông chữ", "Font", "enum", ["body", "heading", "mono"]], ["fontStyle", "Chữ nghiêng", "Italic", "enum", ["normal", "italic"]],
-  ["lineHeight", "Giãn dòng", "Line height", "number"], ["letterSpacing", "Giãn chữ", "Letter spacing", "length"],
-  ["textAlign", "Căn chữ", "Text align", "enum", ["left", "center", "right", "justify"]],
-  ["textTransform", "Chữ hoa / thường", "Letter case", "enum", ["none", "uppercase", "lowercase", "capitalize"]],
-  ["textDecoration", "Gạch chữ", "Text decoration", "enum", ["none", "underline", "line-through"]],
-  ["link.color", "Màu liên kết", "Link colour", "color"],
-  ["border.width", "Độ dày viền", "Border width", "length"], ["border.style", "Kiểu viền", "Border style", "enum", ["solid", "dashed", "dotted"]],
-  ["border.color", "Màu viền", "Border colour", "color"], ["radius", "Bo góc", "Corner radius", "length"],
-  ["shadow", "Đổ bóng", "Shadow", "enum", ["none", "sm", "md", "lg", "xl"]],
-  ["padding", "Khoảng đệm trong", "Padding", "length"], ["margin", "Khoảng cách ngoài", "Margin", "length"],
-  ["width", "Chiều rộng", "Width", "length"], ["maxWidth", "Rộng tối đa", "Max width", "length"], ["minHeight", "Cao tối thiểu", "Min height", "length"],
-  ["gap", "Khoảng cách giữa các khối con", "Gap", "length"],
-  ["hide", "Ẩn trên khổ", "Hide on", "devices"], ["customCss", "CSS riêng", "Custom CSS", "text"],
-];
-const HOVER_FIELDS = new Set(["color.text", "color.background", "border.color", "shadow"]);
-const ADVANCED_FIELDS = new Set(["padding", "margin", "width", "maxWidth", "minHeight", "gap", "hide", "customCss"]);
-/** Thuộc tính sửa ở chỗ khác / dữ liệu kỹ thuật (như attr-form). */
-const SKIP_ATTRS = new Set(["style", "blockStyle", "bindings", "lock", "templateLock", "metadata", "mediaId", "srcset", "webpSrcset", "images", "links", "colwidth", "colspan", "rowspan", "_v", "id", "items"]);
+const fold = (v: string) => foldText(v);
 
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-
-/** Ô dùng được của một loại khối, theo đúng nguồn của Inspector: thuộc tính block.json, coreControlsFor, trường Kiểu dáng. */
-export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi"): AiControl[] {
-  const t = registry.get(type);
-  if (!t) return [];
-  const en = !lang.startsWith("vi");
-  const styleLabels = ((messages("blockStyle", lang) as Record<string, unknown>).attr ?? {}) as Record<string, string>;
-  const attrLabels = messages("attrs", lang) as Record<string, unknown>;
-  const core = coreControlsFor(type);
-  const out: AiControl[] = [];
-  for (const [key, spec] of Object.entries(t.attributes ?? {}) as Array<[string, BlockAttrSpec]>) {
-    if (SKIP_ATTRS.has(key) || spec.type === "json") continue;
-    const c = core[key];
-    if (!c && spec.control === "hidden") continue;
-    const hint = hintOf(type, key);
-    const label = hintText(hint, "label", lang) || (c && styleLabels[key]) || (spec.label && !spec.label.startsWith("%") ? spec.label : undefined) || str(attrLabels[key]) || key;
-    let kind: AiControlKind;
-    if (c) kind = c.type === "color" ? "color" : c.type === "length" ? "length" : c.type === "enum" ? "enum" : c.type === "number" ? "number" : c.type === "boolean" ? "boolean" : "text";
-    else kind = spec.enum ? "enum" : spec.type === "boolean" ? "boolean" : spec.type === "number" || spec.type === "integer" ? "number" : spec.type === "url" ? "url" : /Color$|Bg$/.test(key) ? "color" : "text";
-    const options = c?.type === "enum" ? c.options?.map((o) => (typeof o === "string" ? o : o.value)) : spec.enum?.map(String);
-    const optionLabels = c?.type === "enum"
-      ? Object.fromEntries((c.options ?? []).filter((o) => typeof o !== "string").map((o) => [o.value, o.label]))
-      : Object.fromEntries((options ?? []).map((o, i) => [o, spec.enumLabels?.[i] ?? optionLabel(hint, o, lang)]));
-    out.push({ key, label, kind, ...(options?.length ? { options, optionLabels } : {}), ...(c?.responsive ? { perDevice: true } : {}), ...(c?.state ? { state: c.state } : {}),
-      tab: c ? (c.tab === "settings" ? "settings" : "style") : "settings", target: "attr" });
-  }
-  // Hàng cột: hướng xếp theo khổ (Inspector › Bố cục) — "xếp dọc 1 cột trên điện thoại" = column + device mobile
-  if (type === "columns" && !out.some((c) => c.key === "columnsDirection"))
-    out.push({ key: "columnsDirection", label: en ? "Direction (stack columns)" : "Hướng xếp (xếp dọc các cột)", kind: "enum", options: ["row", "column", "column-reverse"],
-      optionLabels: en ? { row: "Side by side", column: "Stacked", "column-reverse": "Stacked, reversed" } : { row: "Cạnh nhau", column: "Xếp dọc", "column-reverse": "Xếp dọc, đảo thứ tự" },
-      perDevice: true, tab: "settings", target: "attr" });
-  if (t.supports?.style !== false) {
-    for (const [key, vi, enLabel, kind, options] of STYLE_FIELDS)
-      out.push({ key, label: en ? enLabel : vi, kind, ...(options ? { options } : {}), ...(RESPONSIVE.has(key) ? { perDevice: true } : {}), tab: ADVANCED_FIELDS.has(key) ? "advanced" : "style", target: "style" });
-  }
-  return out;
-}
-
-/** Trường Kiểu dáng chung (một lần trong dàn bài): nhãn=khoá. */
-export function aiStyleFields(lang = "vi") {
-  const en = !lang.startsWith("vi");
-  return STYLE_FIELDS.map(([key, vi, enLabel, kind]) => ({ key, label: en ? enLabel : vi, kind, perDevice: RESPONSIVE.has(key), hover: HOVER_FIELDS.has(key) }));
-}
-
-function findControl(list: AiControl[], name: string, state?: string): AiControl | { error: string } {
-  const exact = list.filter((c) => c.key === name || c.key.toLowerCase() === name.toLowerCase());
-  // Nhãn đủ trước (ô có ngoặc trong nhãn), rồi mới tới nhãn bỏ phần trong ngoặc
-  const full = fold(name);
-  const byFull = exact.length ? exact : list.filter((c) => fold(c.label) === full);
-  const want = fold(name.replace(/\(.*?\)/g, ""));
-  const byLabel = byFull.length ? byFull : list.filter((c) => fold(c.label) === want);
-  const loose = byLabel.length ? byLabel : want.length > 2 ? list.filter((c) => fold(c.label).includes(want) || want.includes(fold(c.label))) : [];
-  if (!loose.length) return { error: `khối này không có ô “${name}”` };
-  const pick = loose.filter((c) => (state === "hover" ? c.state === "hover" : !c.state));
-  const pool = pick.length ? pick : loose;
-  // Cùng nhãn ở ô riêng của khối và ở Kiểu dáng chung: ô riêng thắng (như Inspector đặt ô riêng lên đầu)
-  const own = pool.filter((c) => c.target === "attr");
-  const final = own.length === 1 ? own : pool;
-  if (final.length > 1 && !exact.length) return { error: `“${name}” trùng nhiều ô: ${final.slice(0, 5).map((c) => `${c.label} (${c.key})`).join(", ")} — dùng khoá` };
-  return final[0];
-}
-
-// ---------------------------------------------------------------- chuẩn hoá giá trị
-const COLOR_WORDS: Record<string, string> = {
-  "do dam": "#b71c1c", "do tuoi": "#e53935", do: "#e53935", red: "#e53935", "dark red": "#b71c1c", cam: "#fb8c00", orange: "#fb8c00",
-  vang: "#fdd835", yellow: "#fdd835", "vang kem": "#fff8e1", "xanh la dam": "#2e7d32", "xanh la cay": "#43a047", "xanh la": "#43a047", green: "#43a047", "dark green": "#2e7d32",
-  "xanh duong dam": "#0d47a1", "xanh dam": "#0d47a1", "xanh navy": "#1a237e", navy: "#1a237e", "xanh duong nhat": "#90caf9", "xanh nhat": "#90caf9", "xanh duong": "#1e88e5", "xanh da troi": "#4fc3f7", "xanh ngoc": "#26a69a", xanh: "#1e88e5",
-  blue: "#1e88e5", "dark blue": "#0d47a1", "light blue": "#90caf9", teal: "#26a69a", tim: "#8e24aa", purple: "#8e24aa", hong: "#ec407a", pink: "#ec407a",
-  nau: "#6d4c41", brown: "#6d4c41", "xam nhat": "#e0e0e0", "xam dam": "#424242", xam: "#9e9e9e", gray: "#9e9e9e", grey: "#9e9e9e", "light gray": "#e0e0e0", "dark gray": "#424242",
-  den: "#000000", black: "#000000", trang: "#ffffff", white: "#ffffff", be: "#f5f5dc", beige: "#f5f5dc", kem: "#fffdd0",
-  // "nhạt" của từng họ màu = tông pastel dịu (hợp làm nền), không phải tên CSS chói (lightgreen #90ee90)
-  "xanh la nhat": "#c8e6c9", "xanh la cay nhat": "#c8e6c9", "xanh luc nhat": "#c8e6c9", "light green": "#c8e6c9", "pale green": "#c8e6c9", "pastel green": "#c8e6c9",
-  "hong nhat": "#f8bbd0", "light pink": "#f8bbd0", "pastel pink": "#f8bbd0", "do nhat": "#ffcdd2", "light red": "#ffcdd2",
-  "vang nhat": "#fff9c4", "light yellow": "#fff9c4", "cam nhat": "#ffe0b2", "light orange": "#ffe0b2",
-  "tim nhat": "#e1bee7", "light purple": "#e1bee7", "nau nhat": "#d7ccc8", "light brown": "#d7ccc8",
-};
-/** Tên màu CSS (tiếng Anh, viết liền) — mô hình hay gửi "light sky blue", "lightgreen". */
-const CSS_COLORS: Record<string, string> = {
-  aliceblue: "#f0f8ff", antiquewhite: "#faebd7", aqua: "#00ffff", aquamarine: "#7fffd4", azure: "#f0ffff", beige: "#f5f5dc", bisque: "#ffe4c4", black: "#000000",
-  blanchedalmond: "#ffebcd", blue: "#1e88e5", blueviolet: "#8a2be2", brown: "#a52a2a", burlywood: "#deb887", cadetblue: "#5f9ea0", chartreuse: "#7fff00", chocolate: "#d2691e",
-  coral: "#ff7f50", cornflowerblue: "#6495ed", cornsilk: "#fff8dc", crimson: "#dc143c", cyan: "#00ffff", darkblue: "#00008b", darkcyan: "#008b8b", darkgoldenrod: "#b8860b",
-  darkgray: "#a9a9a9", darkgreen: "#006400", darkgrey: "#a9a9a9", darkkhaki: "#bdb76b", darkmagenta: "#8b008b", darkolivegreen: "#556b2f", darkorange: "#ff8c00", darkorchid: "#9932cc",
-  darkred: "#8b0000", darksalmon: "#e9967a", darkseagreen: "#8fbc8f", darkslateblue: "#483d8b", darkslategray: "#2f4f4f", darkturquoise: "#00ced1", darkviolet: "#9400d3", deeppink: "#ff1493",
-  deepskyblue: "#00bfff", dimgray: "#696969", dodgerblue: "#1e90ff", firebrick: "#b22222", floralwhite: "#fffaf0", forestgreen: "#228b22", fuchsia: "#ff00ff", gainsboro: "#dcdcdc",
-  ghostwhite: "#f8f8ff", gold: "#ffd700", goldenrod: "#daa520", gray: "#9e9e9e", grey: "#9e9e9e", green: "#43a047", greenyellow: "#adff2f", honeydew: "#f0fff0", hotpink: "#ff69b4",
-  indianred: "#cd5c5c", indigo: "#4b0082", ivory: "#fffff0", khaki: "#f0e68c", lavender: "#e6e6fa", lavenderblush: "#fff0f5", lawngreen: "#7cfc00", lemonchiffon: "#fffacd",
-  lightblue: "#add8e6", lightcoral: "#f08080", lightcyan: "#e0ffff", lightgoldenrodyellow: "#fafad2", lightgray: "#d3d3d3", lightgreen: "#90ee90", lightgrey: "#d3d3d3", lightpink: "#ffb6c1",
-  lightsalmon: "#ffa07a", lightseagreen: "#20b2aa", lightskyblue: "#87cefa", lightslategray: "#778899", lightsteelblue: "#b0c4de", lightyellow: "#ffffe0", lime: "#00ff00", limegreen: "#32cd32",
-  linen: "#faf0e6", magenta: "#ff00ff", maroon: "#800000", mediumaquamarine: "#66cdaa", mediumblue: "#0000cd", mediumorchid: "#ba55d3", mediumpurple: "#9370db", mediumseagreen: "#3cb371",
-  mediumslateblue: "#7b68ee", mediumspringgreen: "#00fa9a", mediumturquoise: "#48d1cc", mediumvioletred: "#c71585", midnightblue: "#191970", mintcream: "#f5fffa", mistyrose: "#ffe4e1",
-  moccasin: "#ffe4b5", navajowhite: "#ffdead", navy: "#1a237e", oldlace: "#fdf5e6", olive: "#808000", olivedrab: "#6b8e23", orange: "#fb8c00", orangered: "#ff4500", orchid: "#da70d6",
-  palegoldenrod: "#eee8aa", palegreen: "#98fb98", paleturquoise: "#afeeee", palevioletred: "#db7093", papayawhip: "#ffefd5", peachpuff: "#ffdab9", peru: "#cd853f", pink: "#ec407a",
-  plum: "#dda0dd", powderblue: "#b0e0e6", purple: "#8e24aa", rebeccapurple: "#663399", red: "#e53935", rosybrown: "#bc8f8f", royalblue: "#4169e1", saddlebrown: "#8b4513", salmon: "#fa8072",
-  sandybrown: "#f4a460", seagreen: "#2e8b57", seashell: "#fff5ee", sienna: "#a0522d", silver: "#c0c0c0", skyblue: "#87ceeb", slateblue: "#6a5acd", slategray: "#708090", snow: "#fffafa",
-  springgreen: "#00ff7f", steelblue: "#4682b4", tan: "#d2b48c", teal: "#26a69a", thistle: "#d8bfd8", tomato: "#ff6347", turquoise: "#40e0d0", violet: "#ee82ee", wheat: "#f5deb3",
-  white: "#ffffff", whitesmoke: "#f5f5f5", yellow: "#fdd835", yellowgreen: "#9acd32", mint: "#98ff98", cream: "#fffdd0", peach: "#ffdab9", sky: "#87ceeb",
-};
-/** Họ màu tiếng Việt (đã bỏ dấu) → mã gốc; ghép được với nhạt/đậm/tươi. */
-const VI_BASES: Array<[RegExp, string]> = [
-  [/\bxanh (la|la cay|la ma|non|chuoi|com|le)\b/, "#43a047"], [/\bxanh (reu|oliu)\b/, "#6b8e23"], [/\bxanh (ngoc|mint|bac ha)\b/, "#26a69a"],
-  [/\bxanh (troi|da troi|bau troi)\b/, "#4fc3f7"], [/\bxanh (bien|lam|duong|nuoc bien|coban)\b/, "#1e88e5"], [/\bxanh (navy|than)\b/, "#1a237e"], [/\bxanh\b/, "#1e88e5"],
-  [/\bdo (do|tuoi|cam)\b/, "#e53935"], [/\bdo (man|ruou|bordeaux|do)\b/, "#8b0000"], [/\bdo\b/, "#e53935"], [/\b(cam|da cam)\b/, "#fb8c00"], [/\b(vang chanh|vang)\b/, "#fdd835"],
-  [/\b(hong phan|hong)\b/, "#ec407a"], [/\b(tim than|tim)\b/, "#8e24aa"], [/\b(nau|cafe|ca phe)\b/, "#6d4c41"], [/\b(xam|ghi|bac)\b/, "#9e9e9e"], [/\bden\b/, "#000000"],
-  [/\btrang\b/, "#ffffff"], [/\b(kem|be)\b/, "#fffdd0"],
-];
-const LIGHT_RE = /\b(nhat|nhe|pastel|light|pale|soft|lighter|sang|phot)\b/;
-const DARK_RE = /\b(dam|sam|toi|dark|deep|darker|dau|tham)\b/;
-const mix = (hex: string, to: number, by: number) => "#" + [1, 3, 5].map((p) => Math.round(parseInt(hex.slice(p, p + 2), 16) * (1 - by) + to * by).toString(16).padStart(2, "0")).join("");
-/** Tên màu bằng lời (đã bỏ dấu, thường): "light green", "xanh trời nhạt", "nhat - light green", "lightgreen" → mã hex; không nhận ra → null. */
-export function colorFromWords(f: string): string | null {
-  const words = f.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-  if (!words) return null;
-  const joined = words.replace(/ /g, "");
-  if (COLOR_WORDS[words]) return COLOR_WORDS[words];
-  if (CSS_COLORS[joined]) return CSS_COLORS[joined];
-  // một cụm tên CSS nằm trong câu ("nhat light green")
-  for (let n = 4; n >= 1; n--) {
-    const t = words.split(" ");
-    for (let s = 0; s + n <= t.length; s++) { const c = t.slice(s, s + n).join(""); if (c.length > 2 && CSS_COLORS[c]) return light(CSS_COLORS[c], t.filter((_, k) => k < s || k >= s + n).join(" ")); }
-  }
-  const vi = VI_BASES.find(([re]) => re.test(words));
-  return vi ? light(vi[1], words) : null;
-  function light(hex: string, rest: string) { return LIGHT_RE.test(rest) ? mix(hex, 255, 0.6) : DARK_RE.test(rest) ? mix(hex, 0, 0.35) : hex; }
-}
 const MARK_ALIASES: Record<string, string> = {
   background: "highlight", backgroundcolor: "highlight", bg: "highlight", bgcolor: "highlight", highlightcolor: "highlight", mark: "highlight", tonen: "highlight", nen: "highlight",
   textcolor: "color", fontcolor: "color", foreground: "color", colour: "color", mauchu: "color",
   b: "bold", strong: "bold", i: "italic", em: "italic", u: "underline", strikethrough: "strike", linethrough: "strike", s: "strike", href: "link", url: "link",
 };
-const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/]{1,40}\))$/i;
-const LENGTH_RE = /^(0|-?\d{1,4}(\.\d{1,3})?(px|rem|em|%|vw|vh))$/;
-const SIZE_PRESET = /^(xs|sm|md|base|lg|xl|[2-6]xl)$/;
-const CLEAR = new Set(["", "mac dinh", "default", "bo", "xoa", "reset", "theo theme", "theo giao dien"]);
-
-export const isClear = (v: unknown) => v === null || v === undefined || (typeof v === "string" && CLEAR.has(fold(v)));
-
-export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string, string> = {}): { value: unknown } | { error: string } {
-  if (isClear(raw)) return { value: undefined };
-  const s = typeof raw === "string" ? raw.trim() : raw;
-  switch (c.kind) {
-    case "color": {
-      if (typeof s !== "string") return { error: "cần một màu" };
-      if (COLOR_RE.test(s)) return { value: s.toLowerCase() };
-      const f = fold(s).replace(/^mau /, "");
-      const b = Object.keys(brand).find((k) => fold(k) === f || fold(k) === f.replace(/^(mau )?(thuong hieu|chinh) ?/, "") || (/(thuong hieu|mau chinh|brand|primary)/.test(f) && /primary|brand|main|chinh/.test(fold(k))));
-      if (b) return { value: brand[b] };
-      if (COLOR_WORDS[f]) return { value: COLOR_WORDS[f] };
-      if (/^[a-z][a-z0-9-]{0,30}$/.test(s) && brand[s] !== undefined) return { value: s };
-      const named = colorFromWords(f);
-      if (named) return { value: named };
-      return { error: `“${s}” không phải màu (cần mã như #1a597b, tên màu, hoặc màu của website${Object.keys(brand).length ? ": " + Object.keys(brand).slice(0, 8).join(", ") : ""})` };
-    }
-    case "length": {
-      if (typeof s === "number") return { value: `${s}px` };
-      if (typeof s !== "string") return { error: "cần một cỡ (vd 16px)" };
-      // Viết tắt kiểu CSS cho đệm / lề ("0 0 16px 0", "8px 16px"): trên phải dưới trái, như ô 4 cạnh của Inspector
-      const parts = s.trim().toLowerCase().split(/\s+/);
-      if ((c.key === "padding" || c.key === "margin") && parts.length >= 2 && parts.length <= 4) {
-        const len = parts.map((p) => (/^-?\d{1,4}(\.\d{1,3})?$/.test(p) ? (p === "0" ? "0" : `${p}px`) : p));
-        if (len.every((p) => LENGTH_RE.test(p))) {
-          const [top, right = top, bottom = top, left = right] = len;
-          return { value: { top, right, bottom, left } };
-        }
-      }
-      const t = s.replace(/\s+/g, "").toLowerCase();
-      if (LENGTH_RE.test(t) || SIZE_PRESET.test(t)) return { value: t };
-      if (/^-?\d{1,4}(\.\d{1,3})?$/.test(t)) return { value: `${t}px` };
-      if (isObjLike(raw)) return { value: raw };
-      return { error: `“${s}” không phải cỡ (cần số + đơn vị: px, rem, em, %)` };
-    }
-    case "number": {
-      const n = typeof s === "number" ? s : Number(str(s).replace(",", "."));
-      return Number.isFinite(n) ? { value: n } : { error: "cần là số" };
-    }
-    case "boolean": {
-      if (typeof s === "boolean") return { value: s };
-      const f = fold(str(s));
-      if (["true", "co", "bat", "on", "yes", "1"].includes(f)) return { value: true };
-      if (["false", "khong", "tat", "off", "no", "0"].includes(f)) return { value: false };
-      return { error: "cần bật / tắt" };
-    }
-    case "enum": {
-      const opts = c.options ?? [];
-      const v = str(s);
-      if (opts.includes(v)) return { value: v };
-      const f = fold(v);
-      const hit = opts.find((o) => fold(o) === f || fold(c.optionLabels?.[o] ?? "") === f) ?? opts.find((o) => (ENUM_WORDS[f] ?? []).includes(o));
-      if (hit !== undefined) return { value: hit };
-      return { error: `“${v}” không có trong lựa chọn: ${opts.join(", ")}` };
-    }
-    case "devices": {
-      const list = (Array.isArray(s) ? s : str(s).split(/[,\s]+/)).map((d) => DEVICE_WORDS[fold(str(d))] ?? str(d)).filter((d) => ["desktop", "tablet", "mobile"].includes(d));
-      return list.length ? { value: [...new Set(list)] } : { error: "cần khổ: desktop, tablet, mobile" };
-    }
-    default: return typeof s === "string" || typeof s === "number" ? { value: String(s) } : { error: "cần là chữ" };
-  }
-}
-const isObjLike = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-const ENUM_WORDS: Record<string, string[]> = {
-  giua: ["center", "middle"], "can giua": ["center", "middle"], centre: ["center"], middle: ["center", "middle"], center: ["center", "middle"],
-  trai: ["left", "start"], "can trai": ["left", "start"], left: ["start", "left"], start: ["left", "start"],
-  phai: ["right", "end"], "can phai": ["right", "end"], right: ["end", "right"], end: ["right", "end"],
-  tren: ["top", "start"], top: ["start", "top"], duoi: ["bottom", "end"], bottom: ["end", "bottom"],
-  "deu hai ben": ["justify"], "can deu": ["justify"], ngang: ["row", "horizontal"], doc: ["column", "vertical"],
-  dam: ["700", "bold"], bold: ["700"], "rat dam": ["800", "900"], thuong: ["400", "normal"], normal: ["400", "normal"], nghieng: ["italic"],
-  "chu hoa": ["uppercase"], "in hoa": ["uppercase"], "chu thuong": ["lowercase"], nho: ["sm", "small"], vua: ["md", "medium"], lon: ["lg", "large"], "rat lon": ["xl"],
-  "gach chan": ["underline"], "khong": ["none"], "khong co": ["none"], tron: ["circle", "round", "rounded"], vuong: ["square"],
-};
-const DEVICE_WORDS: Record<string, string> = { "dien thoai": "mobile", phone: "mobile", mobile: "mobile", "may tinh bang": "tablet", tablet: "tablet", "may tinh": "desktop", desktop: "desktop", computer: "desktop", pc: "desktop" };
-
 /** Khổ màn hình của lệnh: "all" (mọi khổ), "desktop" (chỉ máy tính: tablet / điện thoại giữ như đang hiện), "tablet", "mobile". */
 export function deviceOf(raw: unknown): "all" | "desktop" | "tablet" | "mobile" {
   const f = fold(str(raw));
@@ -274,6 +46,7 @@ export function deviceOf(raw: unknown): "all" | "desktop" | "tablet" | "mobile" 
 /** Giá trị trung tính cho khổ nhỏ khi chỉ đặt cho máy tính mà chưa có giá trị cũ (khổ nhỏ kế thừa máy tính nếu bỏ trống). */
 const NEUTRAL: Record<string, string> = { textAlign: "left", maxWidth: "none", textMaxWidth: "none", width: "auto", height: "auto", minHeight: "0", textTransform: "none", textDecoration: "none", fontStyle: "normal", letterSpacing: "normal", lineHeight: "normal" };
 const DEVICE_VI: Record<string, string> = { tablet: "máy tính bảng", mobile: "điện thoại", desktop: "máy tính" };
+const STYLE_HOVER = new Set(["color.text", "color.background", "border.color", "shadow"]);
 
 // ---------------------------------------------------------------- bộ chạy lệnh
 export interface CommandKit {
@@ -281,7 +54,7 @@ export interface CommandKit {
   registry: BlockTypeRegistry;
   lang: string;
   brand: Record<string, string>;
-  err(reason: string): never;
+  err(reason: string, code?: string): never;
   docOf(id: string): NonNullable<ReturnType<EditorStore["locate"]>>;
   editable(id: string, structural: boolean): NonNullable<ReturnType<EditorStore["locate"]>>;
   attrsChange(id: string, before: BNode, keys: string[], label: string, opIndex: number): void;
@@ -624,88 +397,308 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   const iconItems = (b: BNode): Array<Record<string, unknown>> => (Array.isArray(b.attrs.items) ? b.attrs.items as Array<Record<string, unknown>> : []);
 
   // ---------------- ô điều khiển
+  type Slot = "style" | "hover" | "active";
+  interface Loc { attr?: string; part?: string; slot: Slot; path: string }
+  const parseLoc = (x: string): Loc => {
+    const [kind, ...rest] = x.split(":");
+    if (kind === "attr") return { attr: rest[0], slot: "style", path: rest[0] };
+    const path = rest[rest.length - 1];
+    const hover = path.startsWith("hover.") && path !== "hover.lift";
+    return { ...(kind === "part" ? { part: rest[0] } : {}), slot: hover ? "hover" : "style", path: hover ? path.slice(6) : path };
+  };
+  const locKey = (l: Loc) => (l.attr ? `attr:${l.attr}` : `${l.part ? `part:${l.part}` : "style"}:${l.slot === "hover" ? "hover." : ""}${l.path}`);
+  const homeOf = (type: string, key: string) => (HOMES[type] ?? []).find((g) => g.includes(key));
+  const deviceKeys = (v: unknown) => isObjLike(v) && Object.keys(v as object).length > 0 && Object.keys(v as object).every((d) => d === "base" || d === "tablet" || d === "mobile");
+
+  /** Đối tượng kiểu dáng (của khối, hoặc của một phần + trạng thái) và cách ghi lại vào attrs. */
+  const styleOwner = (attrs: Record<string, unknown>, l: Loc) => {
+    const style = (l.part ? (attrs.parts as any)?.[l.part]?.[l.slot] : attrs.style) as Record<string, unknown> | undefined;
+    const root = !l.part && l.slot === "hover" ? `hover.${l.path}` : l.path;
+    const put = (next: Record<string, unknown> | undefined) => {
+      const value = next && Object.keys(next).length ? next : undefined;
+      if (!l.part) return { ...attrs, style: value };
+      const parts = pathSet(attrs.parts, `${l.part}.${l.slot}`, value);
+      return { ...attrs, parts };
+    };
+    return { style: isObjLike(style) ? style! : {}, root, put };
+  };
+  const readLoc = (attrs: Record<string, unknown>, l: Loc): unknown => {
+    if (l.attr) return attrs[l.attr];
+    const o = styleOwner(attrs, l);
+    return pathGet(o.style, o.root);
+  };
+  const clearLoc = (attrs: Record<string, unknown>, l: Loc): Record<string, unknown> => {
+    if (readLoc(attrs, l) === undefined) return attrs;
+    if (l.attr) return { ...attrs, [l.attr]: undefined };
+    const o = styleOwner(attrs, l);
+    return o.put(pathSet(o.style, o.root, undefined));
+  };
+
+  /** Ghi một giá trị (đã chuẩn hoá) vào kiểu dáng theo khổ; trả attrs mới + cảnh báo. */
+  const writeStyle = (attrs: Record<string, unknown>, l: Loc, value: unknown, device: string, label: string, warns: string[]) => {
+    const o = styleOwner(attrs, l);
+    const current = pathGet(o.style, o.root);
+    let base = o.style as Record<string, unknown>;
+    if (value !== undefined) for (const [re, path, def] of COMPANIONS) {
+      const m = re.exec(l.path);
+      if (!m) continue;
+      const want = path.replace("$1", m[1] ?? "");
+      if (pathGet(base, want) === undefined) base = pathSet(base, want, def) ?? {};
+    }
+    // Giá trị chuẩn hoá theo đúng quy tắc website (màu, cỡ, khoảng số); không qua được → báo sai, không ghi
+    let clean = value;
+    if (value !== undefined) {
+      const probe = normalizeStyle(pathSet(base, o.root, value) as never);
+      clean = pathGet(probe ?? {}, o.root);
+      if (deviceKeys(clean) && Object.keys(clean as object).join() === "base") clean = (clean as any).base;
+      else if (deviceKeys(clean)) clean = (clean as any).base;
+      const dropped = clean === undefined && JSON.stringify(normalizeStyle(pathSet(base, o.root, undefined) as never)) === JSON.stringify(probe);
+      if (dropped && !/^(motion\.(duration|durationMs|ease|delay|staggerStep)|transform\.origin)$/.test(l.path)) err(`${label}: giá trị không hợp lệ`, "invalid_value");
+      if (clean === undefined && !dropped) clean = value;
+    }
+    let next: unknown = clean;
+    if (device === "tablet" || device === "mobile") next = withDevice(current as never, device as Device, clean as never);
+    else if (device === "desktop") {
+      const map: Record<string, unknown> = deviceKeys(current) ? { ...(current as object) } : current === undefined ? {} : { base: current };
+      const keep = map.base ?? (l.slot === "style" ? NEUTRAL[l.path] : undefined);
+      if (clean === undefined) delete map.base; else map.base = clean;
+      for (const d of ["tablet", "mobile"]) if (map[d] === undefined) {
+        if (keep !== undefined) map[d] = keep; else warns.push(`${DEVICE_VI[d]} cũng nhận giá trị này (chưa có giá trị riêng để giữ)`);
+      }
+      next = Object.keys(map).length === 1 && "base" in map ? map.base : Object.keys(map).length ? map : undefined;
+    }
+    let style = pathSet(base, o.root, next) ?? {};
+    // Đặt về mặc định: bỏ luôn mục đi kèm đã đặt hộ, để bài về đúng như cũ
+    if (value === undefined) {
+      const top = o.root.split(".")[0];
+      if (top !== o.root && style[top] !== undefined) {
+        const rest = JSON.stringify(style[top]);
+        const onlyCompanion = COMPANIONS.some(([, path, def]) => ["top", "bottom"].some((side) => {
+          const key = path.replace("$1", side);
+          return key.startsWith(`${top}.`) && JSON.stringify(pathSet({}, key, def)?.[top]) === rest;
+        }));
+        if (onlyCompanion || normalizeStyle(style as never)?.[top as "layout"] === undefined) style = pathSet(style, top, undefined) ?? {};
+        for (const side of ["top", "bottom"]) if (top === "divider" && (style.divider as any)?.[side] && Object.keys((style.divider as any)[side]).every((k) => k === "color" && (style.divider as any)[side].color === "#e5e7eb" || k === "shape" && (style.divider as any)[side].shape === "wave")) style = pathSet(style, `divider.${side}`, undefined) ?? {};
+      }
+    }
+    return o.put(style);
+  };
+
+  /** Gỡ màu chữ riêng ở bên trong (chữ tô màu, khối con có màu riêng) để màu đặt cho cả khối hiện ra. */
+  const uncover = (b: BNode): BNode => {
+    let changed = false;
+    const inline = b.inline?.map((n) => {
+      if (!n.marks?.some((m) => m.type === "textStyle" && m.attrs?.color)) return n;
+      changed = true;
+      const marks = n.marks.map((m) => {
+        if (m.type !== "textStyle") return m;
+        const { color, ...rest } = m.attrs ?? {};
+        return Object.values(rest).some(Boolean) ? { ...m, attrs: rest } : null;
+      }).filter(Boolean) as NonNullable<RichNode["marks"]>;
+      return { ...n, marks: marks.length ? marks : undefined };
+    });
+    const content = b.content?.map((c) => {
+      let child = uncover(c);
+      let attrs = child.attrs as Record<string, unknown>;
+      for (const path of ["color.text", "textGradient"]) attrs = clearLoc(attrs, { slot: "style", path });
+      for (const key of ["quoteColor", "buttonColor"]) if (attrs[key] !== undefined) attrs = { ...attrs, [key]: undefined };
+      if (Array.isArray(attrs.items) && (attrs.items as any[]).some((x) => x?.textColor)) attrs = { ...attrs, items: (attrs.items as any[]).map(({ textColor, ...x }) => x) };
+      if (attrs !== child.attrs) child = { ...child, attrs };
+      if (child !== c) changed = true;
+      return child;
+    });
+    return changed ? { ...b, ...(inline ? { inline } : {}), ...(content ? { content } : {}) } : b;
+  };
+
+  const COUNTERPART: Record<string, string> = { "color.text": "textGradient", textGradient: "color.text", "color.background": "gradient", gradient: "color.background" };
+  const SHADOW_RULE = (hover: boolean) => new RegExp(`\\n?/\\*ecx-shadow${hover ? "-hover" : ""}\\*/[^{]*\\{[^}]*\\}`, "g");
+  /** CSS riêng của khối nút phải trúng nút (thẻ a), không trúng khung bọc: `selector…` → `selector:is(a)…, selector a…`. */
+  const aimAtButton = (css: string) => {
+    const src = css.includes("{") ? css : `selector{${css}}`;
+    return src.replace(/(^|[{}])([^{}]*)\{/g, (all, lead: string, head: string) => {
+      if (head.trim().startsWith("@") || !/(^|,)\s*selector(?![\w-])/.test(head)) return all;
+      const list = head.split(",").flatMap((x) => {
+        const sel = x.trim();
+        const tail = /^selector(?![\w-])(.*)$/.exec(sel)?.[1];
+        return tail === undefined || tail.startsWith(":is(a)") || /^\s+a(?![\w-])/.test(tail) || /^\s/.test(tail) ? [sel] : [`selector:is(a)${tail}`, `selector a${tail}`];
+      });
+      return `${lead}${/\s$/.test(lead) ? "" : ""}${list.join(", ")}{`;
+    });
+  };
+
+  const commitBlock = (next: BNode, structural: boolean) => {
+    const loc = k.editable(next.id, structural);
+    store.commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, next.id, () => next), { structural: structural ? undefined : false, select: undefined });
+  };
+
+  /** Ghi một thuộc tính nhìn thấy: đúng chỗ lưu, gỡ chỗ che, trả ghi chú. */
+  const apply = (b: BNode, l: Loc, value: unknown, device: string, label: string, i: number, tab: "settings" | "style" | "advanced", note: string): CommandApplied => {
+    const before = b;
+    k.editable(b.id, true);
+    const warns: string[] = [];
+    let attrs = b.attrs as Record<string, unknown>;
+    const gone: string[] = [];
+    const group = homeOf(b.type, locKey(l));
+    const drop = (x: Loc, why?: string) => { if (readLoc(attrs, x) !== undefined) { attrs = clearLoc(attrs, x); if (why && !gone.includes(why)) gone.push(why); } };
+    if (l.attr) attrs = { ...attrs, [l.attr]: value };
+    else attrs = writeStyle(attrs, l, value, device, label, warns);
+    // Các chỗ lưu khác của cùng một thứ: xoá để không che nhau (đặt về mặc định = xoá hết)
+    for (const x of group ?? []) if (x !== locKey(l)) drop(parseLoc(x));
+    let next: BNode = { ...b, attrs };
+    const path = l.attr && group ? parseLoc(group.find((x) => x.startsWith("style:"))!).path : l.path;
+    if (value !== undefined && l.slot === "style") {
+      if (path === "color.text") for (const key of COVERED_BY[b.type]?.["color.text"] ?? []) drop({ attr: key, slot: "style", path: key }, "ô màu riêng");
+      else for (const key of COVERED_BY[b.type]?.[path] ?? []) drop({ attr: key, slot: "style", path: key }, "ô riêng");
+      const other = COUNTERPART[path];
+      if (other) {
+        const why = other === "textGradient" ? "chữ chuyển màu" : other === "gradient" ? "nền chuyển màu" : "màu đặt trước đó";
+        const clashes = homeOf(b.type, `style:${other}`) ?? [`style:${other}`];
+        for (const x of clashes) if (!x.startsWith("attr:") || other === "color.text" || other === "color.background") drop(parseLoc(x), why);
+        if (l.part) drop({ part: l.part, slot: "style", path: other }, why);
+        // Thiết bị riêng: gỡ cả hai bản để khổ nào cũng thấy đúng
+      }
+      next = { ...next, attrs };
+      const wholeBlock = !l.part || !!homeOf(b.type, locKey(l));
+      if ((path === "color.text" || path === "textGradient") && wholeBlock && device === "all") {
+        const bare = uncover(next);
+        if (bare !== next) { next = bare; gone.push("màu riêng của chữ bên trong"); }
+      }
+    } else next = { ...next, attrs };
+    next = { ...next, attrs: Object.fromEntries(Object.entries(next.attrs).filter(([, v]) => v !== undefined)) };
+    commitBlock(next, next.content !== before.content ? true : false);
+    const keys = l.attr ? [l.attr] : l.part ? ["parts"] : ["style", l.slot === "hover" ? `hover.${l.path}` : l.path];
+    k.attrsChange(b.id, before, next.content !== before.content ? [...keys, "content"] : next.inline !== before.inline ? [...keys, "text"] : keys, label, i);
+    return { ids: [b.id], kind: "attrs", keys, tab, note: `${note}${gone.length ? `; đã gỡ ${gone.join(", ")} đang che` : ""}`, ...(warns.length ? { warnings: warns } : {}) };
+  };
+
   const setControl = (b: BNode, o: any, i: number, label: string, only?: "style"): CommandApplied => {
-    const name = str(o.control ?? o.key ?? o.field).trim();
+    let name = str(o.control ?? o.key ?? o.field).trim();
     if (!name) err("thiếu tên ô (control)");
     // Dàn bài ghi ô hover là "Màu nền (hover)": tên có "(hover)" / "(khi rê chuột)" cũng là ô hover
-    const state = /re chuot|hover/.test(fold(str(o.state))) || /\((hover|khi rê chuột|rê chuột)\)/i.test(name) ? "hover" : undefined;
-    const list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
-    const c = findControl(list, name, state);
-    if ("error" in c) err(c.error + (list.length ? "" : " (khối không có ô nào)"));
+    let state = /re chuot|hover/.test(fold(str(o.state))) || /\((hover|khi rê chuột|rê chuột)\)/i.test(name) ? "hover" : undefined;
+    let list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
+    if (/^hover\./.test(name) && name !== "hover.lift") { name = name.slice(6); state = "hover"; }
+    const part = str(o.part);
+    if (part) {
+      list = list.filter((c) => c.part === part);
+      if (!list.length) err(`khối này không có phần “${part}”`, "unsupported_field");
+      name = list.find((c) => c.path === name && (state ? c.state === state : !c.state))?.key ?? name;
+    }
+    const found = findControl(list, name, state);
+    if ("error" in found) err(found.error + (list.length ? "" : " (khối không có ô nào)"), "unsupported_field");
+    let c = found as AiControl;
     const device = deviceOf(o.device);
     // Ô riêng của khối dùng chung mọi khổ mà lệnh nói một khổ: dùng ô cùng khoá ở Kiểu dáng (đặt riêng theo khổ được)
-    const control = device !== "all" && (c as AiControl).target === "attr" && !(c as AiControl).perDevice
-      ? list.find((x) => x.target === "style" && x.key === (c as AiControl).key && x.perDevice) ?? c as AiControl : c as AiControl;
+    if (device !== "all" && c.target === "attr" && !c.perDevice) c = list.find((x) => x.target === "style" && x.key === c.key && x.perDevice) ?? c;
     // "Ẩn trên khổ" = danh sách khổ; AI hay gửi value:true/false + device → cộng / bớt khổ đó vào cái đang có
     let raw = o.value;
-    if (o.ramp && control.kind === "length" && typeof raw === "number") raw = Number(raw.toFixed(3));
+    if (o.ramp && c.kind === "length" && typeof raw === "number") raw = Number(raw.toFixed(3));
     const flag = typeof raw === "boolean" ? raw : typeof raw === "string" && /^(true|false|an|hien|bat|tat|on|off|yes|no)$/.test(fold(raw)) ? /^(true|an|bat|on|yes)$/.test(fold(raw)) : null;
-    if (control.kind === "devices" && flag !== null) {
-      const now = Array.isArray(pathGet(isObjLike(b.attrs.style) ? b.attrs.style : {}, control.key)) ? pathGet(b.attrs.style, control.key) as string[] : Array.isArray(b.attrs[control.key]) ? b.attrs[control.key] as string[] : [];
+    if (c.kind === "devices" && flag !== null) {
+      const now = Array.isArray(pathGet(isObjLike(b.attrs.style) ? b.attrs.style : {}, c.key)) ? pathGet(b.attrs.style, c.key) as string[] : Array.isArray(b.attrs[c.key]) ? b.attrs[c.key] as string[] : [];
       const scope = device === "all" ? ["desktop", "tablet", "mobile"] : [device];
       const next = flag ? [...new Set([...now, ...scope])] : now.filter((d) => !scope.includes(d));
       raw = next.length ? next : null;
     }
-    const norm = normalizeValue(control, raw, k.brand);
-    if ("error" in norm) err(`${control.label}: ${norm.error}`);
-    const value = (norm as { value: unknown }).value;
-    if (control.target === "attr") {
-      if (state === "hover" && !/hover|re chuot/.test(fold(`${control.label} ${control.key}`))) err(`“${control.label}” không có kiểu khi rê chuột — dùng ô có “(hover)” hoặc trường Kiểu dáng`);
-      if (device !== "all" && !control.perDevice) err(`“${control.label}” dùng chung mọi khổ màn hình, không đặt riêng cho ${DEVICE_VI[device]} được — bỏ device để đổi cho mọi khổ`);
-      const current = b.attrs[control.key];
-      const map: Record<string, unknown> = isObjLike(current) && Object.keys(current as object).every((d) => ["base", "tablet", "mobile"].includes(d)) ? { ...(current as object) } : current === undefined ? {} : { base: current };
+    // Giá trị là chuyển màu gửi vào ô màu: đó là ô "chữ / nền chuyển màu"
+    if (c.kind === "color" && (typeof raw === "string" && (GRADIENT_RE.test(raw) || /-gradient\(/i.test(raw)) || Array.isArray(raw))) {
+      const color = c.target === "attr" ? homeOf(b.type, `attr:${c.key}`)?.find((x) => x.startsWith("style:"))?.slice(6) : c.path;
+      const want = color === "color.text" ? "textGradient" : color === "color.background" ? "gradient" : undefined;
+      c = list.find((x) => want && x.path === want && x.part === (c.target === "part" ? c.part : undefined)) ?? c;
+    }
+    const norm = normalizeValue(c, raw, k.brand);
+    if ("error" in norm) err(`${c.label}: ${norm.error}`, "invalid_value");
+    let value = (norm as { value: unknown }).value;
+    const hover = state === "hover" || c.state === "hover";
+    const shown = () => `${c.label}${hover && c.target !== "part" ? " (rê chuột)" : ""} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}`;
+
+    if (c.target === "attr") {
+      if (state === "hover" && !/hover|re chuot/.test(fold(`${c.label} ${c.key}`))) err(`“${c.label}” không có kiểu khi rê chuột — dùng ô có “(hover)” hoặc trường Kiểu dáng`, "unsupported_field");
+      if (device !== "all" && !c.perDevice) err(`“${c.label}” dùng chung mọi khổ màn hình, không đặt riêng cho ${DEVICE_VI[device]} được — bỏ device để đổi cho mọi khổ`, "unsupported_field");
+      const current = b.attrs[c.key];
+      const map: Record<string, unknown> = deviceKeys(current) ? { ...(current as object) } : current === undefined ? {} : { base: current };
       let next: unknown = value;
-      const notes: string[] = [];
       const warns: string[] = [];
-      if (control.perDevice && device !== "all") {
+      if (c.perDevice && device !== "all") {
         const key = device === "desktop" ? "base" : device;
         if (value === undefined) delete map[key]; else map[key] = value;
         if (device === "desktop") {
           // Chỉ máy tính: tablet / điện thoại giữ đúng cái đang hiện
-          const keep = (isObjLike(current) ? (current as any).base : current) ?? registry.get(b.type)?.attributes?.[control.key]?.default;
+          const keep = (isObjLike(current) ? (current as any).base : current) ?? registry.get(b.type)?.attributes?.[c.key]?.default;
           for (const d of ["tablet", "mobile"]) if (map[d] === undefined) {
-            const k0 = keep ?? NEUTRAL[control.key];
+            const k0 = keep ?? NEUTRAL[c.key];
             if (k0 !== undefined) map[d] = k0; else warns.push(`${DEVICE_VI[d]} cũng nhận giá trị này (chưa có giá trị riêng để giữ)`);
           }
         }
         next = Object.keys(map).length ? map : undefined;
-      } else if (control.perDevice && device === "all" && isObjLike(current)) next = value; // mọi khổ: một giá trị chung
-      const r = k.ops.set({ id: b.id, attrs: { [control.key]: next === undefined ? null : next } }, i, label);
-      return { ...r, tab: control.tab, note: `${control.label} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}${notes.length ? "; " + notes.join("; ") : ""}`, ...(warns.length ? { warnings: warns } : {}) };
+      }
+      if (homeOf(b.type, `attr:${c.key}`)) {
+        const r = apply(b, { attr: c.key, slot: "style", path: c.key }, next, "all", label, i, c.tab, shown());
+        return warns.length ? { ...r, warnings: warns } : r;
+      }
+      const r = k.ops.set({ id: b.id, attrs: { [c.key]: next === undefined ? null : next } }, i, label);
+      return { ...r, tab: c.tab, note: shown(), ...(warns.length ? { warnings: warns } : {}) };
     }
-    // Trường Kiểu dáng
-    if (device !== "all" && !RESPONSIVE.has(control.key) && control.key !== "hide") err(`“${control.label}” dùng chung mọi khổ màn hình, không đặt riêng cho ${DEVICE_VI[device]} được`);
-    if (control.key === "hide") {
+
+    // ---- Kiểu dáng / phần
+    const path = c.path!;
+    if (device !== "all" && !c.perDevice && path !== "hide") err(`“${c.label}” dùng chung mọi khổ màn hình, không đặt riêng cho ${DEVICE_VI[device]} được`, "unsupported_field");
+    if (path === "hidden") {
+      k.editable(b.id, true);
+      const next = { ...b, attrs: { ...b.attrs, parts: pathSet(b.attrs.parts, `${c.part}.hidden`, value === true ? true : undefined) } };
+      commitBlock(next, false);
+      k.attrsChange(b.id, b, ["parts"], label, i);
+      return { ids: [b.id], kind: "attrs", keys: ["parts"], tab: "style", note: shown() };
+    }
+    if (path === "hide") {
       const style = isObjLike(b.attrs.style) ? { ...(b.attrs.style as object) } as Record<string, unknown> : {};
-      const before = b;
-      const loc = k.editable(b.id, true);
+      k.editable(b.id, true);
       style.hide = value;
       if (value === undefined) delete style.hide;
-      store.commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, b.id, (x) => ({ ...x, attrs: { ...x.attrs, style: Object.keys(style).length ? style : undefined } })), { structural: false, select: undefined });
-      k.attrsChange(b.id, before, ["style", "hide"], label, i);
+      commitBlock({ ...b, attrs: { ...b.attrs, style: Object.keys(style).length ? style : undefined } }, false);
+      k.attrsChange(b.id, b, ["style", "hide"], label, i);
       return { ids: [b.id], kind: "attrs", keys: ["style", "hide"], tab: "advanced", note: value ? `ẩn trên ${(value as string[]).map((d) => DEVICE_VI[d]).join(", ")}` : "hiện trên mọi khổ" };
     }
-    const path = state === "hover" ? `hover.${control.key}` : control.key;
-    if (state === "hover" && !HOVER_FIELDS.has(control.key)) err(`“${control.label}” không có kiểu khi rê chuột`);
-    const style0 = isObjLike(b.attrs.style) ? b.attrs.style : {};
-    const current = pathGet(style0, path);
-    const baseNow = isObjLike(current) && ("base" in (current as object) || "tablet" in (current as object) || "mobile" in (current as object)) ? (current as any).base : current;
-    const notes: string[] = [];
-    const warns: string[] = [];
-    let r = k.ops.style({ id: b.id, device: device === "desktop" || device === "all" ? "base" : device, state, parts: { [control.key]: value ?? null } }, i, label);
-    if (device === "all" && isObjLike(current) && ("tablet" in (current as object) || "mobile" in (current as object))) {
-      // Mọi khổ: bỏ giá trị riêng của tablet / điện thoại để cả trang một màu
-      for (const d of ["tablet", "mobile"]) if ((current as any)[d] !== undefined) r = k.ops.style({ id: b.id, device: d, state, parts: { [control.key]: null } }, i, label);
-    }
-    if (device === "desktop") {
-      for (const d of ["tablet", "mobile"]) {
-        if (isObjLike(current) && (current as any)[d] !== undefined) continue;
-        const k0 = baseNow ?? (state ? undefined : NEUTRAL[control.key]);
-        if (k0 !== undefined) r = k.ops.style({ id: b.id, device: d, state, parts: { [control.key]: k0 } }, i, label);
-        else warns.push(`${DEVICE_VI[d]} cũng nhận giá trị này (chưa có giá trị riêng để giữ)`);
+    if (path === "customCss") {
+      let css = typeof value === "string" ? value : "";
+      const warns: string[] = [];
+      if (css && b.type === "button") css = aimAtButton(css);
+      if (css) {
+        const report = scopeCustomCss(css, ".x");
+        for (const d of report.dropped) warns.push(`customCss: ${d}`);
+        if (!report.css) err(`CSS riêng bị lọc hết: ${report.dropped.join("; ") || "không có quy tắc dùng được"}`, "invalid_value");
       }
+      const r = apply(b, { slot: "style", path }, css || undefined, "all", label, i, "advanced", `CSS riêng ${css ? "đã đặt" : "đã xoá"}`);
+      return warns.length ? { ...r, warnings: warns } : r;
     }
-    return { ...r, tab: control.tab, note: `${control.label}${state ? " (rê chuột)" : ""} = ${value === undefined ? "mặc định" : JSON.stringify(value)}${device !== "all" ? ` (${DEVICE_VI[device]})` : ""}${notes.length ? "; " + notes.join("; ") : ""}`, ...(warns.length ? { warnings: warns } : {}) };
+    if (hover && !c.state && c.target === "style" && !aiControls(registry, b.type, k.lang).some((x) => x.path === path && x.target === "style")) err(`“${c.label}” không có kiểu khi rê chuột`, "unsupported_field");
+    if (hover && c.target === "style" && !STYLE_HOVER.has(path)) err(`“${c.label}” không có kiểu khi rê chuột`, "unsupported_field");
+    let l: Loc = { ...(c.part ? { part: c.part } : {}), slot: c.state === "active" ? "active" : hover ? "hover" : "style", path };
+    const home = c.target === "style" ? homeOf(b.type, locKey(l)) : undefined;
+    if (home && home[0] !== locKey(l)) l = parseLoc(home[0]);
+
+    // Bóng: lựa chọn có sẵn vào ô bóng; bóng có màu ghi thành một quy tắc CSS riêng của khối (đánh dấu để thay / gỡ được)
+    if (path === "shadow") {
+      const css = isObjLike(value) ? (value as { css: string }).css : undefined;
+      const current = str(pathGet(b.attrs.style, "customCss"));
+      let custom = current.replace(SHADOW_RULE(hover), "");
+      if (css) {
+        const state2 = hover ? ":hover" : "";
+        const sel = b.type === "button" ? `selector:is(a)${state2}, selector a${state2}` : `selector${state2}`;
+        custom = `${custom}${custom ? "\n" : ""}/*ecx-shadow${hover ? "-hover" : ""}*/${sel}{box-shadow:${css}}`;
+        const r = apply(b, l, undefined, "all", label, i, c.tab, "");
+        const fresh2 = store.block(b.id)!;
+        const next = { ...fresh2, attrs: { ...fresh2.attrs, style: { ...(fresh2.attrs.style as object ?? {}), customCss: custom } } };
+        commitBlock(next, false);
+        k.attrsChange(b.id, b, ["style", "customCss"], label, i);
+        return { ...r, keys: ["style", "customCss"], note: `${c.label}${hover ? " (rê chuột)" : ""} = ${css}${b.type === "button" ? " (trên nút)" : ""}` };
+      }
+      if (custom !== current) b = { ...b, attrs: { ...b.attrs, style: pathSet(b.attrs.style, "customCss", custom || undefined) } };
+    }
+    if (value === false && !["layout.wrap"].includes(path)) value = undefined;
+    if (value === "none" && /^motion\.(in|hover|loop|parallax)$/.test(path)) value = undefined;
+    if (value === "horizontal" && path === "writingMode") value = undefined;
+    return apply(b, l, value, device === "all" && c.perDevice ? "all" : device, c.label, i, c.tab, shown());
   };
 
   const markValues = (input: unknown, clear = false) => {

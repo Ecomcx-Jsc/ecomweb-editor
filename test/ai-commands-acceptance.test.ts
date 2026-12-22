@@ -460,8 +460,13 @@ test("change.undo: lượt sau trả lại đúng thay đổi của lượt AI t
   assert.ok(top(store).includes("p4"));
   // chỉ lần chạy trước: chữ tiêu đề của lần trước nữa vẫn giữ
   assert.equal(inlineText(B(store, "h1").inline), "Tiêu đề mới");
+  // plan 81 A8: lịch sử theo cuộc chat, không mất khi phiên duyệt đóng — lần nữa trả lượt đầu, hết lượt thì báo không có gì
+  const first = await runAiOps(ctx, [{ op: "change.undo" }], {}, new AiSession());
+  assert.equal(first.results?.[0]?.ok, true);
+  assert.equal(inlineText(B(store, "h1").inline), "Thực đơn quán Mây");
   const none = await runAiOps(ctx, [{ op: "change.undo" }], {}, new AiSession());
   assert.equal(none.results?.[0]?.ok, false);
+  assert.equal(none.results?.[0]?.code, "nothing_to_undo");
 });
 
 for (const count of [72, 300]) {
