@@ -153,8 +153,11 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     "table.merge {table, columns:[2,3]} merges in every row; table.split {table} splits all",
     'block.wrap {block:"columns", columns:[[idsLeft],[idsRight]], after?|before?} moves existing blocks into columns',
     "block.insert_all {after?} one of every block type with sample content",
-    'change.undo {scope:"turn"|"block"|"session", id?} restores exactly (block = before its last AI edit; session = start of this chat)',
-    "list.set_item {list, item, icon?, color?, textColor?} for icon lists",
+    'change.undo {scope:"turn"|"block"|"session", id?} restores exactly (block = before its last AI edit; session = entire article since this chat began, only if requested)',
+    "list.set_item {list, item, icon?, color?, textColor?} converts flat lists when setting an icon",
+    'list.paint {list, colors:"auto"|[colours]} gives each item a distinct readable text color',
+    "Use motion.loop / motion.in for the whole block. Icon effects require an icon.",
+    'block.transform {id, to:"heading"} targets the sole text child of a wrapper and returns its id',
     "gradients: control textGradient / gradient, value e.g. \"red blue\" or linear-gradient(...); lengths accept cm/mm/pt",
   ].join("; ");
   const out: string[] = [batchHint, `COMMANDS: ${commandHint}`, "OUTLINE (id type \"text\"; * = selected):", ...lines];

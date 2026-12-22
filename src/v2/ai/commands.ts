@@ -1,4 +1,4 @@
-import { isSafeUrl, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
+import { DEVICES, deviceValue, isSafeUrl, resolveIcon, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
 import { kindOf, makeBlock, type BNode } from "../core/model";
 import { patternBlocks, registeredPatterns } from "../core/patterns";
 import { blockActionsFor } from "../../shared/panel-store";
@@ -9,12 +9,13 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { addColumn, addRow, canMerge, canSplit, cellAt, cellRect, cellsInRect, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, splitCell, tableSize, toggleHeaderRow } from "../core/tables";
 import { pathGet, pathSet } from "../ui/device-style";
-import { aiControls, findControl, type AiControl } from "./controls";
+import { aiControls, findControl, needsOptionalIcon, type AiControl } from "./controls";
 import { COMPANIONS, COVERED_BY, HOMES } from "./fields";
 import { DEVICE_WORDS, GRADIENT_RE, fold as foldText, isClear, isObjLike, normalizeValue, str } from "./values";
 import { Transform } from "prosemirror-transform";
 import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
 import { inlineNodes } from "../core/markdown";
+import { ownCssProps } from "./effective";
 
 /**
  * Lệnh ý định cho AI (plan 78): đúng những gì người dùng bấm trong trình soạn — thêm / xoá dòng, cột, ô bảng (core/tables.ts),
@@ -25,7 +26,7 @@ export const AI_COMMAND_NAMES = [
   "pattern.insert", "pattern.create", "block.action", "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
   "block.wrap", "block.insert_all", "change.undo", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
   "table.add_row", "table.remove_row", "table.sort", "table.add_column", "table.rename_column", "table.remove_column", "table.set_cell", "table.clear_cells", "table.merge", "table.split", "table.header_row", "table.paint", "table.row_height", "table.fill_empty", "table.insert",
-  "list.add_item", "list.remove_item", "list.set_item", "list.indent", "list.outdent",
+  "list.add_item", "list.remove_item", "list.set_item", "list.paint", "list.indent", "list.outdent",
 ] as const;
 
 export { aiControls, aiStyleFields, type AiControl, type AiControlKind } from "./controls";
@@ -406,6 +407,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       ?? err(`không thấy mục “${str(v)}”`);
   };
   const listRoot = (id: string) => { const loc = k.docOf(id); const top = [...loc.ancestors, id].map((a) => store.block(a)).find((b) => b && (b.type === "bulletList" || b.type === "orderedList")); return top ?? loc.block; };
+  const say = (vi: string, en: string) => k.lang === "en" ? en : vi;
   const iconItems = (b: BNode): Array<Record<string, unknown>> => (Array.isArray(b.attrs.items) ? b.attrs.items as Array<Record<string, unknown>> : []);
 
   // ---------------- ô điều khiển
@@ -589,6 +591,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const found = findControl(list, name, state);
     if ("error" in found) err(found.error + (list.length ? "" : " (khối không có ô nào)"), "unsupported_field");
     let c = found as AiControl;
+    const iconPartMissing = c.part === "icon" && (
+      b.type === "iconBox" && b.attrs.media === "none" ||
+      b.type === "iconList" && !iconItems(b).some(item => item.icon !== "none")
+    );
+    if (iconPartMissing || needsOptionalIcon(b.type, c, b.attrs) && !resolveIcon(b.attrs.icon))
+      err(say("Khối này chưa có biểu tượng — để tạo hiệu ứng cho cả khối, dùng motion.loop (lặp) hoặc motion.in (khi xuất hiện).",
+        "This block has no icon — for motion on the whole block, use motion.loop (repeating) or motion.in (on entry)."), "covered");
     const device = deviceOf(o.device);
     // Ô riêng của khối dùng chung mọi khổ mà lệnh nói một khổ: dùng ô cùng khoá ở Kiểu dáng (đặt riêng theo khổ được)
     if (device !== "all" && c.target === "attr" && !c.perDevice) c = list.find((x) => x.target === "style" && x.path === c.key && x.perDevice) ?? c;
@@ -963,7 +972,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       let last: CommandApplied | undefined;
       const applied: string[] = [];
       const warnings = new Set<string>();
-      let reason: string | undefined;
+      let failure: (Error & { code?: string }) | undefined;
       for (const [index, id] of list.entries()) {
         const command = { ...o, value: values[index] };
         try {
@@ -973,13 +982,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           applied.push(id);
           for (const warning of last.warnings ?? []) warnings.add(warning);
         } catch (error) {
-          reason ??= (error as Error).message;
+          failure ??= error as Error;
         }
       }
-      if (!last) err(reason ?? "block.set could not edit any blocks");
+      if (!last) err(failure?.message ?? "block.set could not edit any blocks", failure?.code);
       return { ...last!, ids: applied, warnings: [...warnings],
         note: list.length === 1 ? last!.note : k.lang === "en" ? `${applied.length}/${list.length} blocks` : `${applied.length}/${list.length} khối`,
-        ...(reason ? { partialReason: reason } : {}) };
+        ...(failure ? { partialReason: failure.message } : {}) };
     },
     "block.unwrap"(o, i, label) {
       return k.ops.unwrap(o, i, label);
@@ -1594,26 +1603,124 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     },
     "list.set_item"(o, i, label) {
       const list = listOf(o);
-      if (list.type === "iconList") {
-        const items = iconItems(list);
-        const n = o.item === "last" ? items.length - 1 : Number(o.item) - 1;
-        if (!(n >= 0 && n < items.length)) err(`danh sách có ${items.length} mục`);
+      if (list.type === "iconList" || o.icon !== undefined) {
+        const convert = list.type !== "iconList";
+        const entries = list.content ?? [];
+        const items = convert ? entries.map((item) => {
+          if (item.content?.length !== 1 || item.content[0].type !== "paragraph")
+            return err(say("Không thể đổi biểu tượng vì danh sách có mục con hoặc mục chứa nhiều khối chữ.",
+              "I can’t change the icon because the list has nested items or an item with multiple blocks."), "unsupported_structure");
+          k.editable(item.id, true);
+          const p = item.content[0];
+          if (p.inline?.some(node => node.type !== "text" && node.type !== "hardBreak"))
+            err(say("Không thể đổi biểu tượng vì một mục có ảnh hoặc nội dung không phải chữ.",
+              "I can’t change the icon because an item contains an image or other non-text content."), "unsupported_structure");
+          k.editable(p.id, true);
+          const links = p.inline?.map(n => n.marks?.find(m => m.type === "link")?.attrs?.href);
+          const href = links?.[0];
+          const textColor = p.inline?.[0]?.marks?.find(m => m.type === "textStyle")?.attrs?.color;
+          const uniform = textColor && p.inline?.every(n => n.marks?.find(m => m.type === "textStyle")?.attrs?.color === textColor);
+          const color = uniform ? textColor : pathGet(p.attrs.style, "color.text") ?? pathGet(item.attrs.style, "color.text");
+          return { text: p.inline?.map(node => node.type === "hardBreak" ? "\n" : node.text ?? "").join("") ?? "", icon: "dot", ...(typeof color === "string" ? { textColor: color } : {}),
+            ...(typeof href === "string" && isSafeUrl(href) && links?.every(link => link === href) ? { href } : {}) };
+        }) : iconItems(list);
+        const target = convert ? itemOf(list, o.item) : null;
+        const index = target?.index ?? (o.item === "last" ? items.length - 1 : Number(o.item) - 1);
+        if (!Number.isInteger(index) || index < 0 || index >= items.length) err(`danh sách có ${items.length} mục`);
+        if (target && target.list.id !== list.id)
+          err(say("Mục này không thuộc danh sách đã chọn.", "This item is outside the selected list."), "invalid_value");
         const patch: Record<string, unknown> = typeof o.text === "string" ? { text: o.text } : {};
         for (const [key, kind] of [["icon", "icon"], ["color", "color"], ["iconBg", "color"], ["textColor", "color"]] as const) {
           if (o[key] === undefined) continue;
           const v = normalizeValue({ key, label: key === "icon" ? "Biểu tượng" : "Màu", kind, tab: "settings", target: "attr" }, o[key], k.brand);
           if ("error" in v) err(v.error, "invalid_value");
-          patch[key] = (v as { value: unknown }).value;
+          patch[key] = (v as { value: unknown }).value ?? (convert && key === "icon" ? "dot" : undefined);
         }
         if (!Object.keys(patch).length) err("thiếu chữ, biểu tượng hoặc màu cần đổi", "invalid_value");
-        const next = items.map((it, x) => (x === n ? Object.fromEntries(Object.entries({ ...it, ...patch }).filter(([, v]) => v !== undefined)) : it));
-        const r = k.ops.set({ id: list.id, attrs: { items: next } }, i, label);
-        return { ...r, note: `mục ${n + 1}: ${Object.entries(patch).map(([key, v]) => `${key === "text" ? "chữ" : key === "icon" ? "biểu tượng" : "màu"} ${v ?? "mặc định"}`).join(", ")}` };
+        const next = items.map((it, x) => x === index ? Object.fromEntries(Object.entries({ ...it, ...patch }).filter(([, v]) => v !== undefined)) : it);
+        if (!convert) return k.ops.set({ id: list.id, attrs: { items: next } }, i, label);
+        const loc = k.docOf(list.id);
+        if (!canContain(loc.parent?.type ?? null, "iconList"))
+          err(say("Không thể dùng danh sách biểu tượng ở vị trí này.", "An icon list can’t go here."), "unsupported_structure");
+        const { listMarker, start, ...attrs } = list.attrs;
+        commitBlock({ id: list.id, type: "iconList", attrs: { ...attrs, icon: "dot", items: next } }, true);
+        const keys = ["type", "items", "content"];
+        k.attrsChange(list.id, list, keys, label, i);
+        return { ids: [list.id], kind: "attrs", keys, tab: "settings" };
       }
-      if (typeof o.text !== "string") err("thiếu text (biểu tượng riêng từng mục chỉ có ở danh sách icon)");
+      if (typeof o.text !== "string") err("thiếu chữ cần đổi");
       const x = itemOf(list, o.item);
       const id = writeText(x.item, o.text, label, i);
       return { ids: [id], kind: "attrs", keys: ["text"], typeText: true, note: `mục = “${short(o.text)}”` };
+    },
+    "list.paint"(o, i, label) {
+      const list = listOf(o);
+      const icons = list.type === "iconList" ? iconItems(list) : null;
+      const entries = list.content ?? [];
+      const count = icons?.length ?? entries.length;
+      if (!count) err(say("Danh sách đang trống.", "The list is empty."), "no_change");
+      const normalize = (input: unknown) => {
+        const color = normalizeValue({ key: "color", label: "Color", kind: "color", tab: "style", target: "style" }, input, k.brand);
+        if ("value" in color && typeof color.value === "string") {
+          const hex = color.value.toLowerCase();
+          if (/^#[0-9a-f]{6}$/.test(hex)) return hex;
+          if (/^#[0-9a-f]{3}$/.test(hex)) return "#" + [...hex.slice(1)].map(c => c + c).join("");
+        }
+        return null;
+      };
+      const ancestors = k.docOf(list.id).ancestors.map((id) => store.block(id)!);
+      if (ancestors.some(node => pathGet(node.attrs.style, "textGradient")))
+        err(say("Chữ chuyển màu của khối chứa đang che màu chữ của danh sách.",
+          "Gradient text on the surrounding block covers the list’s text colors."), "covered");
+      const backgrounds = (nodes: BNode[], device: Device) => {
+        let base = "#ffffff";
+        for (const node of nodes) {
+          const style = normalizeStyle(node.attrs.style);
+          const bg = style?.background;
+          const props = ownCssProps(style?.customCss);
+          if (style?.gradient || bg?.image || bg?.video || bg?.overlay || bg?.overlayGradient || bg?.overlayImage
+              || props.has("background") || props.has("background-color") || props.has("background-image"))
+            err(say("Không xác định được màu chữ dễ đọc trên nền ảnh, nền chuyển màu hoặc nền tùy chỉnh.",
+              "I can’t verify readable text on an image, gradient, or custom background."), "covered");
+          let raw: string | undefined;
+          for (const breakpoint of DEVICES.slice(0, DEVICES.indexOf(device) + 1))
+            raw = deviceValue(bg?.color, breakpoint) ?? deviceValue(style?.color?.background, breakpoint) ?? raw;
+          if (raw && raw !== "transparent") base = normalize(raw) ?? err(say("Không xác định được màu nền.", "I can’t determine the background color."), "covered");
+        }
+        return base;
+      };
+      const used = new Set<string>();
+      const explicit = Array.isArray(o.colors) ? o.colors : null;
+      if (o.colors !== "auto" && explicit?.length !== count)
+        err(say(`Cần đúng ${count} màu, mỗi mục một màu.`, `Provide exactly ${count} colors, one per item.`), "invalid_value");
+      const paints = Array.from({ length: count }, (_, n) => {
+        const entry = entries[n];
+        const root = entry ? [...ancestors, list, entry] : [...ancestors, list];
+        const paths = entry?.content?.length ? entry.content.map(child => [...root, child]) : [root];
+        const bases = paths.flatMap(path => DEVICES.map(device => backgrounds(path, device)));
+        const fits = (color: string) => !used.has(color) && bases.every(bg => contrast(bg, color) >= 4.5);
+        let color = explicit ? normalize(explicit[n]) : null;
+        if (!explicit) {
+          for (const light of [0.30, 0.75, 0.19, 0.86, 0.09, 0.94, 0.02, 0.98]) {
+            for (let step = 0; step < 360; step++) {
+              const candidate = hsl((n * 137.508 + step * 29) % 360, 0.75, light);
+              if (fits(candidate)) { color = candidate; break; }
+            }
+            if (color) break;
+          }
+          color ??= ["#000000", "#ffffff"].find(fits) ?? null;
+        }
+        if (!color || !fits(color)) return err(say("Mỗi mục cần một màu riêng đủ rõ trên nền của mục.",
+          "Each item needs a different color with enough contrast against its background."), "invalid_value");
+        used.add(color);
+        return color;
+      });
+      if (pathGet(list.attrs.style, "textGradient"))
+        apply(list, { slot: "style", path: "textGradient" }, undefined, "all", label, i, "style", "");
+      if (icons) return k.ops.set({ id: list.id, attrs: { items: icons.map((item, n) => ({ ...item, textColor: paints[n] })) } }, i, label);
+      for (const [n, entry] of entries.entries())
+        apply(fresh(entry.id), { slot: "style", path: "color.text" }, paints[n], "all", label, i, "style", "");
+      return { ids: [list.id], kind: "attrs", keys: ["content"], tab: "style" };
     },
     "list.indent"(o, i, label) {
       const list = listOf(o);

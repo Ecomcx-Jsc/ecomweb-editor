@@ -330,3 +330,110 @@ test("CSS riêng của nút đang đặt nền thì đổi màu nền nút báo 
   assert.equal(r.results![0].code, "covered");
   assert.match(r.results![0].reason!, /CSS riêng/);
 });
+
+test("icon-only controls cannot edit a button without an icon", async () => {
+  for (const [control, value] of [["iconLoopFx", "pulse"], ["iconHoverFx", "spin"], ["iconRotate", "90"], ["iconGap", 20], ["iconOnly", true]]) {
+    const { run, B } = setup();
+    const before = B("bt");
+    const { results } = await run({ op: "block.set", id: "bt", control, value });
+    assert.equal(results![0].code, "covered", String(control));
+    assert.match(results![0].reason!, /biểu tượng/);
+    assert.match(results![0].reason!, /motion\.loop/);
+    assert.deepEqual(B("bt"), before);
+  }
+});
+
+test("adding an item icon converts a flat list in place and keeps other bullets neutral", async () => {
+  const { run, B } = setup();
+  ok(await run({ op: "list.set_item", list: "ul", item: 1, icon: "trái tim" }));
+  assert.equal(B("ul").type, "iconList");
+  assert.deepEqual((B("ul").attrs.items as any[]).map(({ text, icon }) => [text, icon]), [["A", "heart"], ["B", "dot"]]);
+});
+
+test("adding an icon refuses to lose a nested list", async () => {
+  const nested = wrap("nested", "bulletList", {}, [wrap("parent", "listItem", {}, [P("intro", "Text"),
+    wrap("child", "bulletList", {}, [item("child-item", "Keep me")])])]);
+  const { run, B } = setup([nested]);
+  const { results } = await run({ op: "list.set_item", list: "nested", item: 1, icon: "ngôi sao" });
+  assert.match(results![0].reason!, /mục con/);
+  assert.deepEqual(B("nested"), nested);
+});
+
+test("list.paint gives each item a readable distinct color without changing markers", async () => {
+  const { run, B, style } = setup();
+  ok(await run({ op: "block.set", id: "ol", control: "color.background", value: "#101010" }));
+  for (const [id, children, bg] of [["ol", ["o1", "o2", "o3"], "#101010"], ["ul", ["u1", "u2"], "#ffffff"], ["il", [], "#ffffff"]] as const) {
+    const before = B(id);
+    ok(await run({ op: "list.paint", list: id, colors: "auto" }));
+    const colors: string[] = children.length ? children.map(x => style(x).color.text) : (B(id).attrs.items as any[]).map(x => x.textColor);
+    assert.equal(new Set(colors).size, colors.length);
+    assert.ok(colors.every(color => contrast(bg, color) >= 4.5));
+    assert.equal(B(id).type, before.type);
+    assert.equal(B(id).attrs.listMarker, before.attrs.listMarker);
+  }
+});
+
+test("wrapper transform returns its text block id and retargets the rest of the batch", async () => {
+  const { run, B, style } = setup();
+  const result = await run({ op: "block.transform", id: "q", to: "heading" },
+    { op: "block.set", id: "q", control: "level", value: 3 },
+    { op: "block.set", id: "q", control: "color.text", value: "tím" },
+    { op: "block.set", id: "q", control: "motion.in", value: "fade" });
+  ok(result);
+  const heading = B("q").content![0];
+  assert.deepEqual(result.results![0].ids, [heading.id]);
+  assert.equal(B("q").type, "blockquote");
+  assert.deepEqual([heading.type, heading.attrs.level, inlineText(heading.inline)], ["heading", 3, "Câu trích dẫn mẫu"]);
+  assert.equal(style(heading.id).color.text, "#8e24aa");
+  assert.equal(style(heading.id).motion.in, "fade");
+});
+
+test("edit then undo in a batch has no successful net change", async () => {
+  const { run, top } = setup();
+  const before = JSON.stringify(top());
+  const result = await run({ op: "table.merge", table: "tb", columns: [2, 3] }, { op: "change.undo", scope: "turn" });
+  assert.equal(JSON.stringify(top()), before);
+  assert.equal(result.applied, 0);
+  assert.ok(result.results!.every(x => !x.changed));
+});
+
+test("turn undo restores every batch from the latest chat message and leaves earlier messages intact", async () => {
+  const { store, B } = setup();
+  const session = new AiSession();
+  const run = (revision: string, op: Record<string, unknown>) => runAiOps({ store, registry }, [op], { revision }, session);
+  ok(await run("first", { op: "text.set", id: "p1", text: "Keep this" }));
+  ok(await run("second", { op: "table.add_row", table: "tb" }));
+  ok(await run("second", { op: "table.add_column", table: "tb" }));
+  ok(await run("third", { op: "change.undo", scope: "turn" }));
+  assert.equal(B("tb").content!.length, 4);
+  assert.ok(B("tb").content!.every(row => row.content!.length === 3));
+  assert.equal(inlineText(B("p1").inline), "Keep this");
+});
+
+test("icon-only text styles require an icon in the text block", async () => {
+  const { run } = setup();
+  for (const [control, value] of [["textIconColor", "red"], ["textIconSize", "18px"], ["textIconGap", "8px"]]) {
+    const result = await run({ op: "block.set", id: "p1", control, value });
+    assert.equal(result.results![0].code, "covered", String(control));
+  }
+});
+
+test("list.paint applies an explicit palette once and rejects duplicate colors without changing the list", async () => {
+  const { run, B, style } = setup();
+  ok(await run({ op: "list.paint", list: "ul", colors: ["#000", "#000099"] }));
+  assert.deepEqual([style("u1").color.text, style("u2").color.text], ["#000000", "#000099"]);
+  const before = B("ul");
+  const result = await run({ op: "list.paint", list: "ul", colors: ["#000", "#000000"] });
+  assert.equal(result.results![0].code, "invalid_value");
+  assert.deepEqual(B("ul"), before);
+});
+
+test("list.paint checks an explicit palette against the background at each breakpoint", async () => {
+  const { run, B } = setup();
+  ok(await run({ op: "block.set", id: "ul", control: "background.color", device: "tablet", value: "#000" }));
+  const before = B("ul");
+  const result = await run({ op: "list.paint", list: "ul", colors: ["#000", "#000099"] });
+  assert.equal(result.results![0].code, "invalid_value");
+  assert.deepEqual(B("ul"), before);
+  ok(await run({ op: "list.paint", list: "ul", colors: ["#757575", "#767676"] }));
+});

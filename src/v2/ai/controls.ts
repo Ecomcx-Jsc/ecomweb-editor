@@ -16,6 +16,15 @@ export interface AiControl {
   path?: string; part?: string;
 }
 
+/** Controls whose target appears only after an icon is chosen. */
+export function needsOptionalIcon(type: string, control: AiControl, attrs: Record<string, unknown>): boolean {
+  if (control.target !== "attr" || control.key === "icon") return false;
+  if ((type === "heading" || type === "paragraph") && coreControlsFor(type)[control.key]?.section === "icon") return true;
+  if (!control.key.startsWith("icon")) return false;
+  const when = hintOf(type, control.key).when;
+  return !!when && !when({ ...attrs, icon: undefined }) && when({ ...attrs, icon: "heart" });
+}
+
 const STYLE_TAB = new Set<FieldGroup>(["typography", "color", "colorbg", "border"]);
 /** Thuộc tính sửa ở chỗ khác / dữ liệu kỹ thuật (như attr-form). */
 const SKIP_ATTRS = new Set(["style", "blockStyle", "bindings", "lock", "templateLock", "metadata", "mediaId", "srcset", "webpSrcset", "images", "links", "colwidth", "colspan", "rowspan", "_v", "id", "items", "parts"]);

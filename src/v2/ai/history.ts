@@ -8,7 +8,7 @@ import type { EditorStore } from "../core/store";
  */
 export type Snapshot = Record<string, BNode[]>;
 export interface AiEdit { before: Snapshot; after: Snapshot }
-export interface AiTurn { run: number; edits: AiEdit[]; /** Khối đã trả riêng (scope "block"). */ undone: Set<string> }
+export interface AiTurn { run: number; revision?: string; edits: AiEdit[]; /** Khối đã trả riêng (scope "block"). */ undone: Set<string> }
 export interface AiHistory { conversation?: string; turns: AiTurn[] }
 
 const histories = new WeakMap<EditorStore, AiHistory>();

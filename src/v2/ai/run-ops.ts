@@ -66,7 +66,7 @@ export interface AiStepEvent { index: number; total: number; label: string; stat
 /** Kết quả thật của từng op / lệnh (trả lại cho AI trong cùng vòng). */
 export interface AiOpResult { index: number; ok: boolean; /** Mã lý do khi không được: no_change, covered, unsupported_field, invalid_value, nothing_to_undo, failed. */ code?: string; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number; /** Bài có đổi nhìn thấy được không. */ changed: boolean }
 export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[]; results?: AiOpResult[] }
-export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false; /** Mã cuộc chat: đổi mã → mốc "về ban đầu" mới. */ conversation?: string }
+export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false; /** Mã cuộc chat: đổi mã → mốc "về ban đầu" mới. */ conversation?: string; /** Một tin nhắn có thể chia thành nhiều đợt lệnh. */ revision?: string }
 export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string>; /** Lưu khối thành mẫu (như menu khối → Tạo mẫu: mở hộp đặt tên của ứng dụng). */ createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null> }
 
 /** Kết quả áp một op (cho hiệu ứng). */
@@ -436,12 +436,16 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       return { ids: [copy.id], kind: "insert", parentId: loc.parent?.id ?? null, index: loc.index + 1 };
     },
     transform(o, i, label) {
-      const b = needBlock(o.id);
+      const wrapper = needBlock(o.id);
+      const inside = o.to === "heading" && wrapper.content?.length === 1 && kindOf(wrapper.content[0].type) === "text"
+        ? wrapper.content[0] : undefined;
+      const b = inside ?? wrapper;
       editable(b.id, true);
       const t = typeOf(b);
       const tr = t?.transforms?.find((x) => x.to === o.to);
       if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được`);
       const out = tr!.convert([b]);
+      if (inside && out?.length === 1) out[0] = { ...out[0], id: b.id, attrs: { ...b.attrs, ...out[0].attrs } };
       if (!out?.length) err("không đổi được");
       const loc = docOf(b.id);
       const parentType = loc.parent?.type ?? null;
@@ -616,6 +620,10 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   let applied = 0, aborted = false;
   const history = aiHistory(store, opts.conversation);
   const edits: AiEdit[] = [];
+  const start = total > 1 ? JSON.stringify(snapshot(store)) : undefined;
+  const transformed = new Map<string, string>();
+  const currentTurn = { run, revision: opts.revision, edits, undone: new Set<string>() };
+  let restored = false;
   const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks, (type) => ctx.registry.get(type)?.attributes)}`).join("\n");
   const results: AiOpResult[] = [];
   fx?.begin?.(total, session, opts.signal);
@@ -635,26 +643,36 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         let note = "";
         let gone: (c: AiChange) => boolean = () => true;
         if (scope === "session") {
+          if (edits.length) revertTurn(store, { run, edits: edits.splice(0), undone: new Set() });
           for (const turn of [...history.turns].reverse()) revertTurn(store, turn);
           history.turns = [];
           note = "đã gỡ mọi thay đổi của AI từ lúc bắt đầu cuộc chat, giữ phần người dùng tự sửa";
         } else if (scope === "block") {
           const id = typeof raw.id === "string" ? raw.id : "";
           if (!id) { fail("failed", "thiếu id khối cần trả lại"); continue; }
-          if (!revertBlock(store, history, id)) { fail("nothing_to_undo", "không có lần sửa nào của AI ở khối này để trả lại"); continue; }
+          if (edits.length) history.turns.push(currentTurn);
+          const reverted = revertBlock(store, history, id);
+          if (edits.length) history.turns.pop();
+          if (!reverted) { fail("nothing_to_undo", "không có lần sửa nào của AI ở khối này để trả lại"); continue; }
           note = "đã trả khối về đúng như trước lần sửa gần nhất";
           gone = (c) => c.blockId === id;
         } else {
-          const turn = history.turns.pop();
+          const turn = edits.length ? { run, revision: opts.revision, edits: edits.splice(0), undone: new Set<string>() } : history.turns.pop();
           if (!turn) { fail("nothing_to_undo", "không có lượt sửa nào của AI trong cuộc chat này để trả lại"); continue; }
-          revertTurn(store, turn);
+          const turns = [turn];
+          while (turn.revision && history.turns.at(-1)?.revision === turn.revision) turns.push(history.turns.pop()!);
+          for (const batch of turns) revertTurn(store, batch);
+          const runs = new Set(turns.map(batch => batch.run));
           note = "đã trả lại đúng các thay đổi của lượt sửa trước";
-          gone = (c) => c.run === turn.run;
+          gone = (c) => c.run !== undefined && runs.has(c.run);
         }
+        for (const [from, to] of transformed)
+          if (!store.block(to) || store.block(to)?.type !== "heading") transformed.delete(from);
         if (visibleNow() === before) { fail("no_change", "bài đang đúng như vậy rồi, không có gì để trả lại"); continue; }
         const undone = session.changes.filter(gone);
         for (const c of undone) c.status = "discarded";
         session.changes = session.changes.filter((c) => !undone.includes(c));
+        restored = true;
         applied++;
         results.push({ index: i, ok: true, changed: true, note, ids: undone.map((c) => c.blockId) });
         opts.onStep?.({ index: i, total, label, status: "done" });
@@ -666,8 +684,13 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       const skip = (reason: string, code = "failed") => { session.skipped.push({ index: i, label, reason }); results.push({ index: i, ok: false, changed: false, code, reason }); opts.onStep?.({ index: i, total, label, status: "skipped", reason }); };
       if (!op) { skip("thao tác không hợp lệ"); continue; }
       const blockSet = String(op.op) === "block.set";
+      const command = op as unknown as Record<string, unknown>;
+      if (blockSet || ["text.set", "text.replace", "text.image", "mark.apply"].includes(op.op)) {
+        const retarget = (id: unknown) => typeof id === "string" ? transformed.get(id) ?? id : id;
+        if (command.id !== undefined) command.id = retarget(command.id);
+        if (Array.isArray(command.ids)) command.ids = command.ids.map(retarget);
+      }
       if (blockSet) {
-        const command = op as unknown as Record<string, unknown>;
         try {
           const ids = blockSetTargets(command, store.getState().docs[store.activeDocId].blocks);
           const { id, range, all, ...fields } = command;
@@ -716,6 +739,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             opts.onStep?.({ index: i, total, label, status: "skipped", reason });
             continue;
           }
+          if (name === "block.transform" && typeof command.id === "string" && res.ids[0] && res.ids[0] !== command.id)
+            transformed.set(command.id, res.ids[0]);
           applied++;
           if (done && dataChanged) edits.push(done);
           const partial = typeof res.partialReason === "string" ? res.partialReason : undefined;
@@ -732,7 +757,18 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     if (fx) fx.onPausedChange = null;
     fx?.end?.();
     store.collapseHistory(mark);
-    if (edits.length) history.turns.push({ run, edits, undone: new Set() });
+    if (start !== undefined && restored && JSON.stringify(snapshot(store)) === start) {
+      for (const result of results) {
+        const raw = list[result.index] as Partial<AiOp> | null;
+        if (!result.changed || (raw?.op && TRUSTED.has(raw.op))) continue;
+        Object.assign(result, { ok: false, changed: false, code: "no_change", reason: ctx.labels?.lang === "en" ? "The draft is back to its previous state." : "Bản nháp đã trở về trạng thái trước lượt sửa." });
+        delete result.note;
+        delete result.appliedCount;
+        applied--;
+      }
+      for (const change of session.changes.filter(c => c.run === run)) change.status = "discarded";
+      session.changes = session.changes.filter(c => c.run !== run);
+    } else if (edits.length) history.turns.push(currentTurn);
     session.emit();
   }
   return { applied, skipped: session.skipped, changes: session.changes, aborted, warnings, results, session };

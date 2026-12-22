@@ -7,7 +7,7 @@ import { BlockTypeRegistry } from "../core/registry";
 import { EditorStore } from "../core/store";
 import { labelsV2 } from "../labels";
 import { pathGet } from "../ui/device-style";
-import { aiControls, type AiControl } from "./controls";
+import { aiControls, needsOptionalIcon, type AiControl } from "./controls";
 import { visibleSignature } from "./effective";
 import { runAiOps } from "./run-ops";
 
@@ -178,6 +178,7 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["list.add_item", { op: "list.add_item", list: "l", text: "Bốn" }, "bulletList"],
   ["list.remove_item", { op: "list.remove_item", list: "l", item: 1 }, "bulletList"],
   ["list.set_item", { op: "list.set_item", list: "l", item: 1, text: "Số một" }, "bulletList"],
+  ["list.paint", { op: "list.paint", list: "l", colors: "auto" }, "bulletList"],
   ["list.indent", { op: "list.indent", list: "l", item: 2 }, "bulletList"],
   ["list.outdent", { op: "list.outdent", list: "l", item: "1.1" }, "bulletList"],
   ["change.undo/turn", { op: "change.undo", scope: "turn" }, "paragraph"],
@@ -200,7 +201,12 @@ export function contractCommands(registry: BlockTypeRegistry = contractRegistry(
   for (const t of [...registry.all()].sort((a, b) => a.name.localeCompare(b.name))) {
     for (const c of aiControls(registry, t.name)) {
       const style = c.target === "attr" ? undefined : setupStyle(c.path!);
-      const make = () => mount(registry, t.name, style);
+      const make = () => {
+        const blocks = mount(registry, t.name, style);
+        const target = find(blocks, "t")!;
+        if (needsOptionalIcon(t.name, c, target.attrs)) target.attrs = { ...target.attrs, icon: "heart" };
+        return blocks;
+      };
       const blocks = make();
       const target = find(blocks, "t")!;
       const spec = c.target === "attr" ? t.attributes?.[c.key] ?? coreControlsFor(t.name)[c.key] : undefined;
