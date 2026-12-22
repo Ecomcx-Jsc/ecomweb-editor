@@ -11,6 +11,8 @@ import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 import { AI_COMMAND_NAMES, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, textOfBlock } from "./commands";
 import { normalizeValue } from "./values";
 import { aiControls, findControl, showsAtOnce } from "./controls";
+import { overwritten, whatChanged, type RanCommand } from "./overwritten";
+import { showOnPage } from "./view";
 import { coveredBy, layoutSignature, visibleSignature } from "./effective";
 import { CSS_PROPS } from "./fields";
 import { renderedSignature, settled, forceOverTheme, themeOverride } from "../canvas/rendered";
@@ -140,6 +142,8 @@ export class AiSession {
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   emit() { this.version++; this.listeners.forEach((l) => l()); }
   version = 0;
+  /** Khối do AI tạo trong phiên này (không có trong bài lúc đầu). */
+  readonly born = new Set<string>();
   get pending() { return this.changes.filter((c) => c.status === "pending"); }
 }
 
@@ -187,8 +191,15 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   };
   const commit = (docId: string, blocks: BNode[], structural = true) => store.commit(docId, blocks, { structural: structural ? undefined : false, select: undefined });
 
+  /** Khối bao ngoài do AI vừa chèn, chưa duyệt. */
+  const newHost = (id?: string | null): AiChange | undefined => {
+    for (let at = id; at; at = store.locate(at)?.parent?.id) { const hit = session.changes.find((x) => x.kind === "insert" && session.born.has(at!) && x.blockId === at && x.status === "pending"); if (hit) return hit; }
+  };
   const record = (c: Omit<AiChange, "key" | "status" | "keys"> & { keys?: string[] }, opIndex: number) => {
     const key = `${c.kind}:${c.blockId}`;
+    // Sửa / thêm / xoá bên trong khối AI vừa dựng còn chờ duyệt: vẫn là một "khối mới", không tách thành từng dòng
+    const inNew = !c.wrapped && (c.kind === "insert" || (c.kind !== "move" && session.born.has(c.blockId))) && newHost(c.kind === "remove" ? c.from?.parentId : store.locate(c.blockId)?.parent?.id);
+    if (inNew) { inNew.turn = session.turn; return null; }
     const hit = session.changes.find((x) => x.key === key && x.status === "pending");
     if (hit) { hit.keys = [...new Set([...hit.keys, ...(c.keys ?? [])])]; hit.label = c.label || hit.label; hit.turn = session.turn; return hit; }
     const ch: AiChange = { ...c, key, keys: c.keys ?? [], status: "pending", opIndex, run: session.runs, turn: session.turn };
@@ -783,6 +794,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     return !("error" in found) && showsAtOnce(found, state);
   };
   const results: AiOpResult[] = [];
+  const ran: RanCommand[] = [];
   fx?.begin?.(total, session, opts.signal);
   let current = { index: 0, label: "" };
   if (fx) fx.onPausedChange = (paused) => opts.onStep?.({ index: current.index, total, label: current.label, status: paused ? "paused" : "doing" });
@@ -835,6 +847,15 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         results.push({ index: i, ok: true, changed: true, note, ids: undone.map((c) => c.blockId) });
         opts.onStep?.({ index: i, total, label, status: "done" });
         session.emit();
+        continue;
+      }
+      // Lệnh xem: cuộn tới, chạy thử hiệu ứng, đổi khổ máy. Không đổi bài nên không có gì để duyệt hay hoàn tác
+      if (raw && typeof raw === "object" && raw.op === "view") {
+        const en = ctx.labels?.lang === "en", label = typeof raw.label === "string" ? raw.label : en ? "Show on the page" : "Xem trên bài";
+        const seenIt = showOnPage(ctx, raw);
+        results.push({ index: i, ok: !("reason" in seenIt), changed: !("reason" in seenIt), ...("reason" in seenIt ? { code: "failed" } : {}), ...seenIt });
+        if ("reason" in seenIt) session.skipped.push({ index: i, label, reason: seenIt.reason! }); else applied++;
+        opts.onStep?.({ index: i, total, label, status: "reason" in seenIt ? "skipped" : "done" });
         continue;
       }
       let op = runner.normalize(list[i]);
@@ -950,13 +971,14 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             if (typeof command.as === "string") aliases.set(command.as, res.ids[0]);
           }
           applied++;
-          if (done && dataChanged) edits.push(done);
+          if (done && dataChanged) { edits.push(done); ran.push({ index: i, name: `${name}/${String(act.control ?? act.key ?? "")}`, before: done.before, after: done.after }); }
           const partial = typeof res.partialReason === "string" ? res.partialReason : undefined;
           const createdIds: string[] = [];
           const collectNew = (node: BNode): boolean => {
             const childrenAreNew = (node.content ?? []).map(collectNew).every(Boolean);
             if (!childrenAreNew || originalIds.has(node.id)) return false;
             createdIds.push(node.id);
+            session.born.add(node.id);
             return true;
           };
           if (res.kind === "insert") for (const id of res.ids) {
@@ -964,7 +986,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             if (node) collectNew(node);
           }
           const columnCount = typeof res.columnCount === "number" ? res.columnCount : undefined;
-          let note = res.note;
+          // Lệnh trên bảng / danh sách trúng nhiều ô: nói rõ đã đổi mấy ô, ô nào, để AI không tưởng một ô là cả hàng
+          const facts = done && dataChanged && /^(table\.(mark|paint)|list\.paint)$/.test(name) ? whatChanged(done.before, done.after) : "";
+          let note = facts ? [res.note, `on page now: ${facts}`].filter(Boolean).join("; ") : res.note;
           if (createdIds.length || columnCount) {
             // This transport retains only the first 512 characters of the receipt note.
             const candidates = [...new Set([...res.ids.filter(id => createdIds.includes(id)), ...createdIds])];
@@ -990,6 +1014,16 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         skip((e as Error).message || "lỗi", (e as { code?: string }).code);
       }
     }
+    // Báo xong theo bài lúc cuối, không theo từng lệnh: lệnh bị lệnh khác đè mất hết thì coi như chưa làm
+    for (const index of overwritten(ran, snapshot(store))) {
+      const result = results.find((r) => r.index === index);
+      if (!result?.ok) continue;
+      Object.assign(result, { ok: false, changed: false, code: "overwritten", reason: ctx.labels?.lang === "en"
+        ? "A later command in this run replaced this result, so it is no longer on the page. Send this command again on its own."
+        : "Lệnh sau trong cùng lượt đã đè mất kết quả này nên không còn trên bài. Gửi lại riêng lệnh này." });
+      delete result.note; delete result.appliedCount;
+      applied--;
+    }
   } finally {
     if (fx) fx.onPausedChange = null;
     fx?.end?.();
@@ -997,7 +1031,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     if (start !== undefined && restored && JSON.stringify(snapshot(store)) === start) {
       for (const result of results) {
         const raw = list[result.index] as Partial<AiOp> | null;
-        if (!result.changed || (raw?.op && TRUSTED.has(raw.op))) continue;
+        if (!result.changed || (raw?.op && (TRUSTED.has(raw.op) || (raw.op as string) === "view"))) continue;
         Object.assign(result, { ok: false, changed: false, code: "no_change", reason: ctx.labels?.lang === "en" ? "The draft is back to its previous state." : "Bản nháp đã trở về trạng thái trước lượt sửa." });
         delete result.note;
         delete result.appliedCount;

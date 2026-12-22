@@ -60,7 +60,7 @@ const MARKS: Record<string, [string, string]> = {
   color: ["Màu chữ", "Text colour"], highlight: ["Tô nền chữ", "Highlight"], bold: ["In đậm", "Bold"], italic: ["In nghiêng", "Italic"], underline: ["Gạch chân", "Underline"],
   strike: ["Gạch ngang", "Strikethrough"], code: ["Kiểu mã", "Code"], link: ["Liên kết", "Link"], fontSize: ["Cỡ chữ", "Font size"], fontFamily: ["Phông chữ", "Font"],
 };
-function marksAt(inline?: RichNode[]): Array<Record<string, unknown>> {
+export function marksAt(inline?: RichNode[]): Array<Record<string, unknown>> {
   return (inline ?? []).flatMap((n) => {
     const m: Record<string, unknown> = {};
     for (const mark of n.marks ?? []) {
@@ -168,6 +168,23 @@ function merge(rows: Row[], id: string, place: string, whole: boolean, vi: boole
     ...(Object.keys(ranges).length ? { ranges } : {}), changes: [...new Set(rows.map((x) => x.change))], ...(r.undo ? { undo: rows.flatMap((x) => x.undo ?? []) } : {}) };
 }
 
+/** Khối mới: ngoài "mới thêm" còn nói rõ AI đã đặt những thiết lập nào, ở đâu (khối giống nhau gộp một dòng). */
+function styledItems(ctx: Ctx, own: AiChange, block: BNode, vi: boolean): ReviewItem[] {
+  const by = new Map<string, Array<{ row: Row; name: string }>>();
+  const visit = (b: BNode, parent?: BNode) => {
+    if (b.attrs.style) {
+      const { style: _, ...attrs } = b.attrs;
+      const change: AiChange = { ...own, kind: "attrs", blockId: b.id, before: { ...b, attrs }, keys: ["style"] };
+      const title = ctx.registry.get(b.type)?.title ?? b.type, at = parent?.content?.indexOf(b) ?? 0;
+      const name = b === block ? "" : b.type === "column" ? `${vi ? "Cột" : "Column"} ${at + 1}` : `${title} ${cut(textOf(b), 16)}`.trim();
+      for (const r of changeRows(ctx, change)) { const k = `${r.label}|${r.after}`; by.set(k, [...(by.get(k) ?? []), { row: { ...r, change, block: b.id, spot: b.id }, name }]); }
+    }
+    b.content?.forEach((c) => visit(c, b));
+  };
+  visit(block);
+  return [...by].map(([k, list]) => merge(list.map((x) => x.row), `${block.id}/${k}`, list.length > 3 ? (vi ? `${list.length} khối` : `${list.length} blocks`) : list.map((x) => x.name).filter(Boolean).join(", "), true, vi));
+}
+
 export function reviewGroups(ctx: Ctx, session: AiSession | null | undefined): ReviewGroup[] {
   const pending = session?.pending ?? [];
   if (!pending.length) return [];
@@ -188,7 +205,8 @@ export function reviewGroups(ctx: Ctx, session: AiSession | null | undefined): R
     const title = ctx.registry.get(type)?.title ?? type, shown = block ?? own?.before;
     const words = cut(textOf(shown?.type === "table" ? shown.content?.[0] : shown));
     const base = { id, type, name: words ? `${title} “${words}”` : title, blockIds: [id], latest: changes.some((c) => c.turn === session!.turn), changes };
-    if (own?.kind === "insert" || own?.kind === "remove") { single.push({ ...base, kind: own.kind, items: [] }); continue; }
+    if (own?.kind === "remove") { single.push({ ...base, kind: own.kind, items: [] }); continue; }
+    if (own?.kind === "insert") { single.push({ ...base, kind: own.kind, items: block ? styledItems(ctx, own, block, vi) : [] }); continue; }
     const fresh = new Set(changes.filter((c) => c.kind === "insert").flatMap((c) => { const b = findBlock(blocks, c.blockId)?.block; return b ? flat(b).slice(1).map((x) => x.id) : []; }));
     let rows = changes.filter((c) => !fresh.has(c.blockId)).flatMap((c) => rowsOf(ctx, c, blocks));
     const items: ReviewItem[] = [];

@@ -1,4 +1,4 @@
-import { DEVICES, deviceValue, isSafeUrl, resolveIcon, sizedImage, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
+import { colorCss, DEVICES, deviceValue, isSafeUrl, resolveIcon, sizedImage, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
 import { kindOf, makeBlock, type BNode } from "../core/model";
 import { patternBlocks, registeredPatterns } from "../core/patterns";
 import { blockActionsFor } from "../../shared/panel-store";
@@ -17,6 +17,7 @@ import { Transform } from "prosemirror-transform";
 import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
 import { inlineNodes } from "../core/markdown";
 import { ownCssProps } from "./effective";
+import { marksAt } from "./groups";
 import { columnWidth, isColorValue } from "./values";
 import type { AiTreeSpec } from "./run-ops";
 
@@ -27,7 +28,7 @@ import type { AiTreeSpec } from "./run-ops";
  */
 export const AI_COMMAND_NAMES = [
   "pattern.insert", "pattern.create", "block.action", "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
-  "block.wrap", "block.insert_all", "change.undo", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
+  "block.wrap", "block.insert_all", "change.undo", "view", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
   "table.add_row", "table.remove_row", "table.sort", "table.add_column", "table.rename_column", "table.remove_column", "table.set_cell", "table.clear_cells", "table.merge", "table.split", "table.header_row", "table.paint", "table.row_height", "table.fill_empty", "table.insert",
   "list.add_item", "list.remove_item", "list.set_item", "list.paint", "list.indent", "list.outdent",
 ] as const;
@@ -87,6 +88,7 @@ const contrast = (a: string, b: string) => {
   const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
+const leaves = (b: BNode): BNode[] => (b.inline ? [b] : (b.content ?? []).flatMap(leaves));
 const hexColor = (value: string) => /^#[0-9a-f]{3}$/i.test(value)
   ? "#" + [...value.slice(1)].map(c => c + c).join("").toLowerCase() : value.toLowerCase();
 
@@ -270,6 +272,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (typeof o.id === "string" && o.type === undefined && Object.keys(o).length === 1) return { ref: o.id };
     const line = /^(divider|separator|hr|line|horizontal rule|duong ke|duong phan cach|duong ngan cach|ke ngang)$/.test(fold(str(o.type)));
     const type = line ? "spacer" : typeName(o.type, parent);
+    // Bảng nêu tên cột riêng (columns / headers + rows): tên cột là hàng tiêu đề
+    const names = type === "table" ? [o.columns, o.headers, o.header].find((x) => Array.isArray(x) && x.length && x.every((v: unknown) => typeof v === "string")) : undefined;
+    if (names && (o.rows === undefined || Array.isArray(o.rows))) {
+      const { columns: _c, headers: _h, header: _r, ...rest } = o;
+      const same = Array.isArray(o.rows?.[0]) && o.rows[0].length === names.length && names.every((x: string, at: number) => fold(str(o.rows[0][at])) === fold(x));
+      o = { ...rest, rows: same ? o.rows : [names, ...(o.rows ?? [names.map(() => "")])] };
+    }
     o = liftTreeAttrs(o, type, registry);
     const kind = kindOf(type);
     const here = path || type;
@@ -311,6 +320,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (field === "children") {
       if (!Array.isArray(o.children) || kind !== "container") err(`${here}.children: cần danh sách khối con của khối chứa`);
       children = o.children;
+      // Bảng dựng bằng từng ô: dòng đầu là hàng tiêu đề như khi gửi rows, trừ khi nói rõ là không
+      const top = type === "table" && o.header !== false && o.children.length > 1 ? o.children[0] : null;
+      if (top && Array.isArray(top.children) && top.children.every((c: any) => isObjLike(c) && typeName(c.type, "tableRow") === "tableCell"))
+        children = [{ ...top, children: top.children.map((c: any) => ({ ...c, type: "tableHeader" })) }, ...o.children.slice(1)];
+      if (type === "table") used.add("header");
     } else if (type === "columns" && (field === "columns" || !field)) {
       if (Array.isArray(o.columns)) children = o.columns.map((x: any) => isObjLike(x) && x.type === "column" ? x : { type: "column", children: Array.isArray(x) ? x : [x] });
       else {
@@ -765,6 +779,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     // Dàn bài ghi ô hover là "Màu nền (hover)": tên có "(hover)" / "(khi rê chuột)" cũng là ô hover
     let state = /re chuot|hover/.test(fold(str(o.state))) || /\((hover|khi rê chuột|rê chuột)\)/i.test(name) ? "hover" : undefined;
     let list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
+    // Chỉ đặt ô mà bảng thiết lập có. Vỏ khối không có ô này nhưng một phần của khối có (nền của Nút) → đúng phần đó, không tô cả vỏ
+    if (colorPath && !list.some((c) => c.target === "style" && c.path === colorPath)) {
+      const inside = aiControls(registry, b.type, k.lang).filter((c) => c.target === "part" && c.path === colorPath && c.state === state);
+      if (inside.length === 1) { list = inside; name = inside[0].key; }
+    }
     if (name === "hover.lift") state = undefined;
     else if (name.startsWith("hover.")) { name = name.slice(6); state = "hover"; }
     const part = str(o.part);
@@ -779,7 +798,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const result = setControl(b, { ...o, control: "color.text" }, i, label);
       const warning = say("Đã dùng color.text cho giá trị màu. Dùng text.set để thay nội dung chữ.",
         "Used color.text for the color value. Use text.set to replace the text.");
-      return { ...result, warnings: [...(result.warnings ?? []), warning] };
+      return { ...result, note: [result.note, warning].filter(Boolean).join("; ") };
     }
     if ("error" in found) err(found.error + (list.length ? "" : " (khối không có ô nào)") + (/^(gap|spacing|khoang cach.*)$/.test(fold(name)) ? "; khoảng cách giữa các khối là control \"margin\" với value {\"bottom\":\"16px\"}" : ""), "unsupported_field");
     let c = found as AiControl;
@@ -930,6 +949,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return { ...r, note: `${r.note}; đặt bề dày 3px để thấy rõ hai nét` };
   };
 
+  /** Tên màu của website (primary, accent/40…) → màu thật: cụm chữ và phép tính tương phản không hiểu tên. */
+  const realColor = (value: unknown) => typeof value === "string" ? k.brand[value] ?? colorCss(value) ?? value : undefined;
   const markValues = (input: unknown, clear = false) => {
     if (clear) return {
       marks: new Map<string, Record<string, unknown> | null>(Object.keys(inlineSchema.marks)
@@ -947,8 +968,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (name === "color" || name === "highlight") {
         const value = normalizeValue({ key: name, label: name, kind: "color", tab: "style", target: "style" }, raw, k.brand);
         if ("error" in value) return err(value.error);
-        if (name === "color") style.color = value.value ?? null;
-        else marks.set(name, value.value ? { color: value.value } : null);
+        if (name === "color") style.color = realColor(value.value) ?? null;
+        else marks.set(name, value.value ? { color: realColor(value.value) } : null);
       } else if (name === "size" || name === "transform") {
         // Cỡ theo số ("20", "20px", "1.3em") trên một cụm chữ: cỡ gần nhất của thanh công cụ (so với chữ 16px)
         if (name === "size" && raw !== null && !Object.hasOwn(TEXT_SIZES, str(raw))) {
@@ -974,7 +995,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         if (raw !== null && typeof raw !== "string") err("chú thích không hợp lệ");
         marks.set(name, raw === null ? null : { note: raw });
       } else {
-        if (!Object.hasOwn(inlineSchema.marks, name) || ["textStyle", "unknownMark"].includes(name) || typeof raw !== "boolean") err("định dạng chữ không hợp lệ");
+        if (!Object.hasOwn(inlineSchema.marks, name) || ["textStyle", "unknownMark"].includes(name) || typeof raw !== "boolean") err(`“${given}” không phải định dạng chữ (chỉ có color, highlight, bold, italic, underline, strike, size, transform, link). Viền, khoảng cách, bo góc… là thiết lập của khối: block.set (vd control border.width, border.color); nền ô bảng: table.paint`);
         marks.set(name, raw ? {} : null);
       }
     }
@@ -1381,8 +1402,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (t.type !== "table") err("khối này không phải bảng");
       // Không nêu cột mà nêu dòng ("chữ hàng tiêu đề màu trắng") = cả dòng
       const byRow = o.row !== undefined || Array.isArray(o.rows);
-      const column = colIndex(t, o.column, -1);
-      if (column < 0 && (!byRow || o.rules !== undefined)) err("thiếu cột cần định dạng");
+      // Cùng cách trỏ với table.paint: rows = cả dòng, columns = cả cột, cả hai = chỗ giao nhau, không nêu gì = cả bảng
+      const columns: number[] | null = Array.isArray(o.columns) ? o.columns.map((c: unknown) => colIndex(t, c, -1)) : o.column !== undefined ? [colIndex(t, o.column, -1)] : null;
+      if (columns?.includes(-1) || (!columns && o.rules !== undefined)) err("thiếu cột cần định dạng");
       const rules: Array<{ op: string; value: number; marks: unknown }> = Array.isArray(o.rules) ? o.rules : [];
       const compare: Record<string, (a: number, b: number) => boolean> = {
         gt: (a, b) => a > b, lt: (a, b) => a < b, eq: (a, b) => a === b,
@@ -1397,10 +1419,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         ? new Set((Array.isArray(o.rows) ? o.rows : [o.row]).map((r: unknown) => rowIndex(t, r, -1)))
         : null;
       if (only?.has(-1)) err("thiếu dòng cần định dạng");
-      const first = hasHeaderRow(t) && !only?.has(0) && (o.header === false || rules.length || (o.header !== true && !alignOnly)) ? 1 : 0;
+      const first = hasHeaderRow(t) && !only?.has(0) && (o.header === false || rules.length || (columns && o.header !== true && !alignOnly)) ? 1 : 0;
       for (let row = first; row < (t.content?.length ?? 0); row++) {
         if (only && !only.has(row)) continue;
-        for (let at = column < 0 ? 0 : column; at <= (column < 0 ? tableSize(t).cols - 1 : column); at++) {
+        for (const at of columns ?? Array.from({ length: tableSize(t).cols }, (_, x) => x)) {
           const cell = cellAt(t, row, at);
           if (cell) cells.set(cell.node.id, cell.node);
         }
@@ -1417,6 +1439,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           if (!Object.keys(marks0 as object).length) return { ids: texts.map((x) => x.id), kind: "attrs", keys: ["style"], tab: "style", note: `căn chữ cột: ${str(want)}` };
         }
         const values = markValues(marks0);
+        // Ô còn trống: đặt màu cho cả ô, chữ gõ vào sau có màu đó
+        const ink = (values.style as Record<string, unknown>).color;
+        if (ink) for (const cell of cells.values()) if (!cellText(cell).trim()) apply(store.block(cell.id)!, { slot: "style", path: "color.text" }, ink, "all", label, i, "style", "");
         const done = markText([...cells.values()].map((block) => ({ block, values })), o, i, label);
         // "color" ở đây là màu CHỮ: nói rõ để câu trả lời không báo nhầm là đã đổi nền
         const what = [done.note, "color" in values.style ? "đã đổi màu CHỮ, chưa đổi nền ô (nền ô: table.paint)" : "", first === 1 ? `${cells.size} ô dữ liệu, dòng tiêu đề giữ nguyên` : ""].filter(Boolean).join("; ");
@@ -1735,7 +1760,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         return { distinct: auto || Array.isArray(input), values: list.map((x) => {
           const v = normalizeValue({ key: "color", label: "Màu", kind: "color", tab: "style", target: "style" }, x, k.brand);
           if ("error" in v) return err(v.error, "invalid_value");
-          return hexColor(v.value as string);
+          return hexColor(String(realColor(v.value)));
         }) };
       };
       const backgrounds = colorList(o.background);
@@ -1766,6 +1791,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           if (bg) apply(now(), { slot: "style", path: "color.background" }, bg, "all", label, i, "style", "");
           const own = hexColor(str(pathGet(now().attrs.style, "color.text")));
           const base = bases[index];
+          // Chỉ tô nền: màu chữ đã đặt riêng trong ô mà vẫn đọc rõ thì giữ nguyên
+          const inked = leaves(cell).flatMap((b) => marksAt(b.inline).map((m) => m.color));
+          if (!texts && inked.some(Boolean) && inked.every((x) => typeof x !== "string" ? !own || contrast(base, own) >= 3 : /^#/.test(x) && contrast(base, hexColor(x)) >= 3)) continue;
           const want = fg ?? (texts || (bg && !(own && contrast(base, own) >= 4.5))
             ? distinctColor(preferredText ?? (contrast(base, "#1f2937") >= 4.5 ? "#1f2937" : "#ffffff"), value => contrast(base, value) >= 4.5, n) : undefined);
           if (want) apply(now(), { slot: "style", path: "color.text" }, want, "all", label, i, "style", "");
@@ -1985,7 +2013,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const normalize = (input: unknown) => {
         const color = normalizeValue({ key: "color", label: "Color", kind: "color", tab: "style", target: "style" }, input, k.brand);
         if ("value" in color && typeof color.value === "string") {
-          const hex = color.value.toLowerCase();
+          const hex = realColor(color.value)!.toLowerCase();
           if (/^#[0-9a-f]{6}$/.test(hex)) return hex;
           if (/^#[0-9a-f]{3}$/.test(hex)) return "#" + [...hex.slice(1)].map(c => c + c).join("");
         }

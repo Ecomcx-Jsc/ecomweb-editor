@@ -87,4 +87,28 @@ test.describe("chuyển động", () => {
     const css = await c.locator("html").evaluate((h) => h.ownerDocument.querySelector("style[data-ecx=motion]")?.textContent ?? "");
     expect(css).toContain("ecx-in-acme-pop");
   });
+
+  test("cuộn khối vào khung soạn thì hiệu ứng chạy, lần nào cuộn tới cũng chạy; đang thấy sẵn thì đứng yên", async ({ page }) => {
+    const { c, insp } = await groupInspector(page);
+    await insp.getByRole("radio", { name: "Trượt lên" }).click();
+    await clickEnd(c, "Đoạn thứ hai.");
+    for (let i = 0; i < 40; i++) await page.keyboard.press("Enter");
+    const el = c.locator('[data-type="group"]').first();
+    await page.waitForTimeout(500);
+    await el.evaluate((n) => {
+      const w = n.ownerDocument.defaultView as unknown as { plays: number };
+      w.plays = 0;
+      n.ownerDocument.addEventListener("animationstart", (e) => { if (e.animationName === "ecx-in-slide-up") w.plays++; });
+    });
+    const plays = () => el.evaluate((n) => (n.ownerDocument.defaultView as unknown as { plays: number }).plays);
+    const top = () => c.locator('[data-type="paragraph"]').first().evaluate((n) => n.scrollIntoView({ block: "center" }));
+    for (const turn of [1, 2]) {
+      await top();
+      await page.waitForTimeout(1000);
+      expect(await plays()).toBe(turn - 1);
+      await el.evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await expect.poll(plays).toBe(turn);
+    }
+    await expect(el).not.toHaveClass(/is-in/, { timeout: 3000 });
+  });
 });

@@ -191,7 +191,7 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
     default: return typeof s === "string" || typeof s === "number" ? { value: String(typeof raw === "string" ? raw : s) } : { error: "cần là chữ" };
   }
 }
-const MOTION_LABELS: Record<string, Array<Record<string, string>>> = {
+export const MOTION_LABELS: Record<string, Array<Record<string, string>>> = {
   "motion.in": [motionVi.in, motionEn.in],
   "motion.loop": [motionVi.loops, motionEn.loops],
   "motion.ease": [motionVi.eases, motionEn.eases],
