@@ -12,6 +12,7 @@ import { pathGet, pathSet } from "../ui/device-style";
 import { aiControls, findControl, needsOptionalIcon, type AiControl } from "./controls";
 import { COMPANIONS, COVERED_BY, HOMES } from "./fields";
 import { DEVICE_WORDS, GRADIENT_RE, fold as foldText, isClear, isObjLike, normalizeValue, str } from "./values";
+import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
 import { inlineNodes } from "../core/markdown";
@@ -82,6 +83,26 @@ const contrast = (a: string, b: string) => {
   const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
+const hexColor = (value: string) => /^#[0-9a-f]{3}$/i.test(value)
+  ? "#" + [...value.slice(1)].map(c => c + c).join("").toLowerCase() : value.toLowerCase();
+
+function distinctColor(preferred: string | null, fits: (color: string) => boolean, index: number): string | undefined {
+  if (preferred && fits(preferred)) return preferred;
+  if (preferred && /^#[0-9a-f]{6}$/.test(preferred)) {
+    const rgb = [1, 3, 5].map(i => parseInt(preferred.slice(i, i + 2), 16));
+    for (let amount = 1; amount <= 255; amount++) for (const end of [0, 255]) {
+      const mixed = "#" + rgb.map(c => Math.round(c + (end - c) * amount / 255).toString(16).padStart(2, "0")).join("");
+      if (fits(mixed)) return mixed;
+    }
+  }
+  for (const light of [0.30, 0.75, 0.19, 0.86, 0.09, 0.94, 0.02, 0.98]) {
+    for (let step = 0; step < 360; step++) {
+      const color = hsl((index * 137.508 + step * 29) % 360, 0.75, light);
+      if (fits(color)) return color;
+    }
+  }
+  return ["#000000", "#ffffff"].find(fits);
+}
 const short = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 /** Markdown khối (đoạn, ## tiêu đề, "- " / "1. " danh sách, "> " trích) → mô tả khối cho block.insert. */
@@ -152,10 +173,11 @@ function blockSetValues(o: Record<string, unknown>, count: number): unknown[] {
     || (step !== undefined && (typeof step !== "number" || !Number.isFinite(step) || step <= 0)))
     throw new Error("block.set ramp requires finite numeric endpoints and a positive step when supplied");
   const distance = Math.abs(to - from);
+  const spread = step === undefined || step * (count - 2) >= distance;
   return Array.from({ length: count }, (_, index) => {
     if (index === 0) return from;
-    if (step === undefined) return index === count - 1 ? to : from * (1 - index / (count - 1)) + to * (index / (count - 1));
-    const offset = step * index;
+    if (spread) return index === count - 1 ? to : from * (1 - index / (count - 1)) + to * (index / (count - 1));
+    const offset = step! * index;
     return offset >= distance ? to : Number((from + Math.sign(to - from) * offset).toPrecision(15));
   });
 }
@@ -195,6 +217,19 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return hit ? hit.name : err(`không có loại khối “${s}”`);
   };
 
+  const columnChild = (child: unknown): any => {
+    const node = isObjLike(child) ? child as Record<string, unknown> : { type: "paragraph", text: str(child) };
+    if (node.type === "paragraph" && typeof node.text === "string") {
+      const image = /^\s*!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)\s*$/.exec(node.text);
+      if (image) return { type: "image", attrs: { src: image[2], alt: image[1] } };
+      if (/^\s*(?:[-*•]|\d+[.)])\s+/.test(node.text)) {
+        const [list, ...extra] = markdownSpecs(node.text);
+        if (!extra.length && (list?.type === "bulletList" || list?.type === "orderedList")) return spec(list);
+      }
+    }
+    return spec(node);
+  };
+
   /** Mô tả khối mới từ ý: chữ, mục danh sách, dòng bảng, nút, cột. Trình soạn dựng phần còn lại. */
   const spec = (o: any): any => {
     // "đường kẻ / divider / hr" = khối Khoảng cách có bật đường kẻ (như chọn trong Inspector)
@@ -226,14 +261,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return { type: "buttons", attrs: type === "buttons" ? attrs : {}, children: kids };
     }
     if (type === "columns") {
+      if (Array.isArray(o.children)) return { type, attrs, children: o.children.map((child: any) =>
+        isObjLike(child) && child.type === "column" ? spec(child) : spec({ type: "column", children: Array.isArray(child) ? child : [child] })) };
       const cols: unknown[] = Array.isArray(o.columns) ? o.columns : Array.from({ length: Math.min(6, Math.max(2, Number(o.count ?? o.columns ?? attrs.columns) || 2)) }, () => "");
-      return { type, attrs, children: cols.map((c) => ({ type: "column", children: (Array.isArray(c) ? c : [c]).map((x) => {
-        if (isObjLike(x)) return typeof (x as any).type === "string" ? spec(x) : x;
-        // Ô chỉ có ảnh Markdown "![alt](src)": một khối ảnh, không phải đoạn văn chứa chữ Markdown
-        const img = /^\s*!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)\s*$/.exec(str(x));
-        return img ? { type: "image", attrs: { src: img[2], alt: img[1] } } : { type: "paragraph", text: str(x) };
-      }) })) };
+      return { type, attrs, children: cols.map(c => spec({ type: "column", children: Array.isArray(c) ? c : [c] })) };
     }
+    if (type === "column" && Array.isArray(o.children))
+      return { type, attrs, children: o.children.map(columnChild) };
     const kind = kindOf(type);
     if (kind === "container" && !o.children && text !== undefined) return { type, attrs, children: text.split(/\n{2,}/).map((x) => ({ type: "paragraph", text: x })) };
     if (kind === "atom" && text !== undefined) {
@@ -266,22 +300,38 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return err("khối này không có chữ để sửa");
   };
 
-  const replaceIn = (inline: RichNode[], find: string, by: string, all: boolean): { inline: RichNode[]; count: number } => {
+  const textSpans = (doc: ProseMirrorNode, find: string, range: any, all: boolean, ignoreCase = false): Array<[number, number]> => {
+    const text = doc.textBetween(0, doc.content.size, "", node => node.type.name === "hardBreak" ? "\n" : "\ufffc");
+    const equal = (part: string) => ignoreCase ? part.toLowerCase() === find.toLowerCase() : part === find;
+    if (range !== undefined) {
+      const { from, to } = range ?? {};
+      if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from) err("phạm vi chữ không hợp lệ");
+      if (to <= text.length && (!find || equal(text.slice(from, to)))) return [[from, to]];
+      if (!find) err("đoạn chữ nằm ngoài khối");
+    } else if (!find) return [[0, text.length]];
+
+    const spans: Array<[number, number]> = [];
+    for (let at = 0; at + find.length <= text.length;) {
+      if (!ignoreCase) at = text.indexOf(find, at);
+      if (at < 0) break;
+      if (!ignoreCase || equal(text.slice(at, at + find.length))) {
+        spans.push([at, at + find.length]);
+        if (range === undefined && !all) break;
+        at += range === undefined ? find.length : 1;
+      } else at++;
+    }
+    if (range === undefined || !spans.length) return spans;
+    return [spans.reduce((best, span) => Math.abs(span[0] - range.from) < Math.abs(best[0] - range.from) ? span : best)];
+  };
+  const replaceIn = (inline: RichNode[], find: string, by: string, all: boolean, range: unknown): { inline: RichNode[]; count: number } => {
     const doc = inlineToDoc(inline);
-    const text = doc.textBetween(0, doc.content.size, "", (node) => node.type.name === "hardBreak" ? "\n" : "\ufffc");
-    const starts: number[] = [];
-    const lower = text.toLowerCase(), needle = find.toLowerCase();
-    for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
-      starts.push(at);
-      if (!all) break;
-    }
-    if (!starts.length) return { inline, count: 0 };
+    const spans = textSpans(doc, find, range, all, range === undefined);
     const tr = new Transform(doc);
-    for (const at of [...starts].reverse()) {
-      if (by) tr.replaceWith(at, at + find.length, doc.type.schema.text(by, doc.nodeAt(at)?.marks ?? []));
-      else tr.delete(at, at + find.length);
+    for (const [from, to] of spans.reverse()) {
+      if (by) tr.replaceWith(from, to, doc.type.schema.text(by, doc.nodeAt(from)?.marks ?? []));
+      else tr.delete(from, to);
     }
-    return { inline: docToInline(tr.doc), count: starts.length };
+    return { inline: docToInline(tr.doc), count: spans.length };
   };
 
   // ---------------- bảng
@@ -581,7 +631,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     // Dàn bài ghi ô hover là "Màu nền (hover)": tên có "(hover)" / "(khi rê chuột)" cũng là ô hover
     let state = /re chuot|hover/.test(fold(str(o.state))) || /\((hover|khi rê chuột|rê chuột)\)/i.test(name) ? "hover" : undefined;
     let list = aiControls(registry, b.type, k.lang).filter((c) => !only || c.target === only);
-    if (/^hover\./.test(name) && name !== "hover.lift") { name = name.slice(6); state = "hover"; }
+    if (name === "hover.lift") state = undefined;
+    else if (name.startsWith("hover.")) { name = name.slice(6); state = "hover"; }
     const part = str(o.part);
     if (part) {
       list = list.filter((c) => c.part === part);
@@ -778,20 +829,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (b.inline?.length && !registry.get(b.type)?.plain) {
         const doc = inlineToDoc(b.inline);
         const tr = new Transform(doc);
-        // One UTF-16 offset per ProseMirror position, including inline images and line breaks.
-        const text = doc.textBetween(0, doc.content.size, "", (node) => node.type.name === "hardBreak" ? "\n" : "\ufffc");
-        const find = typeof o.find === "string" ? o.find : "";
-        const spans: Array<[number, number]> = [];
-        if (find) {
-          for (let at = text.indexOf(find); at >= 0; at = text.indexOf(find, at + find.length)) {
-            spans.push([at, at + find.length]);
-            if (o.all === false) break;
-          }
-        } else if (o.range !== undefined) {
-          const { from, to } = o.range ?? {};
-          if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from || to > doc.content.size) err("đoạn chữ nằm ngoài khối");
-          spans.push([from, to]);
-        } else spans.push([0, doc.content.size]);
+        const spans = textSpans(doc, typeof o.find === "string" ? o.find : "", o.range, o.all !== false);
         for (const [from, to] of spans) {
           doc.nodesBetween(from, to, (node, pos) => {
             if (!node.isText) return;
@@ -854,6 +892,23 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         }
         o = { ...o, title: undefined, summary: undefined, text: undefined, children: [item] };
       }
+      const existing: Array<{ column: number; index: number; id: string }> = [];
+      if (fold(str(o.type)) === "columns" && (Array.isArray(o.columns) || Array.isArray(o.children))) {
+        const columns = o.children ?? o.columns;
+        const children = columns.map((column: any, c: number) => {
+          const entries = column?.type === "column" ? column.children ?? [] : Array.isArray(column) ? column : [column];
+          return { ...(column?.type === "column" ? column : { type: "column" }), children: entries.map((entry: any, index: number) => {
+            const id = ref(typeof entry === "string" ? entry : entry?.id);
+            if (typeof id !== "string" || !store.block(id)) return entry;
+            k.editable(id, true);
+            if (!store.canMove(id) || !store.canRemove(id)) err("khối đang khoá: không cho chuyển", "locked");
+            existing.push({ column: c, index, id });
+            return { type: "paragraph", text: "" };
+          }) };
+        });
+        if (new Set(existing.map(entry => entry.id)).size !== existing.length) err("mỗi khối chỉ được đặt vào một cột", "invalid_value");
+        o = { ...o, children };
+      }
       const at = place(o);
       const parentType0 = at.parent ? block(at.parent).type : null;
       // "Mục mới" gọi lẫn tab / mục xổ ra: theo đúng khối cha (accordion nhận details, tabs nhận tab)
@@ -869,6 +924,16 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         return { ids: made, kind: "insert", note: `đã thêm ${s.children.length} ${s.children[0].type} vào ${parentType}` };
       }
       const r = k.ops.insert({ parent: at.parent, index: at.index, block: s }, i, label);
+      if (existing.length) {
+        const layout = block(r.ids[0]);
+        for (const entry of existing) {
+          const column = layout.content![entry.column];
+          const placeholder = column.content![entry.index];
+          const target = store.locate(placeholder.id)!;
+          k.ops.move({ ids: [entry.id], parent: column.id, index: target.index }, i, label);
+          k.ops.remove({ ids: [placeholder.id] }, i, label);
+        }
+      }
       lastMade = r.ids[0] ?? lastMade;
       // Khối chứa (cột, nhóm, bảng, danh sách…) vừa thêm mà không có chữ / ảnh nào: báo lại, để câu trả lời không nói là đã có nội dung
       const made = r.ids[0] ? store.block(r.ids[0]) : null;
@@ -969,6 +1034,26 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         o = { ...fields, [nested[0]]: value[nested[0]] };
       }
       const values = blockSetValues(o, list.length);
+      if (Array.isArray(o.values) && o.values.length < values.length) {
+        const control = findControl(aiControls(registry, block(list[0]).type, k.lang), str(o.control ?? o.key ?? o.field), o.state);
+        if (!("error" in control) && control.kind === "color") {
+          const palette = (o.values as unknown[]).map(value => normalizeValue(control, value, k.brand));
+          if (palette.every(entry => "value" in entry && typeof entry.value === "string")) {
+            const colors = palette.map(entry => hexColor((entry as { value: string }).value));
+            const used = new Set(colors);
+            for (let n = colors.length; n < values.length; n++) {
+              const loc = store.locate(list[n])!;
+              const backgrounds = [...loc.ancestors.map(id => block(id)), loc.block].reverse();
+              const bg = backgrounds.map(node => pathGet(node.attrs.style, "color.background") ?? pathGet(node.attrs.style, "background.color"))
+                .find(value => typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value));
+              const color = distinctColor(null, value => !used.has(value) && contrast(hexColor(str(bg ?? "#ffffff")), value) >= 4.5, n);
+              if (!color) err("không còn màu riêng đủ rõ");
+              values[n] = color;
+              used.add(color!);
+            }
+          }
+        }
+      }
       let last: CommandApplied | undefined;
       const applied: string[] = [];
       const warnings = new Set<string>();
@@ -1178,13 +1263,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     },
     "text.replace"(o, i, label) {
       const find = str(o.find), by = str(o.with ?? o.replace ?? o.by);
-      if (!find) err("thiếu find");
+      if (!find && o.range === undefined) err("thiếu find");
       const root = block(o.id);
+      if (o.range !== undefined && !root.inline) err("phạm vi cần trỏ tới một khối chữ");
       const done: string[] = [];
       const visit = (b: BNode) => {
         const cur = store.block(b.id) ?? b;
         if (kindOf(cur.type) === "text" && cur.inline?.length) {
-          const r = replaceIn(cur.inline, find, by, o.all !== false);
+          const r = replaceIn(cur.inline, find, by, o.all !== false, o.range);
           if (r.count) { setInline(cur, r.inline, label, i); done.push(cur.id); }
         } else if (kindOf(cur.type) === "atom" && typeof cur.attrs.text === "string" && cur.attrs.text.toLowerCase().includes(find.toLowerCase())) {
           const at = cur.attrs.text.toLowerCase().indexOf(find.toLowerCase());
@@ -1438,44 +1524,64 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const cols = Array.isArray(o.columns) ? o.columns.map((c: unknown) => colIndex(t, c, -1)) : o.column !== undefined ? [colIndex(t, o.column, -1)] : null;
       const groups = new Map<string, BNode[]>();
       const seen = new Set<string>();
-      for (let r = 0; r < (t.content?.length ?? 0); r++) for (let c = 0; c < tableSize(t).cols; c++) {
+      const targetId = o.table ?? o.id;
+      const only = Array.isArray(o.cells) ? new Set(o.cells) : targetId !== t.id &&
+        ["tableCell", "tableHeader"].includes(store.block(targetId)?.type ?? "") ? new Set([targetId]) : null;
+      const width = tableSize(t).cols;
+      for (let r = 0; r < (t.content?.length ?? 0); r++) for (let c = 0; c < width; c++) {
         const cell = cellAt(t, r, c)?.node;
-        if (!cell || seen.has(cell.id) || (rows && !rows.includes(r)) || (cols && !cols.includes(c))) continue;
+        if (!cell || seen.has(cell.id) || (only && !only.has(cell.id)) || (rows && !rows.includes(r)) || (cols && !cols.includes(c))) continue;
         seen.add(cell.id);
         const key = by === "row" ? `r${r}` : by === "column" ? `c${c}` : cell.id;
         groups.set(key, [...(groups.get(key) ?? []), cell]);
       }
-      if (!groups.size) err("không có ô nào trong vùng đã chọn", "invalid_value");
-      const colorList = (input: unknown, auto: (n: number) => string): string[] | null => {
+      if (!groups.size || (only && seen.size !== only.size)) err("không tìm đủ các ô cần tô trong bảng", "invalid_value");
+      const colorList = (input: unknown) => {
         if (input === undefined || input === null) return null;
-        const list = Array.isArray(input) ? input : input === "auto" || /^(mỗi|khác nhau|nhiều màu)/i.test(str(input)) ? Array.from({ length: groups.size }, (_, n) => auto(n)) : [input];
-        return list.map((x) => {
+        const auto = input === "auto" || /^(mỗi|khác nhau|nhiều màu)/i.test(str(input));
+        const list = auto ? [] : Array.isArray(input) ? input : [input];
+        return { distinct: auto || Array.isArray(input), values: list.map((x) => {
           const v = normalizeValue({ key: "color", label: "Màu", kind: "color", tab: "style", target: "style" }, x, k.brand);
           if ("error" in v) return err(v.error, "invalid_value");
-          return v.value as string;
-        });
+          return hexColor(v.value as string);
+        }) };
       };
-      const backgrounds = colorList(o.background, (n) => pastel(n));
-      const texts = colorList(o.color, (n) => hsl((n * 137.508) % 360, 0.7, 0.3));
+      const backgrounds = colorList(o.background);
+      const texts = colorList(o.color);
       if (!backgrounds && !texts) err("cần background hoặc color", "invalid_value");
       const bare: string[] = [];
-      let n = 0;
-      for (const cells of groups.values()) {
-        const bg = backgrounds?.[n % backgrounds.length];
-        const fg = texts?.[n % texts.length];
-        n++;
-        for (const cell of cells) {
+      const usedBg = new Set<string>(), usedText = new Set<string>();
+      const reservedBg = new Set(backgrounds?.values), reservedText = new Set(texts?.values);
+      for (const [n, cells] of [...groups.values()].entries()) {
+        const preferredBg = backgrounds?.values[backgrounds.distinct ? n : 0];
+        let bg = preferredBg;
+        if (backgrounds?.distinct && (!bg || usedBg.has(bg))) {
+          for (let candidate = n; ; candidate++) {
+            bg = pastel(candidate);
+            if (candidate >= 864) bg = "#" + ((candidate * 2654435761) & 0xffffff).toString(16).padStart(6, "0");
+            if (!usedBg.has(bg) && !reservedBg.has(bg)) break;
+          }
+        }
+        if (bg) usedBg.add(bg);
+        const bases = cells.map(cell => bg ?? hexColor(str(pathGet(cell.attrs.style, "color.background")
+          ?? pathGet(t.attrs.style, "color.background") ?? "#ffffff")));
+        const preferredText = texts?.values[texts.distinct ? n : 0];
+        const fg = texts ? distinctColor(preferredText ?? null, value => (!texts.distinct || !usedText.has(value))
+          && (value === preferredText || !reservedText.has(value)) && bases.every(base => contrast(base, value) >= 4.5), n) : undefined;
+        if (fg) usedText.add(fg);
+        for (const [index, cell] of cells.entries()) {
           const now = () => store.block(cell.id)!;
           if (bg) apply(now(), { slot: "style", path: "color.background" }, bg, "all", label, i, "style", "");
-          // Nền mới mà chữ không đủ tương phản → đổi chữ sang màu đọc được
-          const own = str(pathGet(now().attrs.style, "color.text"));
-          const want = fg ?? (bg && /^#[0-9a-f]{6}$/i.test(bg) && !(own && contrast(bg, own) >= 4.5) ? (contrast(bg, "#1f2937") >= 4.5 ? "#1f2937" : "#ffffff") : undefined);
+          const own = hexColor(str(pathGet(now().attrs.style, "color.text")));
+          const base = bases[index];
+          const want = fg ?? (texts || (bg && !(own && contrast(base, own) >= 4.5))
+            ? distinctColor(preferredText ?? "#1f2937", value => contrast(base, value) >= 4.5, n) : undefined);
           if (want) apply(now(), { slot: "style", path: "color.text" }, want, "all", label, i, "style", "");
         }
       }
       // Ô riêng của bảng (kẻ sọc, nền / chữ tiêu đề…) mạnh hơn màu của từng ô: gỡ để màu vừa tô hiện ra
       const covering = [...(backgrounds ? ["tableStripe", "tableStripeOdd", "tableHeaderBg", "tableFootBg"] : []), ...(texts ? ["tableCellColor", "tableHeaderColor"] : [])]
-        .filter((key) => fresh(t.id).attrs[key] !== undefined);
+        .filter((key) => !only && fresh(t.id).attrs[key] !== undefined);
       if (covering.length) k.ops.set({ id: t.id, attrs: Object.fromEntries(covering.map((key) => [key, null])) }, i, label);
       for (const key of covering) bare.push(key);
       return { ids: [t.id], kind: "attrs", keys: ["content"], tab: "style", note: `đã tô ${seen.size} ô theo ${by === "row" ? "dòng" : by === "column" ? "cột" : "từng ô"}${bare.length ? "; đã gỡ màu chung của bảng đang che" : ""}` };
@@ -1551,7 +1657,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (wasEmpty.length) k.ops.remove({ ids: wasEmpty }, i, label);
       lastMade = r.ids[0] ?? lastMade;
       const at = cellRect(fresh(t.id), target!.id, target!.id)!;
-      return { ids: r.ids, kind: "insert", note: `đã đặt ${registry.get(made.type)?.title ?? made.type} vào ô dòng ${at.r0 + 1}, cột ${at.c0 + 1} (id ${r.ids[0]})` };
+      const appended = wasEmpty.length ? "" : say("; đã thêm sau nội dung có sẵn", "; appended after the existing content");
+      return { ids: r.ids, kind: "insert", note: `đã đặt ${registry.get(made.type)?.title ?? made.type} vào ô dòng ${at.r0 + 1}, cột ${at.c0 + 1} (id ${r.ids[0]})${appended}` };
     },
     // ---- danh sách
     "list.add_item"(o, i, label) {
@@ -1648,8 +1755,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         k.attrsChange(list.id, list, keys, label, i);
         return { ids: [list.id], kind: "attrs", keys, tab: "settings" };
       }
-      if (typeof o.text !== "string") err("thiếu chữ cần đổi");
       const x = itemOf(list, o.item);
+      const color = o.textColor ?? o.color;
+      let painted: CommandApplied | undefined;
+      if (color !== undefined) painted = setControl(x.item, { control: "color.text", value: color }, i, label);
+      if (painted && typeof o.text !== "string") return painted;
+      if (typeof o.text !== "string") err("thiếu chữ hoặc màu cần đổi");
       const id = writeText(x.item, o.text, label, i);
       return { ids: [id], kind: "attrs", keys: ["text"], typeText: true, note: `mục = “${short(o.text)}”` };
     },
@@ -1690,27 +1801,18 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         return base;
       };
       const used = new Set<string>();
-      const explicit = Array.isArray(o.colors) ? o.colors : null;
-      if (o.colors !== "auto" && explicit?.length !== count)
-        err(say(`Cần đúng ${count} màu, mỗi mục một màu.`, `Provide exactly ${count} colors, one per item.`), "invalid_value");
+      const explicit: unknown[] | null = Array.isArray(o.colors) ? o.colors : null;
+      if (o.colors !== "auto" && !explicit) err(say("Cần bảng màu hoặc chọn màu tự động.", "Supply colors or use automatic colors."), "invalid_value");
+      const preferred = (explicit ?? []).map(value => normalize(value) ?? err(say("Có màu không hợp lệ.", "A color is invalid."), "invalid_value"));
+      const reserved = new Set(preferred);
       const paints = Array.from({ length: count }, (_, n) => {
         const entry = entries[n];
         const root = entry ? [...ancestors, list, entry] : [...ancestors, list];
         const paths = entry?.content?.length ? entry.content.map(child => [...root, child]) : [root];
         const bases = paths.flatMap(path => DEVICES.map(device => backgrounds(path, device)));
-        const fits = (color: string) => !used.has(color) && bases.every(bg => contrast(bg, color) >= 4.5);
-        let color = explicit ? normalize(explicit[n]) : null;
-        if (!explicit) {
-          for (const light of [0.30, 0.75, 0.19, 0.86, 0.09, 0.94, 0.02, 0.98]) {
-            for (let step = 0; step < 360; step++) {
-              const candidate = hsl((n * 137.508 + step * 29) % 360, 0.75, light);
-              if (fits(candidate)) { color = candidate; break; }
-            }
-            if (color) break;
-          }
-          color ??= ["#000000", "#ffffff"].find(fits) ?? null;
-        }
-        if (!color || !fits(color)) return err(say("Mỗi mục cần một màu riêng đủ rõ trên nền của mục.",
+        const color = distinctColor(preferred[n] ?? null, value => !used.has(value)
+          && (value === preferred[n] || !reserved.has(value)) && bases.every(bg => contrast(bg, value) >= 4.5), n);
+        if (!color) return err(say("Mỗi mục cần một màu riêng đủ rõ trên nền của mục.",
           "Each item needs a different color with enough contrast against its background."), "invalid_value");
         used.add(color);
         return color;

@@ -671,31 +671,37 @@ export function zoomIn(store: { getState(): { selection: { ids: string[] } } }, 
  */
 function useRangeHighlight(doc: Document): boolean {
   const { store, ui } = useEditor();
-  const range = useEditorState((s) => s.range);
-  const revision = useEditorState((s) => s.revision);
+  const state = useEditorState(s => s);
+  const range = state.range;
   useLayoutEffect(() => {
     const win = doc.defaultView as (Window & { Highlight?: new (...r: Range[]) => unknown; CSS: { highlights?: Map<string, unknown> } }) | null;
     const marked: HTMLElement[] = [];
     const info = range ? store.rangeInfo() : null;
-    if (info && win) {
-      const a = richViews.get(info.from.id), b = richViews.get(info.to.id);
-      const highlights = win.CSS?.highlights;
-      if (a && b && highlights && win.Highlight) {
-        try {
-          const r = doc.createRange();
-          const s = a.domAtPos(Math.min(info.from.offset, a.state.doc.content.size)), t = b.domAtPos(Math.min(info.to.offset, b.state.doc.content.size));
-          r.setStart(s.node, s.offset);
-          r.setEnd(t.node, t.offset);
-          highlights.set("ecx-range", new win.Highlight(r));
-        } catch { highlights.delete("ecx-range"); }
-      } else for (const tb of info.texts) { const el = ui.blockEl(tb.id); if (el) { el.classList.add("is-in-range"); marked.push(el); } }
-      for (const id of info.whole) { const el = ui.blockEl(id); if (el) { el.classList.add("is-in-range"); marked.push(el); } }
+    const selected = store.selectedText();
+    const highlights = win?.CSS?.highlights;
+    const ranges = selected.flatMap(({ id, from, to }) => {
+      const view = richViews.get(id);
+      if (!view || !highlights || !win?.Highlight) return [];
+      try {
+        const r = doc.createRange();
+        const start = view.domAtPos(Math.min(from, view.state.doc.content.size));
+        const end = view.domAtPos(Math.min(to, view.state.doc.content.size));
+        r.setStart(start.node, start.offset);
+        r.setEnd(end.node, end.offset);
+        return [r];
+      } catch { return []; }
+    });
+    if (ranges.length && win?.Highlight) highlights?.set("ecx-range", new win.Highlight(...ranges));
+    const fallback = ranges.length ? [] : selected.map(part => part.id);
+    for (const id of [...fallback, ...(info?.whole ?? [])]) {
+      const el = ui.blockEl(id);
+      if (el) { el.classList.add("is-in-range"); marked.push(el); }
     }
     return () => {
       win?.CSS?.highlights?.delete("ecx-range");
       for (const el of marked) el.classList.remove("is-in-range");
     };
-  }, [range, revision, doc, store, ui]);
+  }, [state, range, doc, store, ui]);
   return !!range;
 }
 

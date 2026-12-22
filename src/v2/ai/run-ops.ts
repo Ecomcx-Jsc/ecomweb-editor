@@ -637,7 +637,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const picture = async (ids: string[], drawn: boolean) => {
     if (ctx.picture) return ctx.picture(ids);
     const els = elements(ids);
-    if (!els.length) return "";
+    if (!els.length) return null; // khối trống vẽ ra "" vẫn là đã nhìn thấy trang
     if (drawn) await settled(els[0]);
     return elements(ids).map((el) => renderedSignature(el)).join("\n\n");
   };
@@ -665,20 +665,21 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         const before = visibleNow();
         let note = "";
         let gone: (c: AiChange) => boolean = () => true;
-        if (scope === "session") {
+        if (scope === "session" && typeof raw.id !== "string") {
           if (edits.length) revertTurn(store, { run, edits: edits.splice(0), undone: new Set() });
           for (const turn of [...history.turns].reverse()) revertTurn(store, turn);
           history.turns = [];
           note = "đã gỡ mọi thay đổi của AI từ lúc bắt đầu cuộc chat, giữ phần người dùng tự sửa";
-        } else if (scope === "block") {
+        } else if (scope === "block" || scope === "session") {
           const id = typeof raw.id === "string" ? raw.id : "";
           if (!id) { fail("failed", "thiếu id khối cần trả lại"); continue; }
           if (edits.length) history.turns.push(currentTurn);
-          const reverted = revertBlock(store, history, id);
+          const related = new Set(session.changes.filter(c => c.blockId === id || store.locate(c.blockId)?.ancestors.includes(id)).map(c => c.blockId));
+          const reverted = revertBlock(store, history, id, scope === "session");
           if (edits.length) history.turns.pop();
           if (!reverted) { fail("nothing_to_undo", "không có lần sửa nào của AI ở khối này để trả lại"); continue; }
-          note = "đã trả khối về đúng như trước lần sửa gần nhất";
-          gone = (c) => c.blockId === id;
+          note = scope === "session" ? "đã trả khối về trước khi AI sửa trong cuộc chat" : "đã trả khối về đúng như trước lần sửa gần nhất";
+          gone = (c) => related.has(c.blockId);
         } else {
           const turn = edits.length ? { run, revision: opts.revision, edits: edits.splice(0), undone: new Set<string>() } : history.turns.pop();
           if (!turn) { fail("nothing_to_undo", "không có lượt sửa nào của AI trong cuộc chat này để trả lại"); continue; }
@@ -722,7 +723,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       }
       // Khối người dùng vừa sửa: bỏ op nhắm tới
       const touched = fx?.touched?.();
-      if (touched?.size) {
+      const anchored = (command.op === "mark.apply" || command.op === "text.replace") && command.range
+        && typeof command.find === "string" && command.find.length > 0;
+      if (touched?.size && !anchored) {
         const targets = commandTargets(op as unknown as Record<string, unknown>);
         if (targets.some((t) => touched.has(t))) { skip("bạn vừa sửa khối này"); continue; }
       }
@@ -748,7 +751,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           const done = edit as AiEdit | null;
           const dataChanged = !!done && JSON.stringify(done.after) !== JSON.stringify(done.before);
           let changed = TRUSTED.has(name) || seen || (HIDDEN_EFFECT.has(name) && dataChanged), unseen = false;
-          if (pictureBefore && dataChanged && (!changed || mustShow(act, targets))) {
+          if (pictureBefore !== null && dataChanged && (!changed || mustShow(act, targets))) {
             const same = await picture(targets, true) === pictureBefore;
             if (!same) changed = true;
             else if (changed) {

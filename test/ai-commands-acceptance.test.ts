@@ -492,7 +492,7 @@ for (const count of [72, 300]) {
   });
 }
 
-test("block.set supports filtered inclusive ranges, stepped ramps and repeating explicit values", async () => {
+test("block.set supports filtered inclusive ranges, stepped ramps and repeating cycles", async () => {
   const { store, ctx } = setup();
   store.commit("root", [P("a", "A"), makeBlock("heading", {}, "Skip"), P("b", "B"), P("c", "C"), P("d", "D")]);
   const ramp = await runAiOps(ctx, [{ op: "block.set", range: { from: "a", to: "c", type: "paragraph" }, control: "fontSize", ramp: { from: 20, to: 14, step: 4 } }]);
@@ -500,7 +500,7 @@ test("block.set supports filtered inclusive ranges, stepped ramps and repeating 
   const style = (id: string) => B(store, id).attrs.style as Record<string, any> | undefined;
   const sizes = ["a", "b", "c", "d"].map(id => style(id)?.fontSize?.base ?? style(id)?.fontSize);
   assert.deepEqual(sizes, ["20px", "16px", "14px", undefined]);
-  const colors = await runAiOps(ctx, [{ op: "block.set", ids: ["c", "b", "a"], control: "color.text", values: ["#112233", "#445566"] }]);
+  const colors = await runAiOps(ctx, [{ op: "block.set", ids: ["c", "b", "a"], control: "color.text", cycle: ["#112233", "#445566"] }]);
   ok(colors);
   assert.deepEqual(["a", "b", "c"].map(id => style(id)?.color?.text?.base ?? style(id)?.color?.text), ["#112233", "#445566", "#112233"]);
   const partial = await runAiOps(ctx, [{ op: "block.set", ids: ["a", "b", "c"], control: "color.text", values: ["#223344", "invalid-color-123"] }]);

@@ -85,7 +85,8 @@ export function revertEdit(store: EditorStore, edit: AiEdit): void {
 export const revertTurn = (store: EditorStore, turn: AiTurn): void => { for (const edit of [...turn.edits].reverse()) revertEdit(store, edit); };
 
 /** Trả một khối về trước lần đổi gần nhất của AI. false = không có lần đổi nào để trả. */
-export function revertBlock(store: EditorStore, history: AiHistory, blockId: string): boolean {
+export function revertBlock(store: EditorStore, history: AiHistory, blockId: string, all = false): boolean {
+  let reverted = false;
   for (const turn of [...history.turns].reverse()) {
     if (turn.undone.has(blockId)) continue;
     let done = false;
@@ -107,7 +108,11 @@ export function revertBlock(store: EditorStore, history: AiHistory, blockId: str
       store.commit(docId, next, { select: undefined });
       done = true;
     }
-    if (done) { turn.undone.add(blockId); return true; }
+    if (done) {
+      turn.undone.add(blockId);
+      if (!all) return true;
+      reverted = true;
+    }
   }
-  return false;
+  return reverted;
 }
