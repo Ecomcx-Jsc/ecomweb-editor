@@ -552,3 +552,23 @@ test("undoing the rest of a turn preserves a table already restored separately",
   assert.equal(JSON.stringify(B("tb")), before);
   assert.equal(inlineText(B("p1").inline), "Đoạn một");
 });
+
+test("bài cũ: đặt màu phần của accordion / tab gỡ giá trị ở ô cũ, trạng thái thường và đang mở không lẫn nhau", async () => {
+  const acc = { ...makeBlock("accordion", { accTitleBg: "#111111", accActiveColor: "#222222", accTitleColor: "#333333" }, [makeBlock("details", { summary: "A" }, [P("dp", "x")])]), id: "acc" };
+  const tabs = { ...makeBlock("tabs", { tabsTitleBg: "#111111", tabsActiveBg: "#222222" }, []), id: "tabs" };
+  const { run, B } = setup([acc, tabs]);
+  await run({ op: "block.set", id: "acc", control: "parts.title.color.background", value: "#aaaaaa" });
+  assert.deepEqual([B("acc").attrs.accTitleBg, B("acc").attrs.accActiveColor, B("acc").attrs.accTitleColor], [undefined, "#222222", "#333333"]);
+  await run({ op: "block.set", id: "acc", control: "parts.title.active.color.text", value: "#bbbbbb" });
+  assert.deepEqual([B("acc").attrs.accActiveColor, B("acc").attrs.accTitleColor], [undefined, "#333333"]);
+  assert.equal((B("acc").attrs.parts as any).title.active.color.text, "#bbbbbb");
+  await run({ op: "block.set", id: "tabs", control: "tabsActiveBg", value: "#cccccc" });
+  assert.deepEqual([B("tabs").attrs.tabsTitleBg, B("tabs").attrs.tabsActiveBg], ["#111111", undefined]);
+});
+
+test("viền kép giữ bề dày đã đặt ở phần; chưa đặt thì dày 3px", async () => {
+  const im = (id: string, parts?: object) => ({ ...makeBlock("image", { src: "/a.jpg", ...(parts ? { parts } : {}) }), id });
+  const { run, B } = setup([im("a", { image: { style: { border: { width: "8px" } } } }), im("b")]);
+  for (const id of ["a", "b"]) await run({ op: "block.set", id, control: "parts.image.border.style", value: "double" });
+  assert.deepEqual(["a", "b"].map((id) => (B(id).attrs.parts as any).image.style.border), [{ width: "8px", style: "double" }, { style: "double", width: "3px" }]);
+});

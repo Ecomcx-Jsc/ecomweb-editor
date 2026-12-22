@@ -159,9 +159,7 @@ const attr = (key: string) => `attr:${key}`;
 const style = (path: string) => `style:${path}`;
 /**
  * Bản của ONE_HOME cho lệnh AI (ai/commands.ts: chỗ đầu nhóm là chỗ ghi, ghi chỗ nào thì xoá các chỗ còn lại).
- * Bỏ phần có trạng thái "đang mở" (khoá tra của lệnh không phân biệt trạng thái, sẽ xoá nhầm ô thường).
  */
-const ACTIVE_PARTS = new Set(["accordion:title", "details:title", "tabs:tab"]);
 /** Viền / bo của bảng: khác hình nên bảng vẫn hiện cả hai, nhưng lệnh AI coi là một. */
 const LINKED: Record<string, string[][]> = {
   table: [
@@ -170,7 +168,7 @@ const LINKED: Record<string, string[][]> = {
   ],
 };
 export const HOMES: Record<string, string[][]> = Object.fromEntries(Object.entries(ONE_HOME).map(([type, list]) => [type, [
-  ...list.filter((g) => { const [kind, name] = g.at.split(":"); return !(kind === "part" && ACTIVE_PARTS.has(`${type}:${name}`)); }).map((g) => [g.at, ...g.also]),
+  ...list.map((g) => [g.at, ...g.also]),
   ...(LINKED[type] ?? []),
 ]]));
 /** Ô riêng phủ lên Màu chữ / Màu nền chung (bộ chọn mạnh hơn): đặt ô chung thì gỡ các ô này. */

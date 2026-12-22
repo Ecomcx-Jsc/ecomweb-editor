@@ -467,10 +467,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const [kind, ...rest] = x.split(":");
     if (kind === "attr") return { attr: rest[0], slot: "style", path: rest[0] };
     const path = rest[rest.length - 1];
-    const hover = path.startsWith("hover.") && path !== "hover.lift";
-    return { ...(kind === "part" ? { part: rest[0] } : {}), slot: hover ? "hover" : "style", path: hover ? path.slice(6) : path };
+    const slot = path.startsWith("hover.") && path !== "hover.lift" ? "hover" : kind === "part" && path.startsWith("active.") ? "active" : "style";
+    return { ...(kind === "part" ? { part: rest[0] } : {}), slot, path: slot === "style" ? path : path.slice(slot.length + 1) };
   };
-  const locKey = (l: Loc) => (l.attr ? `attr:${l.attr}` : `${l.part ? `part:${l.part}` : "style"}:${l.slot === "hover" ? "hover." : ""}${l.path}`);
+  const locKey = (l: Loc) => (l.attr ? `attr:${l.attr}` : `${l.part ? `part:${l.part}` : "style"}:${l.slot === "style" ? "" : `${l.slot}.`}${l.path}`);
+  /** Kiểu của phần này cũng là kiểu của cả khối (nút, khung ảnh…). */
+  const coversBlock = (type: string, l: Loc) => !l.part || !!homeOf(type, locKey(l))?.some((x) => x.startsWith("style:") && !x.startsWith("style:_"));
   const homeOf = (type: string, key: string) => (HOMES[type] ?? []).find((g) => g.includes(key));
   const deviceKeys = (v: unknown) => isObjLike(v) && Object.keys(v as object).length > 0 && Object.keys(v as object).every((d) => d === "base" || d === "tablet" || d === "mobile");
 
@@ -599,7 +601,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     // Các chỗ lưu khác của cùng một thứ: xoá để không che nhau (đặt về mặc định = xoá hết)
     for (const x of group ?? []) if (x !== locKey(l)) drop(parseLoc(x));
     let next: BNode = { ...b, attrs };
-    const path = l.attr && group ? parseLoc(group.find((x) => x.startsWith("style:"))!).path : l.path;
+    const path = l.attr && group ? parseLoc(group.find((x) => x.startsWith("style:")) ?? group.find((x) => x.startsWith("part:")) ?? group[0]).path : l.path;
     if (value !== undefined && l.slot === "style") {
       if (path === "color.text") for (const key of COVERED_BY[b.type]?.["color.text"] ?? []) drop({ attr: key, slot: "style", path: key }, "ô màu riêng");
       else for (const key of COVERED_BY[b.type]?.[path] ?? []) drop({ attr: key, slot: "style", path: key }, "ô riêng");
@@ -612,7 +614,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         // Thiết bị riêng: gỡ cả hai bản để khổ nào cũng thấy đúng
       }
       next = { ...next, attrs };
-      const wholeBlock = !l.part || !!homeOf(b.type, locKey(l));
+      const wholeBlock = coversBlock(b.type, l);
       if ((path === "color.text" || path === "textGradient") && wholeBlock && device === "all") {
         const bare = uncover(next);
         if (bare !== next) { next = bare; gone.push("màu riêng của chữ bên trong"); }
@@ -695,7 +697,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         next = Object.keys(map).length ? map : undefined;
       }
       if (homeOf(b.type, `attr:${c.key}`)) {
-        const r = thicken(apply(b, { attr: c.key, slot: "style", path: c.key }, next, "all", label, i, c.tab, shown()), b.id, c.key === "tableBorderStyle" ? next : undefined, i, label);
+        const r = thicken(apply(b, { attr: c.key, slot: "style", path: c.key }, next, "all", label, i, c.tab, shown()), b.id, c.key === "tableBorderStyle" ? next : undefined, i, label, c);
         return warns.length ? { ...r, warnings: warns } : r;
       }
       const r = k.ops.set({ id: b.id, attrs: { [c.key]: next === undefined ? null : next } }, i, label);
@@ -764,16 +766,16 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (value === false && !["layout.wrap"].includes(path)) value = undefined;
     if (value === "none" && /^motion\.(in|hover|loop|parallax)$/.test(path)) value = undefined;
     if (value === "horizontal" && path === "writingMode") value = undefined;
-    const done = thicken(apply(b, l, value, device === "all" && c.perDevice ? "all" : device, c.label, i, c.tab, shown()), b.id, path === "border.style" ? value : undefined, i, label);
+    const done = thicken(apply(b, l, value, device === "all" && c.perDevice ? "all" : device, c.label, i, c.tab, shown()), b.id, path === "border.style" ? value : undefined, i, label, c);
     return lostTint.length ? { ...done, warnings: [...(done.warnings ?? []), ...lostTint] } : done;
   };
   /** Viền kép mỏng hơn 3px nhìn như viền liền: đặt kèm bề dày 3px và nói rõ. */
-  const thicken = (r: CommandApplied, id: string, style: unknown, i: number, label: string): CommandApplied => {
+  const thicken = (r: CommandApplied, id: string, style: unknown, i: number, label: string, c: AiControl): CommandApplied => {
     if (style !== "double") return r;
     const b = store.block(id)!;
-    const width = str(b.type === "table" ? b.attrs.tableBorderWidth : pathGet(b.attrs.style, "border.width"));
+    const width = str(b.type === "table" ? b.attrs.tableBorderWidth : pathGet(c.part ? (b.attrs.parts as any)?.[c.part]?.style : b.attrs.style, "border.width"));
     if (width && !(/px$/.test(width) && parseFloat(width) < 3)) return r;
-    setControl(b, { control: "border.width", value: "3px" }, i, label);
+    setControl(b, { control: c.part ? c.key.replace(/style$/, "width") : "border.width", value: "3px" }, i, label);
     return { ...r, note: `${r.note}; đặt bề dày 3px để thấy rõ hai nét` };
   };
 
