@@ -138,8 +138,12 @@ function catalogFor(registry: BlockTypeRegistry, blocks: BNode[], extraTypes: st
   };
 }
 
-const BECAUSE = "làm đúng việc này cho tôi";
-const DESTRUCTIVE = new Set(["block.remove", "remove", "block.lock", "block.unwrap", "doc.write", "section.write", "table.merge", "table.split", "table.remove_row", "table.remove_column", "table.clear_cells", "list.remove_item"]);
+const DESTRUCTIVE: Record<string, string> = {
+  "block.remove": "Remove this block", remove: "Remove this block", "block.unwrap": "Unwrap this group",
+  "block.lock": "Lock this block", "doc.write": "Rewrite the article", "section.write": "Rewrite this section",
+  "table.merge": "Merge these cells", "table.split": "Split these cells", "table.remove_row": "Remove this row",
+  "table.remove_column": "Remove this column", "table.clear_cells": "Clear these cells", "list.remove_item": "Remove this item",
+};
 
 /** Mọi lệnh không phải "đặt một ô": [mã, lệnh, loại khối chính]. */
 const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
@@ -148,6 +152,10 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
     { type: "column", children: [{ type: "group", children: [{ type: "paragraph", text: "Nội dung" }] }] },
     { type: "column", children: [{ type: "buttons", children: [{ type: "button", text: "Đăng ký" }] }] },
   ] }, "columns"],
+  ["block.insert/tree-shorthand-attrs", { op: "block.insert", type: "columns", attrs: { widths: "2:1", children: [
+    { type: "column", attrs: { children: [{ type: "heading", attrs: { text: "Thực đơn", level: 3 } }] } },
+    { type: "column", attrs: { color: { background: "blue" }, children: [{ type: "bulletList", attrs: { items: ["Trà"] } }] } },
+  ] } }, "columns"],
   ["block.insert/inside", { op: "block.insert", type: "paragraph", inside: "g", at: "start", text: "Trong nhóm" }, "paragraph"],
   ["block.move/inside", { op: "block.move", id: "p", inside: "g", after: "g1" }, "paragraph"],
   ["block.wrap/tree-as", { op: "block.wrap", as: "frame", block: { type: "group", children: [{ type: "group", children: [{ id: "p" }] }] } }, "group"],
@@ -240,7 +248,7 @@ export function contractCommands(registry: BlockTypeRegistry = contractRegistry(
     const type = typeof command.type === "string" ? command.type : typeof command.to === "string" && registry.get(command.to) ? command.to : undefined;
     out.push({
       id, op: String(command.op), blockType,
-      command: DESTRUCTIVE.has(String(command.op)) ? { ...command, because: BECAUSE } : command,
+      command: DESTRUCTIVE[String(command.op)] ? { ...command, because: DESTRUCTIVE[String(command.op)] } : command,
       blocks: rows(blocks), catalog: catalogFor(registry, blocks, [...(type ? [type] : []), "column", "listItem"]), make,
     });
   }

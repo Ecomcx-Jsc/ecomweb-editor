@@ -731,3 +731,67 @@ test("discarding a new wrapper returns existing children with their latest conte
   assert.deepEqual(top().slice(0, 4).map((b) => b.id), ["h", "p1", "p2", "q"]);
   assert.equal(inlineText(B("p1").inline), "Edited inside the wrapper");
 });
+
+test("tree shorthands misplaced in attrs still build the intended content and colors", async () => {
+  const { run, B, top, style } = setup();
+  const result = await run({ op: "block.insert", type: "columns", attrs: { widths: "30/70", children: [
+    { type: "column", attrs: { children: [{ type: "heading", attrs: { text: "Menu", level: 3 } }] } },
+    { type: "column", attrs: { color: { background: "xanh" }, "color.text": "#ffffff", children: [{ type: "bulletList", attrs: { items: ["Trà"] } }] } },
+  ] } });
+  ok(result);
+  assert.deepEqual(result.results![0].warnings, undefined);
+  const row = top().at(-1)!;
+  const [left, right] = row.content!;
+  assert.deepEqual([left.attrs.width, right.attrs.width], [30, 70]);
+  assert.equal(left.content![0].attrs.level, 3);
+  assert.equal(inlineText(left.content![0].inline), "Menu");
+  assert.equal(inlineText(right.content![0].content![0].content![0].inline), "Trà");
+  assert.equal(style(right.id).color.background, "#1e88e5");
+  assert.equal(style(right.id).color.text, "#ffffff");
+
+  ok(await run({ op: "block.set", id: row.id, attrs: { widths: "2:1" } },
+    { op: "block.set", id: right.id, attrs: { color: "vàng", background: "đen" } },
+    { op: "block.set", id: left.id, control: "color", value: "đỏ" }));
+  assert.equal(Math.round(Number(B(left.id).attrs.width)), 67);
+  assert.equal(style(right.id).color.text, "#fdd835");
+  assert.equal(style(right.id).color.background, "#000000");
+  assert.equal(style(left.id).color.text, "#e53935");
+  ok(await run({ op: "block.set", id: row.id, control: "widths", value: "30,70" }));
+  assert.equal(B(left.id).attrs.width, 30);
+});
+
+test("nested columns attach to the right column and sibling insertions report the row count", async () => {
+  const { store, run, B } = setup([wrap("outer", "columns", {}, [
+    wrap("left", "column", {}, [P("lp", "Trái")]), wrap("right", "column", {}, [P("rp", "Phải")]),
+  ])]);
+  const outline = aiOutline(store, registry);
+  assert.match(outline, /right column \(cột phải, cột 2 của hàng outer\)/);
+  const result = await runAiOps({ store, registry }, [
+    { op: "block.insert", type: "columns", inside: "right", children: [
+      { type: "column", children: [{ type: "button", text: "Một" }] },
+      { type: "column", children: [{ type: "button", text: "Hai" }] },
+    ] },
+  ], { revision: "turn-2" });
+  ok(result);
+  assert.equal(B("outer").content!.length, 2);
+  assert.equal(B("right").content!.at(-1)!.type, "columns");
+  assert.equal(B("right").content!.at(-1)!.content!.length, 2);
+  assert.match(result.results![0].note!, /^@insert:2:/);
+  const sibling = await run({ op: "block.insert", type: "column", inside: "outer", text: "Ba" });
+  ok(sibling);
+  assert.match(sibling.results![0].note!, /hàng outer giờ có 3 cột/);
+});
+
+test("a failed insertion alias cannot remove an existing block with the same id", async () => {
+  const { run, B } = setup();
+  const result = await run(
+    { op: "block.insert", type: "paragraph", text: "Mới", as: "p1" },
+    { op: "block.remove", id: "p1", requiresAliases: ["p1"] },
+  );
+  assert.deepEqual(result.results!.map(entry => entry.ok), [false, false]);
+  assert.equal(inlineText(B("p1").inline), "Đoạn một");
+  ok(await run(
+    { op: "block.insert", type: "paragraph", text: "Mới", as: "fresh" },
+    { op: "text.set", id: "fresh", text: "Đã sửa", requiresAliases: ["fresh"] },
+  ));
+});

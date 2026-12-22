@@ -8,7 +8,8 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
-import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias } from "./commands";
+import { AI_COMMAND_NAMES, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias } from "./commands";
+import { normalizeValue } from "./values";
 import { aiControls, findControl, showsAtOnce } from "./controls";
 import { coveredBy, layoutSignature, visibleSignature } from "./effective";
 import { CSS_PROPS } from "./fields";
@@ -81,7 +82,7 @@ export interface AiChange {
 
 export interface AiStepEvent { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string }
 /** Kết quả thật của từng op / lệnh (trả lại cho AI trong cùng vòng). */
-export interface AiOpResult { index: number; ok: boolean; /** Mã lý do khi không được: no_change, covered, unsupported_field, invalid_value, nothing_to_undo, failed. */ code?: string; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number; /** Bài có đổi nhìn thấy được không. */ changed: boolean }
+export interface AiOpResult { index: number; ok: boolean; /** Mã lý do khi không được: no_change, covered, unsupported_field, invalid_value, nothing_to_undo, failed. */ code?: string; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number; /** Bài có đổi nhìn thấy được không. */ changed: boolean; createdIds?: string[]; columnCount?: number }
 export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[]; results?: AiOpResult[] }
 export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false; /** Mã cuộc chat: đổi mã → mốc "về ban đầu" mới. */ conversation?: string; /** Một tin nhắn có thể chia thành nhiều đợt lệnh. */ revision?: string }
 export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Hình ảnh thật của các khối khi khung soạn nằm ở nơi khác (bộ chấm chạy ngoài trình duyệt); mặc định đọc từ `ui`. */ picture?(ids: string[]): Promise<string>; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string>; /** Lưu khối thành mẫu (như menu khối → Tạo mẫu: mở hộp đặt tên của ứng dụng). */ createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null> }
@@ -91,6 +92,7 @@ export interface AiApplied {
   ids: string[];
   partialReason?: string;
   previousId?: string;
+  columnCount?: number;
   kind: AiChangeKind;
   /** Khối chữ vừa chèn / sửa: chữ đầy đủ để chạy chữ. */
   typeText?: boolean;
@@ -232,7 +234,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   };
 
   /** Lọc thuộc tính theo lược đồ của loại khối; khoá sai bỏ + cảnh báo. */
-  const cleanAttrs = (type: string, input: Record<string, unknown>, warnings: string[]) => {
+  const cleanAttrs = (type: string, input: Record<string, unknown>, warnings: string[], priorStyle?: unknown) => {
     const specs = registry.get(type)?.attributes;
     const out: Record<string, unknown> = {};
     if (!isObj(input)) return out;
@@ -240,6 +242,23 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (k === "style" || k === "bindings" || k === "lock" || k === "templateLock") { warnings.push(`${type}.${k}: dùng op riêng`); continue; }
       const spec = specs?.[k];
       if (!spec) {
+        const path = colorAttrPath(type, k, registry);
+        if (path) {
+          const grouped = isObj(v) && (k === "color" || k === "background");
+          const colors = grouped ? Object.entries(v) : [[path, v] as const];
+          for (const [field, value] of colors) {
+            const target = !grouped ? path : k === "background" && field === "color" ? "color.background"
+              : k === "color" && (field === "text" || field === "background") ? "color." + field : undefined;
+            if (!target) {
+              warnings.push(type + "." + k + "." + field + ": thuộc tính không có");
+              continue;
+            }
+            const result = normalizeValue({ key: target, label: k, kind: "color", tab: "style", target: "style" }, value, ctx.colors);
+            if ("error" in result) warnings.push(type + "." + target + ": " + result.error);
+            else out.style = pathSet(out.style ?? priorStyle, target, result.value);
+          }
+          continue;
+        }
         if (COMMON_ATTRS.includes(k) && (typeof v === "string" || v === null)) { out[k] = v || undefined; continue; }
         warnings.push(`${type}.${k}: thuộc tính không có`); continue;
       }
@@ -375,7 +394,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       editable(b.id, true);
       if (!isObj(o.attrs)) err("thiếu attrs");
       const warnings: string[] = [];
-      const patch = cleanAttrs(b.type, o.attrs, warnings);
+      const patch = cleanAttrs(b.type, o.attrs, warnings, b.attrs.style);
       const keys = Object.keys(patch);
       if (!keys.length) err(warnings.join("; ") || "không có thuộc tính hợp lệ");
       const before = { ...b.attrs };
@@ -681,7 +700,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const runner = createRunner(ctx, session);
   const warnings: string[] = [];
   const list = (Array.isArray(ops) ? ops : []).slice(0, AI_MAX_OPS);
-  if (Array.isArray(ops) && ops.length > AI_MAX_OPS) warnings.push(`chỉ chạy ${AI_MAX_OPS} thao tác đầu`);
+  if (!opts.revision && Array.isArray(ops) && ops.length > AI_MAX_OPS) warnings.push(`chỉ chạy ${AI_MAX_OPS} thao tác đầu`);
   const fx = opts.fx || undefined;
   const total = list.length;
   store.breakMerge();
@@ -695,6 +714,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const transformed = new Map<string, string>();
   const aliases = new Map<string, string>();
   let lastMade: string | undefined;
+  const originalIds = new Set(Object.values(store.getState().docs).flatMap(doc => flatten(doc.blocks).map(block => block.id)));
   const currentTurn = { run, revision: opts.revision, edits, undone: new Set<string>() };
   let restored = false;
   const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks, (type) => ctx.registry.get(type)?.attributes)}`).join("\n");
@@ -791,7 +811,15 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         skip("as cần một tên mới cho block.insert hoặc block.wrap", "invalid_value");
         continue;
       }
-      resolveCommandRefs(command, aliases, lastMade);
+      if (Array.isArray(command.requiresAliases) && command.requiresAliases.some(alias => {
+        const id = typeof alias === "string" ? aliases.get(alias) : undefined;
+        const node = id ? store.block(id) : null;
+        return !node || flatten([node]).some(child => originalIds.has(child.id));
+      })) {
+        skip(ctx.labels?.lang === "en" ? "The new block was not created." : "Khối mới chưa được tạo.", "invalid_target");
+        continue;
+      }
+      resolveCommandRefs(command, aliases, lastMade, ctx.registry);
       if (blockSet || ["text.set", "text.replace", "text.image", "mark.apply"].includes(op.op)) {
         const retarget = (id: unknown) => typeof id === "string" ? transformed.get(id) ?? id : id;
         if (command.id !== undefined) command.id = retarget(command.id);
@@ -860,7 +888,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
               }
             }
           }
-          if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
+          if (!opts.revision && res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
           if (!changed) {
             const o = op as unknown as Record<string, unknown>;
             const target = typeof o.id === "string" ? store.block(o.id) : (o.ids as string[] | undefined)?.map((id) => store.block(id)).find(Boolean);
@@ -885,7 +913,36 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           applied++;
           if (done && dataChanged) edits.push(done);
           const partial = typeof res.partialReason === "string" ? res.partialReason : undefined;
-          results.push({ index: i, ok: partial === undefined, changed: true, ...(partial ? { code: "failed", reason: partial } : {}), ...(blockSet ? { appliedCount: res.ids.length } : {}), ...(res.note ? { note: res.note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
+          const createdIds: string[] = [];
+          const collectNew = (node: BNode): boolean => {
+            const childrenAreNew = (node.content ?? []).map(collectNew).every(Boolean);
+            if (!childrenAreNew || originalIds.has(node.id)) return false;
+            createdIds.push(node.id);
+            return true;
+          };
+          if (res.kind === "insert") for (const id of res.ids) {
+            const node = store.block(id);
+            if (node) collectNew(node);
+          }
+          const columnCount = typeof res.columnCount === "number" ? res.columnCount : undefined;
+          let note = res.note;
+          if (opts.revision && (createdIds.length || columnCount)) {
+            // This transport retains only the first 512 characters of the receipt note.
+            const candidates = [...new Set([...res.ids.filter(id => createdIds.includes(id)), ...createdIds])];
+            const sent: string[] = [];
+            let length = 0;
+            for (const id of candidates) {
+              if (!/^[a-zA-Z0-9_-]+$/.test(id)) continue;
+              if (length + id.length + 1 > 240) break;
+              sent.push(id);
+              length += id.length + 1;
+            }
+            note = `@insert:${columnCount ?? 0}:${sent.join(",")}\n${note ?? ""}`;
+          }
+          results.push({ index: i, ok: partial === undefined, changed: true,
+            ...(createdIds.length ? { createdIds } : {}), ...(columnCount ? { columnCount } : {}),
+            ...(partial ? { code: "failed", reason: partial } : {}), ...(blockSet ? { appliedCount: res.ids.length } : {}),
+            ...(note ? { note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
           opts.onStep?.({ index: i, total, label, status: "done" });
         }
         else skip("bỏ qua");

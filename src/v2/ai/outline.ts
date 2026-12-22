@@ -95,8 +95,8 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     if (hide?.length) f.push(`hidden on ${hide.join(",")}`);
     return f.length ? ` [${f.join("; ")}]` : "";
   };
-  const walk = (list: BNode[], depth: number, inSel: boolean) => {
-    for (const b of list) {
+  const walk = (list: BNode[], depth: number, inSel: boolean, parent?: BNode) => {
+    for (const [index, b] of list.entries()) {
       const pad = "  ".repeat(depth);
       const sel = selected.has(b.id) ? "*" : "";
       const hasSel = (n: BNode): boolean => selected.has(n.id) || (n.content ?? []).some(hasSel);
@@ -129,7 +129,14 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
         continue;
       }
       const t = registry.get(b.type);
-      const extra = b.type === "heading" ? `(h${b.attrs.level ?? 2})` : "";
+      const siblings = parent?.type === "columns" && b.type === "column" ? parent.content?.length ?? 0 : 0;
+      const side = siblings < 2 ? "" : index === 0 ? (lang === "en" ? "left" : "trái")
+        : index === siblings - 1 ? (lang === "en" ? "right" : "phải")
+        : siblings % 2 && index === Math.floor(siblings / 2) ? (lang === "en" ? "middle" : "giữa") : "";
+      const extra = b.type === "heading" ? `(h${b.attrs.level ?? 2})` : siblings
+        ? lang === "en" ? ` (${side ? side + ", " : ""}column ${index + 1} of row ${parent!.id})`
+          : ` (${side ? "cột " + side + ", " : ""}cột ${index + 1} của hàng ${parent!.id})`
+        : "";
       let text = "";
       if (kindOf(b.type) === "text") text = ` ${q(shown(plain(b), selected.has(b.id) ? 300 : 90))}`;
       else if (b.type === "button") text = ` ${q(cut(String(b.attrs.text ?? ""), 60))}${b.attrs.href ? ` → ${b.attrs.href}` : ""}`;
@@ -139,7 +146,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
       else if (b.type === "details" && b.attrs.summary) text = ` ${q(cut(String(b.attrs.summary), 60))}`;
       lines.push(`${pad}${sel}${b.id} ${b.type}${extra}${text}${flags(b)}`);
       consider(b, false);
-      if (b.content?.length && kindOf(b.type) === "container") walk(b.content, depth + 1, inSel || selected.has(b.id));
+      if (b.content?.length && kindOf(b.type) === "container") walk(b.content, depth + 1, inSel || selected.has(b.id), b);
     }
   };
   walk(doc?.blocks ?? [], 0, false);
