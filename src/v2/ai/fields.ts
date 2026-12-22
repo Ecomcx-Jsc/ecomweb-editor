@@ -135,7 +135,10 @@ export const COMPANIONS: Array<[RegExp, string, unknown]> = [
   [/^position\.top$/, "position.type", "sticky"],
   [/^divider\.(top|bottom)\.shape$/, "divider.$1.color", "#e5e7eb"],
   [/^divider\.(top|bottom)\.(color|height|flip)$/, "divider.$1.shape", "wave"],
+  [/^divider\.(top|bottom)\.(height|flip)$/, "divider.$1.color", "#e5e7eb"],
   [/^background\.(overlayOpacity|overlayBlend)$/, "background.overlay", "#000000"],
+  [/^motion\.(duration|durationMs|delay|repeat|stagger|staggerStep|ease)$/, "motion.in", "fade"],
+  [/^motion\.staggerStep$/, "motion.stagger", true],
 ];
 
 /** Thuộc tính CSS mà một ô đặt (để biết CSS riêng có đang che ô đó không). */

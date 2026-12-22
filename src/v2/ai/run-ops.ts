@@ -202,7 +202,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (k === "style" || k === "bindings" || k === "lock" || k === "templateLock") { warnings.push(`${type}.${k}: dùng op riêng`); continue; }
       const spec = specs?.[k];
       if (!spec) {
-        if (COMMON_ATTRS.includes(k) && typeof v === "string") { out[k] = v; continue; }
+        if (COMMON_ATTRS.includes(k) && (typeof v === "string" || v === null)) { out[k] = v || undefined; continue; }
         warnings.push(`${type}.${k}: thuộc tính không có`); continue;
       }
       // Ô theo khổ của khối (resp): { base, tablet, mobile } — mỗi khổ kiểm như giá trị thường
@@ -616,7 +616,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   let applied = 0, aborted = false;
   const history = aiHistory(store, opts.conversation);
   let turnBefore: Snapshot | null = null;
-  const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks)}`).join("\n");
+  const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks, (type) => ctx.registry.get(type)?.attributes)}`).join("\n");
   const results: AiOpResult[] = [];
   fx?.begin?.(total, session, opts.signal);
   let current = { index: 0, label: "" };

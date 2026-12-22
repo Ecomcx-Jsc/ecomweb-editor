@@ -468,19 +468,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       next = Object.keys(map).length === 1 && "base" in map ? map.base : Object.keys(map).length ? map : undefined;
     }
     let style = pathSet(base, o.root, next) ?? {};
-    // Đặt về mặc định: bỏ luôn mục đi kèm đã đặt hộ, để bài về đúng như cũ
-    if (value === undefined) {
-      const top = o.root.split(".")[0];
-      if (top !== o.root && style[top] !== undefined) {
-        const rest = JSON.stringify(style[top]);
-        const onlyCompanion = COMPANIONS.some(([, path, def]) => ["top", "bottom"].some((side) => {
-          const key = path.replace("$1", side);
-          return key.startsWith(`${top}.`) && JSON.stringify(pathSet({}, key, def)?.[top]) === rest;
-        }));
-        if (onlyCompanion || normalizeStyle(style as never)?.[top as "layout"] === undefined) style = pathSet(style, top, undefined) ?? {};
-        for (const side of ["top", "bottom"]) if (top === "divider" && (style.divider as any)?.[side] && Object.keys((style.divider as any)[side]).every((k) => k === "color" && (style.divider as any)[side].color === "#e5e7eb" || k === "shape" && (style.divider as any)[side].shape === "wave")) style = pathSet(style, `divider.${side}`, undefined) ?? {};
-      }
-    }
+    // Đặt về mặc định mà phần còn lại không còn nghĩa (thiếu mục bắt buộc): bỏ cả nhóm
+    const top = o.root.split(".")[0];
+    if (value === undefined && top !== o.root && style[top] !== undefined && normalizeStyle(style as never)?.[top as "layout"] === undefined) style = pathSet(style, top, undefined) ?? {};
     return o.put(style);
   };
 
@@ -589,7 +579,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     let c = found as AiControl;
     const device = deviceOf(o.device);
     // Ô riêng của khối dùng chung mọi khổ mà lệnh nói một khổ: dùng ô cùng khoá ở Kiểu dáng (đặt riêng theo khổ được)
-    if (device !== "all" && c.target === "attr" && !c.perDevice) c = list.find((x) => x.target === "style" && x.key === c.key && x.perDevice) ?? c;
+    if (device !== "all" && c.target === "attr" && !c.perDevice) c = list.find((x) => x.target === "style" && x.path === c.key && x.perDevice) ?? c;
     // "Ẩn trên khổ" = danh sách khổ; AI hay gửi value:true/false + device → cộng / bớt khổ đó vào cái đang có
     let raw = o.value;
     if (o.ramp && c.kind === "length" && typeof raw === "number") raw = Number(raw.toFixed(3));

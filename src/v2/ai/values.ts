@@ -66,12 +66,14 @@ export function colorFromWords(f: string): string | null {
   return vi ? light(vi[1], words) : null;
   function light(hex: string, rest: string) { return LIGHT_RE.test(rest) ? mix(hex, 255, 0.6) : DARK_RE.test(rest) ? mix(hex, 0, 0.35) : hex; }
 }
+const THEME_COLOR = /^(primary|secondary|accent|muted|surface)(-fg)?(\/[1-9]\d?)?$/;
 export const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/]{1,40}\))$/i;
 const LENGTH_RE = /^(0|-?\d{1,4}(\.\d{1,3})?(px|rem|em|%|vw|vh))$/;
 const SIZE_PRESET = /^(xs|sm|md|base|lg|xl|[2-6]xl)$/;
 const CLEAR = new Set(["", "mac dinh", "default", "bo", "xoa", "reset", "theo theme", "theo giao dien"]);
 
-export const isClear = (v: unknown) => v === null || v === undefined || (typeof v === "string" && CLEAR.has(fold(v)));
+// Chỉ chuỗi rỗng hoặc đúng từ "mặc định / bỏ…" mới là xoá — "+", "!=", "," là giá trị thật
+export const isClear = (v: unknown) => v === null || v === undefined || (typeof v === "string" && (!v.trim() || (!!fold(v) && CLEAR.has(fold(v)))));
 
 export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string, string> = {}): { value: unknown } | { error: string } {
   if (isClear(raw)) return { value: undefined };
@@ -101,6 +103,8 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
     case "color": {
       if (typeof s !== "string") return { error: "cần một màu" };
       if (COLOR_RE.test(s)) return { value: s.toLowerCase() };
+      // Tên màu của theme (website định nghĩa --ecx-color-*), kể cả kèm độ đậm "primary/40"
+      if (THEME_COLOR.test(s)) return { value: s };
       const f = fold(s).replace(/^mau /, "");
       const b = Object.keys(brand).find((k) => fold(k) === f || fold(k) === f.replace(/^(mau )?(thuong hieu|chinh) ?/, "") || (/(thuong hieu|mau chinh|brand|primary)/.test(f) && /primary|brand|main|chinh/.test(fold(k))));
       if (b) return { value: brand[b] };
@@ -160,7 +164,7 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
       const list = (Array.isArray(s) ? s : str(s).split(/[,\s]+/)).map((d) => DEVICE_WORDS[fold(str(d))] ?? str(d)).filter((d) => ["desktop", "tablet", "mobile"].includes(d));
       return list.length ? { value: [...new Set(list)] } : { error: "cần khổ: desktop, tablet, mobile" };
     }
-    default: return typeof s === "string" || typeof s === "number" ? { value: String(s) } : { error: "cần là chữ" };
+    default: return typeof s === "string" || typeof s === "number" ? { value: String(typeof raw === "string" ? raw : s) } : { error: "cần là chữ" };
   }
 }
 const ENUM_WORDS: Record<string, string[]> = {

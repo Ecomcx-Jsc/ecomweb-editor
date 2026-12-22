@@ -33,8 +33,9 @@ const partLabel = (label: string, lang: string) => {
 
 function attrKind(spec: Partial<BlockAttrSpec> | undefined, c: ControlSpec | undefined, key: string): AiControlKind {
   if (c) return c.type === "color" ? "color" : c.type === "length" ? "length" : c.type === "enum" ? "enum" : c.type === "number" ? "number" : c.type === "boolean" ? "boolean" : c.type === "url" ? "url" : "text";
+  if (spec?.enum) return "enum";
   if (key === "icon") return "icon";
-  return spec?.enum ? "enum" : spec?.type === "boolean" ? "boolean" : spec?.type === "number" || spec?.type === "integer" ? "number" : spec?.type === "url" ? "url" : /Color$|Bg$/.test(key) ? "color" : "text";
+  return spec?.type === "boolean" ? "boolean" : spec?.type === "number" || spec?.type === "integer" ? "number" : spec?.type === "url" ? "url" : /Color$|Bg$/.test(key) ? "color" : "text";
 }
 
 /** Mục Kiểu dáng này khối có không (cùng luật với tab Kiểu dáng / Nâng cao của Inspector). */
@@ -94,7 +95,9 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
     const tabOf = (s: FieldSpec) => (STYLE_TAB.has(s.group) ? "style" : "advanced") as "style" | "advanced";
     for (const s of STYLE_FIELDS) {
       if (hidden(s.path) || !(homed.has(s.path) || groupOk(s.group, type, groups, t.kind))) continue;
-      out.push({ key: s.path, path: s.path, label: en ? s.en : s.vi, kind: s.kind, ...(s.options ? { options: [...s.options] } : {}), ...(isResponsivePath(s.path) ? { perDevice: true } : {}), tab: tabOf(s), target: "style" });
+      // Trùng khoá với ô riêng của khối (vd "width" của ảnh): ô Kiểu dáng gọi bằng "style.<khoá>"
+      const key = out.some((c) => c.target === "attr" && c.key === s.path) ? `style.${s.path}` : s.path;
+      out.push({ key, path: s.path, label: en ? s.en : s.vi, kind: s.kind, ...(s.options ? { options: [...s.options] } : {}), ...(isResponsivePath(s.path) ? { perDevice: true } : {}), tab: tabOf(s), target: "style" });
     }
     for (const [name, spec] of partsFor(blockControls(), type)) out.push(...partControls(name, spec, lang));
   }

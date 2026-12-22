@@ -55,8 +55,11 @@ const stripMarks = (inline: RichNode[]) => inline.map((n) => {
   return { ...n, marks: n.marks.map((m) => (m.type === "textStyle" ? { ...m, attrs: { ...m.attrs, color: undefined } } : m)) };
 });
 
-function effective(b: BNode, filled: boolean): unknown {
-  const attrs: Obj = Object.fromEntries(Object.entries(b.attrs).filter(([k, v]) => !NOT_VISIBLE.has(k) && v !== undefined));
+/** Lược đồ thuộc tính theo loại khối: giá trị bằng mặc định = như không đặt (bài hiện như nhau). */
+type Specs = (type: string) => Record<string, { default?: unknown }> | undefined;
+function effective(b: BNode, filled: boolean, specs?: Specs): unknown {
+  const defaults = specs?.(b.type);
+  const attrs: Obj = Object.fromEntries(Object.entries(b.attrs).filter(([k, v]) => !NOT_VISIBLE.has(k) && v !== undefined && !(v === "" && defaults?.[k]?.default === undefined) && JSON.stringify(v) !== JSON.stringify(defaults?.[k]?.default)));
   const style = effectiveStyle(attrs.style);
   // Trong vùng chữ chuyển màu, màu chữ riêng của con không hiện (nét chữ trong suốt)
   const gradientText = filled || textFilled(style);
@@ -65,7 +68,7 @@ function effective(b: BNode, filled: boolean): unknown {
   const parts = normalizeParts(attrs.parts);
   attrs.parts = parts ? Object.fromEntries(Object.entries(parts).map(([name, p]) =>
     [name, Object.fromEntries(Object.entries(p).map(([state, s]) => [state, state === "hidden" ? s : effectiveStyle(s)]))])) : undefined;
-  return { id: b.id, type: b.type, attrs, inline: b.inline && (gradientText ? stripMarks(b.inline) : b.inline), content: b.content?.map((c) => effective(c, gradientText)) };
+  return { id: b.id, type: b.type, attrs, inline: b.inline && (gradientText ? stripMarks(b.inline) : b.inline), content: b.content?.map((c) => effective(c, gradientText, specs)) };
 }
 
 const stable = (v: unknown): string => {
@@ -73,7 +76,7 @@ const stable = (v: unknown): string => {
   if (isObj(v)) return `{${Object.keys(v).filter((k) => v[k] !== undefined && !(isObj(v[k]) && !Object.values(v[k] as Obj).some((x) => x !== undefined))).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
   return JSON.stringify(v ?? null);
 };
-export const visibleSignature = (blocks: BNode[]): string => stable(blocks.map((b) => effective(b, false)));
+export const visibleSignature = (blocks: BNode[], specs?: Specs): string => stable(blocks.map((b) => effective(b, false, specs)));
 
 /** Thứ đang che một ô (để nói lý do cho đúng). */
 export function coveredBy(style: unknown, path: string): string | null {
