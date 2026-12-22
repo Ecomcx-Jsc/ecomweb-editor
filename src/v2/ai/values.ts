@@ -98,7 +98,7 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
     }
     case "icon": {
       const icon = iconName(str(s));
-      return icon ? { value: icon } : { error: `không có biểu tượng “${str(s)}” (vd: ${ICON_NAMES.slice(0, 14).join(", ")})` };
+      return icon ? { value: icon } : { error: `không có biểu tượng “${str(s)}”; thử tên tiếng Anh gần nghĩa (vd: smile, coffee, ${ICON_NAMES.slice(0, 14).join(", ")})` };
     }
     case "color": {
       if (typeof s !== "string") return { error: "cần một màu" };
@@ -245,8 +245,14 @@ const ICON_WORDS: Record<string, string> = {
   "mat cuoi": "face-slightly-smiling", "cuoi": "face-slightly-smiling", smile: "face-slightly-smiling", smiley: "face-slightly-smiling", "mat buon": "face-slightly-frowning", frown: "face-slightly-frowning", vuong: "square", "hinh vuong": "square", tron: "circle", "hinh tron": "circle", sao: "star", "ngoi sao": "star",
   "trai tim": "heart", tim: "heart", tich: "check", "dau tich": "check", v: "check", "mui ten": "arrow-right", "mui ten phai": "arrow-right", cong: "plus", tru: "minus", chuong: "bell", "dien thoai": "phone", "nha": "home", "khoa": "lock", "qua": "gift", "gio hang": "shopping-cart", "lua": "flame",
 };
+/** Người dùng / AI hay gửi thẳng emoji thay cho tên biểu tượng. */
+const EMOJI_ICONS: Array<[RegExp, string]> = [
+  [/[😀-😆😊🙂😄☺]/u, "mat cuoi"], [/[☹🙁😞😢]/u, "mat buon"], [/[⭐🌟]/u, "star"], [/[❤💖💕♥]/u, "heart"], [/[✅✔☑]/u, "check"], [/[❌✖]/u, "x"], [/[📞☎📱]/u, "phone"],
+  [/[✉📧]/u, "mail"], [/📍/u, "map-pin"], [/🔥/u, "flame"], [/🎁/u, "gift"], [/[🏠🏡]/u, "home"], [/[🔒🔑]/u, "lock"], [/🛒/u, "shopping-cart"], [/🔔/u, "bell"], [/[⏰🕒]/u, "clock"], [/➡/u, "arrow-right"],
+];
 export function iconName(raw: string): string | null {
-  const t = raw.trim();
+  const emoji = EMOJI_ICONS.find(([rx]) => rx.test(raw))?.[1];
+  const t = (emoji ?? raw).trim();
   if (t === "none" || resolveIcon(t)) return t;
   const f = fold(t.replace(/^(icon|biểu tượng|hình)\s+/i, ""));
   const name = ICON_WORDS[f] ?? f.replace(/ /g, "-");

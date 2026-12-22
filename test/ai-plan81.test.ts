@@ -1,3 +1,4 @@
+import { iconName } from "../src/v2/ai/values";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { controlsCss, normalizeStyle, styleCss } from "@ecomcx/ecomweb-content";
@@ -571,4 +572,9 @@ test("viền kép giữ bề dày đã đặt ở phần; chưa đặt thì dày
   const { run, B } = setup([im("a", { image: { style: { border: { width: "8px" } } } }), im("b")]);
   for (const id of ["a", "b"]) await run({ op: "block.set", id, control: "parts.image.border.style", value: "double" });
   assert.deepEqual(["a", "b"].map((id) => (B(id).attrs.parts as any).image.style.border), [{ width: "8px", style: "double" }, { style: "double", width: "3px" }]);
+});
+
+test("biểu tượng gửi bằng emoji ra đúng hình", () => {
+  assert.deepEqual(["⭐", "❤️", "✅", "📞"].map(iconName), ["star", "heart", "check", "phone"].map(iconName));
+  assert.ok(iconName("⭐"));
 });
