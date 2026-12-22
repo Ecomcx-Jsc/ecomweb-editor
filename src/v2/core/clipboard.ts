@@ -3,6 +3,8 @@ import { isSafeUrl, type RichMark, type RichNode } from "@ecomcx/ecomweb-content
 import { cleanPastedHtml } from "../../shared/paste";
 import { blocksFromDoc, cloneBlock, docFromBlocks, fromRich, inlineLength, inlineText, makeBlock, splitInline, toRich, type BNode } from "./model";
 import { flatten } from "./ops";
+import { gridToTable, tidyPasted, tsvGrid } from "./paste-table";
+import { pasteTable, tableContext } from "./tables";
 import type { EditorStore } from "./store";
 
 /** Kiểu dữ liệu clipboard riêng: chép khối giữa các trình soạn giữ nguyên cấu trúc + thuộc tính. */
@@ -71,7 +73,8 @@ function blocksOf(el: Element, out: RichNode[] = []): RichNode[] {
     if (c.nodeType !== 1) return;
     const e = c as HTMLElement;
     const tag = e.tagName;
-    if (!BLOCK_TAGS.has(tag)) {
+    // Thẻ bọc lạ quanh bảng (<google-sheets-html-origin>…): đi vào trong, không ép bảng thành chữ
+    if (!BLOCK_TAGS.has(tag) && !e.querySelector("table")) {
       if (tag === "BR") pending.push({ type: "hardBreak" });
       else if (!["SCRIPT", "STYLE", "META", "LINK", "TITLE", "HEAD"].includes(tag)) inlineOf({ childNodes: [e] } as unknown as globalThis.Node, [], pending);
       return;
@@ -124,7 +127,8 @@ function blockOf(e: HTMLElement): RichNode | RichNode[] | null {
       return blocksOf(e);
     }
     case "TABLE": {
-      const rows = Array.from(e.querySelectorAll("tr")).filter((tr) => tr.closest("table") === e).map((tr) => ({
+      const all = Array.from(e.querySelectorAll("tr")).filter((tr) => tr.closest("table") === e);
+      const rows = all.map((tr) => ({
         type: "tableRow",
         content: Array.from(tr.children).filter((c) => c.tagName === "TD" || c.tagName === "TH").map((cell) => {
           const kids = blocksOf(cell);
@@ -132,7 +136,16 @@ function blockOf(e: HTMLElement): RichNode | RichNode[] | null {
           const attrs = Object.fromEntries(Object.entries({ colspan: span("colspan"), rowspan: span("rowspan") }).filter(([, v]) => v));
           return { type: cell.tagName === "TH" ? "tableHeader" : "tableCell", ...(Object.keys(attrs).length ? { attrs } : {}), content: kids.length ? kids : [{ type: "paragraph" }] };
         }),
-      })).filter((r) => r.content.length);
+      }));
+      // Bỏ hàng không có ô (ô gộp phía trên che kín): rowspan đi qua nó phải ngắn lại, không thì lệch bảng
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i].content.length) continue;
+        for (let up = 0; up < i; up++) for (const cell of rows[up].content) {
+          const attrs = (cell as RichNode).attrs as { rowspan?: number } | undefined;
+          if (attrs?.rowspan && up + attrs.rowspan > i) { if (--attrs.rowspan < 2) delete attrs.rowspan; }
+        }
+        rows.splice(i, 1);
+      }
       return rows.length ? { type: "table", content: rows } : null;
     }
     default:
@@ -254,6 +267,27 @@ export function richToHtml(nodes: RichNode[]): string {
   return nodes.map(blk).join("");
 }
 
+/** HTML trên clipboard → khối (bảng một ô thành chữ, nhận ra hàng tiêu đề). */
+export const pastedHtml = (html: string): RichNode[] => tidyPasted(htmlToRich(html));
+/** Chữ thuần là vùng ô của bảng tính (ngăn bằng Tab) → bảng; không phải → null. */
+export function pastedGrid(text: string): RichNode[] | null {
+  const grid = tsvGrid(text);
+  return grid ? tidyPasted([gridToTable(grid)]) : null;
+}
+
+/**
+ * Khối dán vào chỗ nằm trong một ô bảng: một bảng → điền vào các ô; lẫn bảng với chữ → đặt sau bảng đang đứng
+ * (bảng không lồng trong bảng). false = không ở trong ô hoặc không có bảng: dán như thường.
+ */
+export function pasteIntoTable(store: EditorStore, blockId: string, nodes: BNode[]): boolean {
+  if (!nodes.some((n) => n.type === "table")) return false;
+  const ctx = tableContext(store, blockId);
+  if (!ctx || ctx.table.id === blockId) return false;
+  if (nodes.length === 1) return pasteTable(store, blockId, nodes[0]);
+  store.insertAfter(ctx.table.id, nodes, { replaceEmpty: false });
+  return true;
+}
+
 /** Đọc khối từ clipboard (dán khi đang chọn khối, không gõ chữ). */
 export function blocksFromClipboard(data: DataTransfer): BNode[] {
   const json = data.getData(BLOCKS_MIME);
@@ -261,9 +295,11 @@ export function blocksFromClipboard(data: DataTransfer): BNode[] {
     try { return (JSON.parse(json) as RichNode[]).map(fromRich); } catch { /* bỏ qua */ }
   }
   const html = data.getData("text/html");
-  if (html) { const r = htmlToRich(html); if (r.length) return r.map(fromRich); }
+  if (html) { const r = pastedHtml(html); if (r.length) return r.map(fromRich); }
   const text = data.getData("text/plain");
   if (!text) return [];
+  const grid = pastedGrid(text);
+  if (grid) return grid.map(fromRich);
   const markdown = markdownToNodes(text, true);
   return (markdown.length ? markdown : textToRich(text)).map(fromRich);
 }

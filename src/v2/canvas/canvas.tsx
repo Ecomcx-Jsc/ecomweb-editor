@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { forceOverTheme, settled } from "./rendered";
 import { DEFAULT_BREAKPOINTS, FRAME_WIDTH, frameFit } from "./fit";
 import { DocBlocks, TailOverlay } from "./block-list";
-import { BLOCKS_MIME, blocksFromClipboard, serializeBlocks } from "../core/clipboard";
+import { BLOCKS_MIME, blocksFromClipboard, pasteIntoTable, serializeBlocks } from "../core/clipboard";
 import { DocScopeProvider, useEditor, useEditorState, useUiTick } from "../context";
 import { usePrefs } from "../prefs";
 import { CANVAS_CSS, CONTAINER_LABEL_CSS } from "./canvas-css";
@@ -17,7 +17,7 @@ import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
 import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
-import { clearCells, deleteRow, selectedCellRect, tableContext } from "../core/tables";
+import { clearCells, deleteRow, cellsInRect, selectedCellRect, tableContext } from "../core/tables";
 import { insertSibling, now, richViews } from "../text/rich-text";
 
 export type Device = "desktop" | "tablet" | "mobile";
@@ -634,9 +634,12 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
       const nodes = blocksFromClipboard(e.clipboardData);
       if (!nodes.length) return;
       e.preventDefault();
-      // Dán đè lên dải chữ: xoá rồi chèn sau khối còn lại
-      if (store.getState().range && store.deleteRange()) { const c = store.getState().caret; if (c) { store.insertAfter(c.id, nodes, { replaceEmpty: true }); return; } }
+      // Dán đè lên dải chữ: xoá rồi chèn sau khối còn lại (một lần hoàn tác)
+      if (store.getState().range && store.batch(() => { const c = store.deleteRange() ? store.getState().caret : null; if (c) store.insertAfter(c.id, nodes, { replaceEmpty: true }); return !!c; })) return;
       const ids = store.getState().selection.ids;
+      // Đang chọn ô bảng: điền vùng dán từ ô đầu của vùng chọn
+      const cells = selectedCellRect(store, ids);
+      if (ids.length && pasteIntoTable(store, cells ? cellsInRect(cells.table, cells.rect)[0].id : ids[0], nodes)) return;
       if (ids.length) store.insertAfter(ids[ids.length - 1], nodes, { replaceEmpty: false });
       else {
         const docId = store.activeDocId;
