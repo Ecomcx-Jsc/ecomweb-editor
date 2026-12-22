@@ -9,7 +9,9 @@ import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets } from "./commands";
+import { aiControls, findControl, showsAtOnce } from "./controls";
 import { coveredBy, visibleSignature } from "./effective";
+import { renderedSignature, settled } from "../canvas/rendered";
 import { aiHistory, revertBlock, revertEdit, revertTurn, snapshot, type AiEdit } from "./history";
 
 /** Điều khiển nằm ở tab Kiểu dáng: chữ, màu, nền, viền (+ hover); còn lại (khoảng cách, bố cục, biến đổi, dính, chuyển động, ẩn hiện…) ở tab Nâng cao. Theo khoá đầu tiên. */
@@ -67,7 +69,7 @@ export interface AiStepEvent { index: number; total: number; label: string; stat
 export interface AiOpResult { index: number; ok: boolean; /** Mã lý do khi không được: no_change, covered, unsupported_field, invalid_value, nothing_to_undo, failed. */ code?: string; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number; /** Bài có đổi nhìn thấy được không. */ changed: boolean }
 export interface AiRunResult { applied: number; skipped: Array<{ index: number; label: string; reason: string }>; changes: AiChange[]; aborted: boolean; warnings: string[]; results?: AiOpResult[] }
 export interface AiRunOptions { onStep?(e: AiStepEvent): void; signal?: AbortSignal; fx?: AiFx | false; /** Mã cuộc chat: đổi mã → mốc "về ban đầu" mới. */ conversation?: string; /** Một tin nhắn có thể chia thành nhiều đợt lệnh. */ revision?: string }
-export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string>; /** Lưu khối thành mẫu (như menu khối → Tạo mẫu: mở hộp đặt tên của ứng dụng). */ createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null> }
+export interface AiRunContext { store: EditorStore; registry: BlockTypeRegistry; labels?: Record<string, any>; ui?: any; /** Hình ảnh thật của các khối khi khung soạn nằm ở nơi khác (bộ chấm chạy ngoài trình duyệt); mặc định đọc từ `ui`. */ picture?(ids: string[]): Promise<string>; /** Màu của website (tên → mã) cho "màu thương hiệu". */ colors?: Record<string, string>; /** Lưu khối thành mẫu (như menu khối → Tạo mẫu: mở hộp đặt tên của ứng dụng). */ createPattern?: (blocks: BNode[]) => Promise<{ ref: number; synced: boolean } | null> }
 
 /** Kết quả áp một op (cho hiệu ứng). */
 export interface AiApplied {
@@ -604,6 +606,11 @@ const HIDDEN_EFFECT = new Set(["block.rename", "block.lock"]);
 /** Lệnh làm việc ngoài bài (mở hộp tạo mẫu, hành động của plugin chạy nền): không đo được ở đây. */
 const TRUSTED = new Set(["pattern.create", "block.action"]);
 
+const NOT_SHOWN = {
+  vi: "trang vẫn như cũ sau khi đặt: khối đang hiện đúng giá trị này, chưa có phần được chỉnh (vd ảnh chưa có chú thích, chữ chưa có liên kết), hoặc kiểu khác đang đè",
+  en: "the page looks the same after this edit: the block already shows this value, does not have the part being styled yet (e.g. an image without a caption), or another style overrides it",
+};
+
 /** Đã đổi loại: đổi id khối → dấu lề theo id mới. */
 export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOptions = {}, session = new AiSession()): Promise<AiRunResult & { session: AiSession }> {
   const { store } = ctx;
@@ -625,6 +632,22 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const currentTurn = { run, revision: opts.revision, edits, undone: new Set<string>() };
   let restored = false;
   const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks, (type) => ctx.registry.get(type)?.attributes)}`).join("\n");
+  // Có khung soạn thật thì hỏi trang, không đoán từ dữ liệu (SiteBuilder chạy không khung soạn → chỉ còn cách đoán)
+  const elements = (ids: string[]) => ids.map((id) => ctx.ui?.blockEl?.(id) as HTMLElement | null).filter((el): el is HTMLElement => !!el);
+  const picture = async (ids: string[], drawn: boolean) => {
+    if (ctx.picture) return ctx.picture(ids);
+    const els = elements(ids);
+    if (!els.length) return "";
+    if (drawn) await settled(els[0]);
+    return elements(ids).map((el) => renderedSignature(el)).join("\n\n");
+  };
+  /** Ô phải thấy ngay ở khổ đang xem. */
+  const mustShow = (c: Record<string, unknown>, ids: string[]) => {
+    if (c.op !== "block.set" || c.value === null || (c.device && c.device !== "all" && c.device !== (ctx.ui?.device ?? "desktop"))) return false;
+    const type = store.block(ids[0])?.type, state = typeof c.state === "string" ? c.state : undefined;
+    const found = type ? findControl(aiControls(ctx.registry, type, ctx.labels?.lang), String(c.control ?? c.key ?? ""), state) : { error: "" };
+    return !("error" in found) && showsAtOnce(found, state);
+  };
   const results: AiOpResult[] = [];
   fx?.begin?.(total, session, opts.signal);
   let current = { index: 0, label: "" };
@@ -713,6 +736,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       const rollback = () => { if (edit) revertEdit(store, edit); session.changes = marks; };
       try {
         let res: AiApplied | null;
+        const act = op as unknown as Record<string, unknown>, targets = commandTargets(act);
+        const pictureBefore = await picture(targets, false);
         const run = () => {
           const before = snapshot(store), sig = visibleNow();
           try { return runner.apply(op!, i); } finally { edit = { before: edit?.before ?? before, after: snapshot(store) }; seen ||= visibleNow() !== sig; }
@@ -722,7 +747,17 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           const name = String(op.op);
           const done = edit as AiEdit | null;
           const dataChanged = !!done && JSON.stringify(done.after) !== JSON.stringify(done.before);
-          const changed = TRUSTED.has(name) || seen || (HIDDEN_EFFECT.has(name) && dataChanged);
+          let changed = TRUSTED.has(name) || seen || (HIDDEN_EFFECT.has(name) && dataChanged), unseen = false;
+          if (pictureBefore && dataChanged && (!changed || mustShow(act, targets))) {
+            const same = await picture(targets, true) === pictureBefore;
+            if (!same) changed = true;
+            else if (changed) {
+              // Lệnh sau trong đợt còn làm tiếp trên khối này (vd đặt kiểu chú thích rồi mới thêm chú thích) → giữ, chỉ nhắc
+              const later = list.slice(i + 1).some((next) => isObj(next) && commandTargets(next).some((id) => targets.includes(id)));
+              if (later) (res.warnings ??= []).push(NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"]);
+              else { changed = false; unseen = true; }
+            }
+          }
           if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
           if (!changed) {
             const o = op as unknown as Record<string, unknown>;
@@ -732,7 +767,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             const cover = !dataChanged ? null : field ? coveredBy(target?.attrs.style, field)
               : (target?.attrs.style as { textGradient?: unknown } | undefined)?.textGradient ? "chữ chuyển màu (textGradient) của khối đang che màu vừa đặt — bỏ textGradient trước" : null;
             rollback();
-            const why = cover ?? (dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
+            const why = cover ?? (unseen ? NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"] : dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
             const reason = [why, res.note].filter(Boolean).join(" — ");
             session.skipped.push({ index: i, label, reason });
             results.push({ index: i, ok: false, changed: false, code: dataChanged ? "covered" : "no_change", reason, ...(res.warnings?.length ? { warnings: res.warnings } : {}) });

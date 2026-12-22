@@ -262,6 +262,11 @@ function AiProbe() {
     build: (spec: unknown, opts?: unknown) => ui.runAiBuild!(spec as never, opts as never),
     get session() { return ui.aiSession; },
     ui,
+    /** Kiểm mọi ô trên trang thật (e2e/ai-rendered.spec.ts). */
+    contract: async () => {
+      const [c, r, a] = await Promise.all([import("../src/v2/ai/contract"), import("../src/v2/canvas/rendered"), import("../src/v2/ai/controls")]);
+      return { ...c, ...r, ...a };
+    },
   };
   return null;
 }

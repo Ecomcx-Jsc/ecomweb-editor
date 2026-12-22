@@ -25,6 +25,12 @@ export function needsOptionalIcon(type: string, control: AiControl, attrs: Recor
   return !!when && !when({ ...attrs, icon: undefined }) && when({ ...attrs, icon: "heart" });
 }
 
+const NOT_AT_ONCE = /^(motion\.|background\.(size|position|repeat)$|transform\.origin|position\.|place\.)|hover|active/i;
+/** Ô mà đặt xong là mắt phải thấy ngay trên trang (màu, cỡ, viền, chuyển màu, bóng) — không tính trạng thái rê chuột, khổ khác, chuyển động. */
+export function showsAtOnce(c: AiControl, state?: string): boolean {
+  return !c.state && !state && !NOT_AT_ONCE.test(c.path ?? c.key) && ["color", "length", "gradient", "shadow", "textShadow"].includes(c.kind);
+}
+
 const STYLE_TAB = new Set<FieldGroup>(["typography", "color", "colorbg", "border"]);
 /** Thuộc tính sửa ở chỗ khác / dữ liệu kỹ thuật (như attr-form). */
 const SKIP_ATTRS = new Set(["style", "blockStyle", "bindings", "lock", "templateLock", "metadata", "mediaId", "srcset", "webpSrcset", "images", "links", "colwidth", "colspan", "rowspan", "_v", "id", "items", "parts"]);

@@ -4,6 +4,7 @@ import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { labelsLegacy, type EditorLabels } from "../../shared/labels";
 import { useEditor } from "../context";
+import { settled, shownValue } from "../canvas/rendered";
 import { ColorInput } from "./color-field";
 import { GradientField } from "./layout-panel";
 import { MotionPanel } from "./motion-panel";
@@ -183,6 +184,14 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
   const { store: hvStore, ui: hvUi } = useEditor();
   const hvId = hvStore.currentIds[hvStore.currentIds.length - 1] ?? null;
   const fxOk = groups.has("effects") || ["gradient", "shadow", "aspectRatio", "position"].some((k) => style[k] !== undefined);
+  // Ô chưa đặt: gợi ý đúng giá trị đang hiện trên trang (theme / mặc định), đọc lại sau khi khung soạn vẽ xong
+  const [now, setNow] = useState<Record<string, string | undefined>>({});
+  useEffect(() => {
+    let live = true;
+    const el = hvId ? hvUi.blockEl(hvId) : null;
+    void settled(el).then(() => { if (live) setNow(Object.fromEntries(["fontSize", "lineHeight", "letterSpacing"].map((k) => [k, shownValue(hvId ? hvUi.blockEl(hvId) : null, k)]))); });
+    return () => { live = false; };
+  }, [hvId, hvUi, raw, device]);
   const colorAt = (k: string, label: string) => <div key={k} data-ecx-key={k}>{dim(k, <ColorInput label={label} value={shown(k)} overrides={RESPONSIVE.has(k) ? overridesOf(rawOf(k), device) : undefined} onChange={(v) => set(k, v)} />)}</div>;
   const shadows = ["sm", "md", "lg", "xl", ...Object.keys(presets?.shadows ?? {}).filter((x) => !["sm", "md", "lg", "xl"].includes(x))];
   const shadowSelect = (value: string | undefined, onPick: (v: string | undefined) => void, label: string, none = true) => (
@@ -202,7 +211,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
               <option value="">{t.default}</option>
               {fonts.map((f) => <option key={f} value={f}>{(t as unknown as Record<string, string>)[`font_${f}`] ?? f}</option>)}
             </Select>)}
-          {row("letterSpacing", t.style_letterSpacing, <ValueInput label={t.style_letterSpacing} value={get("letterSpacing")} inherited={inherited("letterSpacing")} check={ok("letterSpacing")} placeholder="1px, 0.05em" onCommit={(v) => set("letterSpacing", v)} />)}
+          {row("letterSpacing", t.style_letterSpacing, <ValueInput label={t.style_letterSpacing} value={get("letterSpacing")} inherited={inherited("letterSpacing")} check={ok("letterSpacing")} placeholder={now.letterSpacing ?? "1px, 0.05em"} onCommit={(v) => set("letterSpacing", v)} />)}
           {row("decoration", t.style_decoration, <Seg label={t.style_decoration} value={shown("textDecoration")} onChange={(v) => set("textDecoration", v)}
             options={[["none", "—", t.none], ["underline", "U̲", t.underlineText], ["line-through", "S̶", t.strikeText]]} />)}
           {row("transform", t.style_transform, <Seg label={t.style_transform} value={shown("textTransform")} onChange={(v) => set("textTransform", v)}
@@ -214,7 +223,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
         {row("fontSize", t.style_fontSize, <>
           <Seg label={t.style_fontSize} value={get("fontSize")} onChange={(v) => set("fontSize", v)} options={sizes.map((v) => [v, v.toUpperCase(), presets?.fontSizes?.[v] ? `${v} · ${presets.fontSizes[v]}` : v] as [string, string, string])} />
           {/* Cỡ tuỳ chỉnh: ô số + đơn vị + thanh kéo (preset chọn ở hàng trên; giá trị clamp() cũ hiện làm gợi ý) */}
-          <UnitInput label={`${t.style_fontSize}: ${t.custom}`} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} placeholder={inherited("fontSize") ?? "18px"} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
+          <UnitInput label={`${t.style_fontSize}: ${t.custom}`} value={sizes.includes(get("fontSize")) ? undefined : get("fontSize")} placeholder={inherited("fontSize") ?? now.fontSize?.replace("px", "")} units={["px", "rem", "em"]} max={96} onChange={(v) => set("fontSize", v)} />
         </>)}
         {row("appearance", t.style_appearance,
           <Select value={appearance} aria-label={t.style_appearance} onChange={(e) => {
@@ -224,7 +233,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
             <option value="">{t.default}</option>
             {WEIGHTS.flatMap((w) => [<option key={w} value={w}>{t[`weight_${w}` as keyof EditorLabels]}</option>, <option key={`${w}i`} value={`${w}i`}>{t[`weight_${w}` as keyof EditorLabels]} {t.italicSuffix}</option>])}
           </Select>)}
-        {row("lineHeight", t.style_lineHeight, <ValueInput label={t.style_lineHeight} value={get("lineHeight")} inherited={inherited("lineHeight")} check={ok("lineHeight")} placeholder="1.5" onCommit={(v) => set("lineHeight", v == null ? undefined : Number(v))} />)}
+        {row("lineHeight", t.style_lineHeight, <ValueInput label={t.style_lineHeight} value={get("lineHeight")} inherited={inherited("lineHeight")} check={ok("lineHeight")} placeholder={now.lineHeight ?? "1.5"} onCommit={(v) => set("lineHeight", v == null ? undefined : Number(v))} />)}
         {row("textAlign", t.textAlign, <Seg label={t.textAlign} value={get("textAlign")} onChange={(v) => set("textAlign", v)}
           options={[["left", AlignLeft, t.alignLeft], ["center", AlignCenter, t.alignCenter], ["right", AlignRight, t.alignRight], ["justify", AlignJustify, t.alignJustify]]} />)}
       </Section>
