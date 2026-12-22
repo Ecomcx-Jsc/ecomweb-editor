@@ -1,5 +1,5 @@
 import type { EditorStore } from "../core/store";
-import { insertBlocks } from "../core/ops";
+import { insertBlocks, removeBlocks } from "../core/ops";
 import { kindOf, type BNode } from "../core/model";
 import { createRunner, runAiOps, type AiBlockSpec, type AiOp, type AiRunContext, type AiRunOptions, type AiRunResult, AiSession } from "./run-ops";
 import { AiCursor, prefersReducedMotion } from "./fx";
@@ -46,7 +46,7 @@ export async function buildSection(ctx: AiRunContext & { ui: EditorUi }, spec: A
   store.breakMerge();
   // Dựng section cũng là một lượt AI: "trả lại" / "về ban đầu" phải gỡ được nó
   const history = aiHistory(store);
-  const before = snapshot(store), turns = history.turns.length;
+  const turns = history.turns.length;
   const mark = store.historyMark();
   session.mark = mark;
   const total = leaves(root).length;
@@ -137,8 +137,9 @@ export async function buildSection(ctx: AiRunContext & { ui: EditorUi }, spec: A
     window.setTimeout(() => cursor?.remove(), 600);
     store.collapseHistory(mark);
     // Đợt sửa sau tự kiểm thuộc cùng lượt dựng này
-    history.turns.length = turns;
-    if (JSON.stringify(snapshot(store)) !== JSON.stringify(before)) history.turns.push({ run: session.runs, before, after: snapshot(store), undone: new Set() });
+    const fixed = history.turns.splice(turns).flatMap((t) => t.edits);
+    const after = snapshot(store);
+    if (store.block(root.id)) history.turns.push({ run: session.runs, edits: [{ before: { ...after, [docId]: removeBlocks(after[docId], [root.id]) }, after }, ...fixed], undone: new Set() });
     session.emit();
   }
 }

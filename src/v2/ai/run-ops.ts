@@ -10,7 +10,7 @@ import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 import { AI_COMMAND_NAMES, blockSetTargets, commandHandlers, commandTargets } from "./commands";
 import { coveredBy, visibleSignature } from "./effective";
-import { aiHistory, restoreSnapshot, revertBlock, revertTurn, snapshot, type Snapshot } from "./history";
+import { aiHistory, revertBlock, revertEdit, revertTurn, snapshot, type AiEdit } from "./history";
 
 /** Điều khiển nằm ở tab Kiểu dáng: chữ, màu, nền, viền (+ hover); còn lại (khoảng cách, bố cục, biến đổi, dính, chuyển động, ẩn hiện…) ở tab Nâng cao. Theo khoá đầu tiên. */
 const STYLE_TAB_HEADS = new Set(["fontFamily", "fontSize", "lineHeight", "letterSpacing", "fontWeight", "fontStyle", "textDecoration", "textTransform", "textAlign", "textShadow", "writingMode", "textGradient", "textIconColor", "textIconSize", "textIconGap", "textStrokeWidth", "textStrokeColor", "textBlend", "color", "link", "gradient", "background", "border", "radius", "shadow", "hover"]);
@@ -615,7 +615,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const run = ++session.runs;
   let applied = 0, aborted = false;
   const history = aiHistory(store, opts.conversation);
-  let turnBefore: Snapshot | null = null;
+  const edits: AiEdit[] = [];
   const visibleNow = () => Object.entries(store.getState().docs).map(([id, d]) => `${id}:${visibleSignature(d.blocks, (type) => ctx.registry.get(type)?.attributes)}`).join("\n");
   const results: AiOpResult[] = [];
   fx?.begin?.(total, session, opts.signal);
@@ -635,9 +635,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
         let note = "";
         let gone: (c: AiChange) => boolean = () => true;
         if (scope === "session") {
-          restoreSnapshot(store, history.origin);
+          for (const turn of [...history.turns].reverse()) revertTurn(store, turn);
           history.turns = [];
-          note = "đã trả cả bài về đúng như lúc bắt đầu cuộc chat";
+          note = "đã gỡ mọi thay đổi của AI từ lúc bắt đầu cuộc chat, giữ phần người dùng tự sửa";
         } else if (scope === "block") {
           const id = typeof raw.id === "string" ? raw.id : "";
           if (!id) { fail("failed", "thiếu id khối cần trả lại"); continue; }
@@ -684,19 +684,22 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       try { runner.preflight(op); } catch (e) { skip((e as Error).message || "lỗi"); continue; }
       current = { index: i, label };
       opts.onStep?.({ index: i, total, label, status: "doing" });
-      // Mỗi lệnh chạy trên bản chụp: lỗi hoặc không đổi gì nhìn thấy → trả bài và dấu duyệt về như trước lệnh
-      const before = snapshot(store);
-      const beforeSig = visibleNow();
+      // Trước / sau đo ngay quanh lệnh: hiệu ứng chạy lâu, người dùng có thể đang gõ ở khối khác. Lỗi hoặc không đổi gì → gỡ đúng phần lệnh đã đổi
+      let edit: AiEdit | null = null, seen = false;
       const marks = session.changes.map((c) => ({ ...c, keys: [...c.keys] }));
-      const rollback = () => { restoreSnapshot(store, before); session.changes = marks; };
+      const rollback = () => { if (edit) revertEdit(store, edit); session.changes = marks; };
       try {
         let res: AiApplied | null;
-        const run = () => runner.apply(op, i);
-        res = fx ? await fx.perform(op, i, total, () => { try { return run(); } catch (e) { throw e; } }, { store }) : run();
+        const run = () => {
+          const before = snapshot(store), sig = visibleNow();
+          try { return runner.apply(op!, i); } finally { edit = { before: edit?.before ?? before, after: snapshot(store) }; seen ||= visibleNow() !== sig; }
+        };
+        res = fx ? await fx.perform(op, i, total, run, { store }) : run();
         if (res) {
           const name = String(op.op);
-          const dataChanged = JSON.stringify(snapshot(store)) !== JSON.stringify(before);
-          const changed = TRUSTED.has(name) || visibleNow() !== beforeSig || (HIDDEN_EFFECT.has(name) && dataChanged);
+          const done = edit as AiEdit | null;
+          const dataChanged = !!done && JSON.stringify(done.after) !== JSON.stringify(done.before);
+          const changed = TRUSTED.has(name) || seen || (HIDDEN_EFFECT.has(name) && dataChanged);
           if (res.warnings?.length) warnings.push(...res.warnings.map((w) => `${label}: ${w}`));
           if (!changed) {
             const o = op as unknown as Record<string, unknown>;
@@ -714,7 +717,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             continue;
           }
           applied++;
-          turnBefore ??= before;
+          if (done && dataChanged) edits.push(done);
           const partial = typeof res.partialReason === "string" ? res.partialReason : undefined;
           results.push({ index: i, ok: partial === undefined, changed: true, ...(partial ? { code: "failed", reason: partial } : {}), ...(blockSet ? { appliedCount: res.ids.length } : {}), ...(res.note ? { note: res.note } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ids: res.ids });
           opts.onStep?.({ index: i, total, label, status: "done" });
@@ -729,7 +732,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     if (fx) fx.onPausedChange = null;
     fx?.end?.();
     store.collapseHistory(mark);
-    if (turnBefore) history.turns.push({ run, before: turnBefore, after: snapshot(store), undone: new Set() });
+    if (edits.length) history.turns.push({ run, edits, undone: new Set() });
     session.emit();
   }
   return { applied, skipped: session.skipped, changes: session.changes, aborted, warnings, results, session };

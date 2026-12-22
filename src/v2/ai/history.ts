@@ -3,12 +3,13 @@ import { findBlock, insertBlocks, mapBlock, removeBlocks } from "../core/ops";
 import type { EditorStore } from "../core/store";
 
 /**
- * Bản chụp để "trả lại" (plan 81 A8): theo lượt AI, theo một khối, hoặc về lúc bắt đầu cuộc chat. Cây khối bất biến nên bản
- * chụp chỉ là tham chiếu — trả lại đúng từng byte, không để AI dựng lại từ trí nhớ.
+ * Bản chụp để "trả lại" (plan 81 A8): theo lượt AI, theo một khối, hoặc về lúc bắt đầu cuộc chat. Ghi trước / sau của từng lệnh AI và chỉ
+ * gỡ đúng phần lệnh đó đã đổi, nên chữ người dùng tự gõ (trước, trong hay sau lúc AI chạy) luôn được giữ.
  */
 export type Snapshot = Record<string, BNode[]>;
-export interface AiTurn { run: number; before: Snapshot; after: Snapshot; /** Khối đã trả riêng (scope "block"). */ undone: Set<string> }
-export interface AiHistory { conversation?: string; origin: Snapshot; turns: AiTurn[] }
+export interface AiEdit { before: Snapshot; after: Snapshot }
+export interface AiTurn { run: number; edits: AiEdit[]; /** Khối đã trả riêng (scope "block"). */ undone: Set<string> }
+export interface AiHistory { conversation?: string; turns: AiTurn[] }
 
 const histories = new WeakMap<EditorStore, AiHistory>();
 export const snapshot = (store: EditorStore): Snapshot => Object.fromEntries(Object.entries(store.getState().docs).map(([id, d]) => [id, d.blocks]));
@@ -17,7 +18,7 @@ export const snapshot = (store: EditorStore): Snapshot => Object.fromEntries(Obj
 export function aiHistory(store: EditorStore, conversation?: string): AiHistory {
   let h = histories.get(store);
   if (!h || (conversation !== undefined && h.conversation !== undefined && h.conversation !== conversation)) {
-    h = { conversation, origin: snapshot(store), turns: [] };
+    h = { conversation, turns: [] };
     histories.set(store, h);
   }
   h.conversation ??= conversation;
@@ -25,16 +26,27 @@ export function aiHistory(store: EditorStore, conversation?: string): AiHistory 
 }
 export const resetAiHistory = (store: EditorStore) => { histories.delete(store); };
 
-export function restoreSnapshot(store: EditorStore, snap: Snapshot): boolean {
-  let changed = false;
-  for (const [id, blocks] of Object.entries(snap)) {
-    const doc = store.getState().docs[id];
-    if (doc && doc.blocks !== blocks) { store.commit(id, blocks, { select: undefined }); changed = true; }
-  }
-  return changed;
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** Gỡ phần before → after khỏi giá trị hiện tại; ô nào AI không đổi thì giữ giá trị hiện tại. */
+function revertValue(now: unknown, before: unknown, after: unknown): unknown {
+  if (same(now, after)) return before;
+  if (same(before, after)) return now;
+  if (!isObj(now) || !isObj(after) || !(isObj(before) || before === undefined)) return before;
+  const old = before ?? {};
+  const out = Object.fromEntries([...new Set([...Object.keys(old), ...Object.keys(now)])].map((k) => [k, revertValue(now[k], old[k], after[k])]).filter(([, v]) => v !== undefined));
+  return before === undefined && !Object.keys(out).length ? undefined : out;
+}
+function revertNode(now: BNode, before: BNode, after: BNode): BNode {
+  if (now === after || before.type !== after.type || now.type !== after.type) return before;
+  const out = { ...now, attrs: (revertValue(now.attrs, before.attrs, after.attrs) ?? {}) as BNode["attrs"] };
+  if (now.inline || before.inline) out.inline = revertValue(now.inline, before.inline, after.inline) as BNode["inline"];
+  if (now.content && before.content && after.content) out.content = revert(now.content, before.content, after.content);
+  return out;
 }
 
-/** Bỏ đúng phần một lượt đã đổi (before → after) khỏi bài hiện tại, giữ những gì người dùng sửa sau đó. */
+/** Bỏ đúng phần đã đổi (before → after) khỏi danh sách khối hiện tại. */
 function revert(now: BNode[], before: BNode[], after: BNode[]): BNode[] {
   if (now === after) return before;
   if (before === after) return now;
@@ -43,8 +55,7 @@ function revert(now: BNode[], before: BNode[], after: BNode[]): BNode[] {
     const a = became.get(n.id), b = was.get(n.id);
     if (a && !b) return [];
     if (!a || !b || a === b) return [n];
-    if (n === a) return [b];
-    return [b.content && a.content && n.content ? { ...b, content: revert(n.content, b.content, a.content) } : b];
+    return [revertNode(n, b, a)];
   });
   before.forEach((b, i) => {
     if (became.has(b.id) || out.some((x) => x.id === b.id)) return;
@@ -52,7 +63,7 @@ function revert(now: BNode[], before: BNode[], after: BNode[]): BNode[] {
     const at = prev ? out.findIndex((x) => x.id === prev.id) + 1 : 0;
     out = [...out.slice(0, at), b, ...out.slice(at)];
   });
-  // Lượt đó đổi thứ tự: trả thứ tự cũ cho các khối còn đó
+  // AI đã đổi thứ tự: trả thứ tự cũ cho các khối còn đó
   const shared = (list: BNode[], other: Map<string, BNode>) => list.filter((b) => other.has(b.id)).map((b) => b.id).join();
   if (shared(before, became) !== shared(after, was)) {
     const order = new Map(before.map((b, i) => [b.id, i]));
@@ -63,28 +74,29 @@ function revert(now: BNode[], before: BNode[], after: BNode[]): BNode[] {
   return out;
 }
 
-export function revertTurn(store: EditorStore, turn: AiTurn): void {
-  for (const [id, before] of Object.entries(turn.before)) {
+export function revertEdit(store: EditorStore, edit: AiEdit): void {
+  for (const [id, before] of Object.entries(edit.before)) {
     const doc = store.getState().docs[id];
     if (!doc) continue;
-    const next = revert(doc.blocks, before, turn.after[id] ?? before);
+    const next = revert(doc.blocks, before, edit.after[id] ?? before);
     if (next !== doc.blocks) store.commit(id, next, { select: undefined });
   }
 }
+export const revertTurn = (store: EditorStore, turn: AiTurn): void => { for (const edit of [...turn.edits].reverse()) revertEdit(store, edit); };
 
 /** Trả một khối về trước lần đổi gần nhất của AI. false = không có lần đổi nào để trả. */
 export function revertBlock(store: EditorStore, history: AiHistory, blockId: string): boolean {
   for (const turn of [...history.turns].reverse()) {
     if (turn.undone.has(blockId)) continue;
-    for (const [docId, before] of Object.entries(turn.before)) {
-      const after = turn.after[docId] ?? before;
-      const old = findBlock(before, blockId), nw = findBlock(after, blockId);
+    let done = false;
+    for (const edit of [...turn.edits].reverse()) for (const [docId, before] of Object.entries(edit.before)) {
+      const old = findBlock(before, blockId), nw = findBlock(edit.after[docId] ?? before, blockId);
       if (old?.block === nw?.block) continue;
       const doc = store.getState().docs[docId];
       if (!doc) continue;
       const here = findBlock(doc.blocks, blockId);
       let next = doc.blocks;
-      if (old && here) next = mapBlock(next, blockId, () => old.block);
+      if (old && here) next = mapBlock(next, blockId, (b) => (nw ? revertNode(b, old.block, nw.block) : old.block));
       else if (old) {
         const parent = old.parent?.id ?? null;
         const siblings = parent ? findBlock(next, parent)?.block.content : next;
@@ -93,9 +105,9 @@ export function revertBlock(store: EditorStore, history: AiHistory, blockId: str
       } else if (here) next = removeBlocks(next, [blockId]);
       else continue;
       store.commit(docId, next, { select: undefined });
-      turn.undone.add(blockId);
-      return true;
+      done = true;
     }
+    if (done) { turn.undone.add(blockId); return true; }
   }
   return false;
 }
