@@ -11,7 +11,7 @@ export const blockStyle: (typeof vi)["blockStyle"] = {
     textFx: "Text effects",
     logoLayout: "Logo per screen size",
     listLayout: "List layout", buttonsLayout: "Buttons layout", textLayout: "Text layout", quoteLayout: "Quote layout", quote: "Quote", codeLayout: "Code display", code: "Code", socialLayout: "Icons layout", navLayout: "Menu layout", nav: "Menu", groupLayout: "Group box",
-    text: "Text", list: "List", button: "Button", image: "Image", table: "Table", tableBorder: "Table border", tableScroll: "Scroll & sticky", tabs: "Tabs", accordion: "Accordion", columns: "Columns",
+    text: "Text", list: "List", button: "Button", image: "Image", table: "Table", tableBorder: "Table border", tableScroll: "Scroll & sticky", tabs: "Tabs", accordion: "Open / close items", columns: "Columns",
     map: "Map", separator: "Separator", icon: "Icon", content: "Title & text", number: "Number", box: "Box", bar: "Bar",
   },
   attr: {

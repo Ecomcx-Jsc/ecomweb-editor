@@ -38,13 +38,13 @@ test("Nhóm: 'Liên kết cả khối' hiện ô tab mới / tên liên kết ch
   await page.evaluate(() => (window as any).__ecx.store.select(["lg"]));
   await page.waitForTimeout(300);
   const insp = page.locator(".ecx-inspector");
-  await expect(insp.getByText("Tên liên kết (cho người đọc màn hình)")).toHaveCount(0);
+  await expect(insp.getByText("Tên liên kết (cho người khiếm thị)")).toHaveCount(0);
   const f = insp.getByRole("textbox", { name: /Liên kết cả khối/ });
   await f.fill("/bo-suu-tap"); await f.blur();
-  await expect(insp.getByText("Tên liên kết (cho người đọc màn hình)")).toBeVisible();
+  await expect(insp.getByText("Tên liên kết (cho người khiếm thị)")).toBeVisible();
   expect((await page.evaluate(() => (window as any).__ecx.store.block("lg").attrs)).href).toBe("/bo-suu-tap");
   await f.fill(""); await f.blur();
-  await expect(insp.getByText("Tên liên kết (cho người đọc màn hình)")).toHaveCount(0);
+  await expect(insp.getByText("Tên liên kết (cho người khiếm thị)")).toHaveCount(0);
 });
 
 test("Section: bảng phải ghi 'Phần'; tab Kiểu dáng mở đầu bằng Màu / Nền (không phải Kiểu chữ); khối chữ vẫn mở đầu bằng Kiểu chữ", async ({ page }) => {

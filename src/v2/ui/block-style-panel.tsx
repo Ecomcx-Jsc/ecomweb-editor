@@ -1,5 +1,7 @@
 import { coreControlsFor, optionValue, type ControlSpec, type Device } from "@ecomcx/ecomweb-content";
 import { useState } from "react";
+import { labelsLegacy } from "../../shared/labels";
+import { useEditor } from "../context";
 import { useMsgs } from "../i18n";
 import { ColorInput } from "./color-field";
 import { Row, Section, Tabs } from "./style-controls";
@@ -8,6 +10,7 @@ import { overridesOf } from "./device-logic";
 import { Select } from "../../kit";
 import { useHidden } from "./one-home-context";
 import { hintOf } from "./attr-hints";
+import { PANEL_ORDER, inOrder } from "./panel-order";
 
 type State = "normal" | "hover" | "active";
 /** Ô rời mà phần (attrs.parts) chưa thay được — luôn hiện ở khối đã chia phần. */
@@ -40,17 +43,18 @@ export function BlockStyleSections({ type, attrs, setAttrs, device, legacyOnly, 
     if (keep.length) { sections.set(k, keep); if (keep.length < list.length) reduced.add(k); } else sections.delete(k);
   }
   if (!sections.size) return null;
-  return <>{[...sections].map(([key, list]) => <ControlSection key={key} title={`${(t.section as Record<string, string>)[key] ?? key}${reduced.has(key) ? ` · ${t.more}` : ""}`} list={list} attrs={attrs} setAttrs={setAttrs} device={device} />)}</>;
+  const order = PANEL_ORDER[type] ?? {};
+  return <>{[...sections].map(([key, list]) => <ControlSection key={key} open={order.folded?.includes(key) ? list.some(([n]) => attrs[n] !== undefined) : order.opened?.includes(key) ? true : undefined} title={`${(t.section as Record<string, string>)[key] ?? key}${reduced.has(key) ? ` · ${t.more}` : ""}`} list={inOrder(list, ([n]) => n, order.controls)} attrs={attrs} setAttrs={setAttrs} device={device} />)}</>;
 }
 
-function ControlSection({ title, list, attrs, setAttrs, device }: { title: string; list: Array<[string, ControlSpec]>; attrs: Record<string, any>; setAttrs(a: Record<string, unknown>): void; device: Device }) {
+function ControlSection({ title, list, attrs, setAttrs, device, open }: { open?: boolean; title: string; list: Array<[string, ControlSpec]>; attrs: Record<string, any>; setAttrs(a: Record<string, unknown>): void; device: Device }) {
   const t = useMsgs("blockStyle");
   const states = [...new Set(list.map(([, s]) => s.state ?? "normal"))] as State[];
   const [state, setState] = useState<State>("normal");
   const modified = list.some(([k]) => attrs[k] !== undefined);
   const shown = list.filter(([, s]) => (s.state ?? "normal") === state);
   return (
-    <Section title={title} modified={modified} onReset={() => setAttrs(Object.fromEntries(list.map(([k]) => [k, undefined])))}>
+    <Section title={title} defaultOpen={open} modified={modified} onReset={() => setAttrs(Object.fromEntries(list.map(([k]) => [k, undefined])))}>
       <Tabs<State> show={states.length > 1} className="ecx-seg is-text ecx-state-tabs" tabs={(["normal", "hover", "active"] as const).filter((s) => states.includes(s)).map((s) => [s, t[s]] as [State, string])} value={state} onChange={setState}>
         {shown.map(([name, spec]) => <ControlField key={name} name={name} spec={spec} value={attrs[name]} device={device} onChange={(v) => setAttrs({ [name]: v })} />)}
       </Tabs>
@@ -61,6 +65,7 @@ function ControlSection({ title, list, attrs, setAttrs, device }: { title: strin
 /** Một ô: giá trị theo khổ (`responsive`) lưu `{ base, tablet, mobile }`, khổ chưa đặt hiện giá trị kế thừa làm gợi ý. */
 function ControlField({ name, spec, value, device, onChange }: { name: string; spec: ControlSpec; value: unknown; device: Device; onChange(v: unknown): void }) {
   const t = useMsgs("blockStyle");
+  const lang = useEditor().labels.lang;
   const label = (t.attr as Record<string, string>)[name] ?? name;
   const map = spec.responsive ? (value && typeof value === "object" ? value as Record<string, unknown> : value === undefined ? {} : { base: value }) : null;
   const v = map ? map[device] : value;
@@ -74,7 +79,7 @@ function ControlField({ name, spec, value, device, onChange }: { name: string; s
   };
   const dev = spec.responsive ? device : undefined;
   const overrides = dev ? overridesOf(value, device) : undefined;
-  if (spec.type === "color") return dev ? <Row k={name} label={label} device={dev} overrides={overrides}><ColorInput label={label} value={typeof v === "string" ? v : undefined} onChange={set} /></Row> : <ColorInput label={label} value={typeof v === "string" ? v : undefined} onChange={set} />;
+  if (spec.type === "color") return <div data-ecx-key={name}><ColorInput label={label} overrides={overrides} value={typeof v === "string" ? v : undefined} onChange={set} /></div>;
   if (spec.type === "length") return <Row k={name} label={label} device={dev} overrides={overrides}><UnitInput label={label} value={typeof v === "string" ? v : undefined} placeholder={typeof inherited === "string" ? inherited : undefined} units={["px", "rem", "em", "%"]} onChange={set} /></Row>;
   if (spec.type === "number") return (
     <Row k={name} label={`${label}${typeof v === "number" ? `: ${v}` : ""}`} device={dev} overrides={overrides}>
@@ -86,7 +91,7 @@ function ControlField({ name, spec, value, device, onChange }: { name: string; s
   return (
     <Row k={name} label={label} device={dev} overrides={overrides}>
       <Select aria-label={label} value={typeof v === "string" ? v : ""} onChange={(e) => set(e.target.value || undefined)}>
-        <option value="">{typeof inherited === "string" ? `↳ ${opts[inherited] ?? inherited}` : "—"}</option>
+        <option value="">{typeof inherited === "string" ? `↳ ${opts[inherited] ?? inherited}` : labelsLegacy(lang).default}</option>
         {spec.options?.map((o) => { const x = optionValue(o); return <option key={x} value={x}>{opts[x] ?? x}</option>; })}
       </Select>
     </Row>

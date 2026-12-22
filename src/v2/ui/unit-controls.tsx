@@ -26,24 +26,30 @@ export const convertUnit = (n: string, from: string, to: string): string => {
   return String(Math.round((Number(n) * px(from)) / px(to) * 1000) / 1000);
 };
 
-export function UnitInput({ value, onChange, label, max = 100, min = 0, units = UNITS, slider = true, placeholder }: { value?: string; onChange(v: string | undefined): void; label: string; max?: number; min?: number; units?: string[]; slider?: boolean; placeholder?: string }) {
+export function UnitInput({ value, onChange, label, max = 100, min = 0, units = UNITS, slider = true, placeholder, now }: { value?: string; onChange(v: string | undefined): void; label: string; max?: number; min?: number; units?: string[]; slider?: boolean; placeholder?: string;
+  /** Giá trị đang hiện trên trang khi ô trống ("24px"): hiện mờ, thanh kéo đứng ở đó; không ghi vào dữ liệu. */
+  now?: string }) {
   const t = useMsgs("controls");
   const p = parse(value);
   const [n, setN] = useState(p?.n ?? "");
   const [unit, setUnit] = useState(p?.unit ?? units[0]);
   useEffect(() => { const q = parse(value); setN(q?.n ?? ""); if (q) setUnit(q.unit); }, [value]);
   const emit = (num: string, u: string) => onChange(num === "" ? undefined : `${num}${u}`);
+  // px ↔ rem / em đổi được; % / vw phụ thuộc khung chứa nên khác đơn vị thì không gợi ý
+  const q = parse(now);
+  const fixed = (u: string) => u === "px" || u === "rem" || u === "em";
+  const hint = q && (q.unit === unit ? q.n : fixed(q.unit) && fixed(unit) ? convertUnit(q.n, q.unit, unit) : undefined);
   const sliderMax = unit === "px" ? max : unit === "%" || unit.startsWith("v") ? 100 : Math.max(4, Math.round(max / 16));
   return (
     <div className="ecx-unit-row">
       <div className="ecx-unit-input">
-        <input type="number" inputMode="decimal" aria-label={label} min={min} max={unit === "px" ? 10000 : unit === "rem" || unit === "em" ? 625 : 100} value={n} placeholder={p ? undefined : value ?? placeholder ?? ""} step={unit === "px" || unit === "%" ? 1 : 0.1}
+        <input type="number" inputMode="decimal" aria-label={label} min={min} max={unit === "px" ? 10000 : unit === "rem" || unit === "em" ? 625 : 100} value={n} placeholder={p ? undefined : value ?? placeholder ?? hint ?? ""} step={unit === "px" || unit === "%" ? 1 : 0.1}
           onChange={(e) => { setN(e.target.value); emit(e.target.value, unit); }} />
         <select aria-label={`${label}: ${t.unit}`} value={unit} onChange={(e) => { const u = e.target.value, m = convertUnit(n, unit, u); setUnit(u); setN(m); if (m !== "") emit(m, u); }}>
           {units.map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
       </div>
-      {slider && <input type="range" className="ecx-unit-slider" aria-label={`${label}: ${t.slider}`} min={0} max={sliderMax} step={unit === "px" || unit === "%" ? 1 : 0.1} value={n === "" ? 0 : Math.min(sliderMax, Number(n))}
+      {slider && <input type="range" className="ecx-unit-slider" aria-label={`${label}: ${t.slider}`} min={0} max={sliderMax} step={unit === "px" || unit === "%" ? 1 : 0.1} value={Math.min(sliderMax, Number(n === "" ? hint ?? 0 : n))}
         onChange={(e) => { setN(e.target.value); emit(e.target.value, unit); }} />}
     </div>
   );
@@ -53,8 +59,8 @@ export function UnitInput({ value, onChange, label, max = 100, min = 0, units = 
  * Một giá trị cho cả 4 (cạnh viền / góc bo), hoặc tách từng cái: xích bật = một ô, tắt = 4 ô nhỏ.
  * Giá trị: chuỗi (cả 4) hoặc `{ [khoá]: chuỗi }`; 4 ô bằng nhau thì gộp lại thành chuỗi.
  */
-export function FourInput({ label, value, keys, keyLabels, units, max, onChange, onReset, corners, device, overrides, inherited }: {
-  device?: Device; overrides?: Device[]; inherited?: string;
+export function FourInput({ label, value, keys, keyLabels, units, max, onChange, onReset, corners, device, overrides, inherited, now }: {
+  device?: Device; overrides?: Device[]; inherited?: string; now?: string;
   /** Góc bo (nhãn "từng góc") thay cho cạnh. */
   corners?: boolean; label: string; value?: string | Partial<Record<string, string>>; keys: readonly string[]; keyLabels: Record<string, string>;
   units?: string[]; max?: number; onChange(v: string | Record<string, string> | undefined): void; onReset?(): void;
@@ -72,10 +78,10 @@ export function FourInput({ label, value, keys, keyLabels, units, max, onChange,
       extra={<button type="button" className={cx("ecx-link-toggle", linked && "is-on")} aria-pressed={!linked} title={linked ? (corners ? t.unlinkCorners : t.unlinkSides) : (corners ? t.linkCorners : t.linkSides)} aria-label={`${label}: ${corners ? t.unlinkCorners : t.unlinkSides}`}
         onClick={() => { if (!linked && typeof value === "object") onChange(each[keys[0]]); setLinked(!linked); }}>{linked ? <Link2 className="ecx-icon" /> : <Link2Off className="ecx-icon" />}</button>}>
       {linked
-        ? <UnitInput label={label} value={typeof value === "string" ? value : undefined} placeholder={typeof value === "object" ? "—" : undefined} units={units} max={max} onChange={onChange} />
+        ? <UnitInput label={label} value={typeof value === "string" ? value : undefined} placeholder={typeof value === "object" ? "—" : undefined} units={units} max={max} now={now} onChange={onChange} />
         : <div className="ecx-four">{keys.map((k) => (
           <label key={k} className="ecx-four-cell"><small>{keyLabels[k]}</small>
-            <UnitInput label={`${label} ${keyLabels[k]}`} value={each[k]} units={units} max={max} slider={false} onChange={(v) => setOne(k, v)} /></label>
+            <UnitInput label={`${label} ${keyLabels[k]}`} value={each[k]} units={units} max={max} slider={false} now={now} onChange={(v) => setOne(k, v)} /></label>
         ))}</div>}
     </Row>
   );
@@ -89,11 +95,13 @@ const SIDES: Side[] = ["top", "right", "bottom", "left"];
  * Đệm / lề bốn cạnh: 4 ô Trên · Phải · Dưới · Trái (vạch đậm ở đúng cạnh, hiện tên bậc hoặc số), xích = 4 cạnh như nhau.
  * Rê chuột lên ô → khối đang chọn được tô vùng đệm (bên trong) / lề (bên ngoài) trên khung soạn. Bấm ô → bảng chọn bậc + giá trị tuỳ chỉnh.
  */
-export function SpacingControl({ label, value, onChange, steps, inherited, labels, kind = "padding", device, overrides, onReset, vizTarget }: {
+export function SpacingControl({ label, value, onChange, steps, inherited, labels, kind = "padding", device, overrides, onReset, vizTarget, now }: {
   label: string; value: Box; onChange(v: Box): void; steps: string[]; inherited?: string; labels: { vertical: string; horizontal: string; link: string; unlink: string; top: string; right: string; bottom: string; left: string };
   kind?: SpacingKind; device?: Device; overrides?: Device[]; onReset?(): void;
   /** Phần tử được tô (mặc định: khối đang chọn) — vd một phần của khối. */
   vizTarget?(): HTMLElement | null;
+  /** Khoảng đang hiện trên trang ở cạnh chưa đặt (gợi ý mờ). */
+  now?: Partial<Record<string, string>>;
 }) {
   const sizeName = useSizeName();
   const { store, ui } = useEditor();
@@ -138,7 +146,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
               aria-label={`${label} ${labels[side]}: ${shown(sides[side])}`} aria-haspopup="dialog" aria-expanded={open === side}
               onMouseEnter={() => { hover.current = side; viz(side); }} onFocus={() => viz(side)} onBlur={() => { if (!open) viz(null); }}
               onClick={() => setOpen(open === side ? null : side)}>
-              <small>{labels[side]}</small><b>{shown(sides[side])}</b>
+              <small>{labels[side]}</small>{sides[side] === undefined && now?.[side] ? <b className="ecx-now">{now[side]!.replace("px", "")}</b> : <b>{shown(sides[side])}</b>}
             </button>
           ))}
         </div>

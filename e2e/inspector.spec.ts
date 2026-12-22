@@ -67,14 +67,14 @@ test.describe("bảng cài đặt khối", () => {
     await clickEnd(c, "Nội dung bài viết.");
     await insp(page).getByRole("tab", { name: "Kiểu dáng" }).click();
     await expect(insp(page).locator("[class*='cms-ed']")).toHaveCount(0);
-    await insp(page).getByRole("button", { name: "Màu", exact: true }).click();
+    // Mục Màu đứng đầu và mở sẵn
     const color = insp(page).locator(".ecx-style-section", { hasText: "Màu" }).first();
     await color.getByRole("button", { name: "Chữ Mặc định" }).click();
     await color.getByRole("button", { name: "Chữ: accent" }).click();
     expect((await blockOf(page, "paragraph")).attrs.style?.color?.text).toBeTruthy();
     await color.getByRole("button", { name: "Đặt lại" }).click();
     expect((await blockOf(page, "paragraph")).attrs.style?.color).toBeUndefined();
-    const typo = insp(page).locator(".ecx-style-section").first();
+    const typo = insp(page).locator(".ecx-style-section", { hasText: "Kiểu chữ" }).first();
     await typo.getByRole("radio", { name: "Lớn", exact: true }).click();
     await page.locator(".ecx-devbar").getByRole("radio", { name: "Điện thoại", exact: true }).first().click();
     await expect(typo.getByRole("spinbutton", { name: "Cỡ chữ: tuỳ chỉnh" })).toHaveAttribute("placeholder", /Lớn/);
@@ -100,7 +100,7 @@ test.describe("bảng cài đặt khối", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Nội dung bài viết.");
     await insp(page).getByRole("tab", { name: "Kiểu dáng" }).click();
-    const typo = insp(page).locator(".ecx-style-section").first();
+    const typo = insp(page).locator(".ecx-style-section", { hasText: "Kiểu chữ" }).first();
     await typo.getByRole("button", { name: "Thêm tuỳ chọn" }).click();
     await typo.getByRole("switch", { name: "Bóng chữ" }).click();
     await typo.getByRole("slider", { name: "Lệch ngang" }).fill("6");
@@ -121,6 +121,7 @@ test.describe("bảng cài đặt khối", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Tiêu đề bài");
     const insp = page.locator(".ecx-inspector");
+    await insp.getByRole("button", { name: "Thêm tuỳ chọn" }).click(); // icon cạnh chữ: ô ít dùng
     await insp.locator(".ecx-icon-picker-btn").click();
     await page.getByRole("option", { name: "star", exact: true }).click();
     const h = c.locator("h1, h2").filter({ hasText: "Tiêu đề bài" }).first();

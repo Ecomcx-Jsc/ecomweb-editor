@@ -8,9 +8,10 @@ import { rovingKeys } from "./roving";
 export const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
 export type Icon = ComponentType<{ className?: string }>;
 
-export function Seg<T extends string>({ value, options, onChange, label }: { value: T | undefined; options: Array<[T, Icon | string, string]>; onChange(v: T | undefined): void; label: string }) {
+/** `text`: nút hiện chữ (xuống hàng khi chật) thay vì ký hiệu. */
+export function Seg<T extends string>({ value, options, onChange, label, text }: { value: T | undefined; options: Array<[T, Icon | string, string]>; onChange(v: T | undefined): void; label: string; text?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className="ecx-seg" onKeyDown={rovingKeys}>
+    <div role="radiogroup" aria-label={label} className={cx("ecx-seg", text && "is-text")} onKeyDown={rovingKeys}>
       {options.map(([v, I, title], i) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} tabIndex={value === v || (value === undefined && i === 0) ? 0 : -1} title={title} aria-label={title} className={cx("ecx-seg-btn", value === v && "is-active")}
           onClick={() => onChange(value === v ? undefined : v)}>{typeof I === "string" ? I : <I className="ecx-icon" />}</button>
@@ -76,6 +77,12 @@ const remembered = new Map<string, boolean>();
  * Một mục: tiêu đề bấm để thu / mở, chấm khi mục có giá trị, nút đặt lại, phần "Thêm tuỳ chọn" cho thiết lập ít dùng.
  * Mặc định: mục đầu của bảng (trong SectionGroup) và mục đã có giá trị thì mở; còn lại gập. `summary`: một dòng hiện khi gập.
  */
+/** Nút "Thêm tuỳ chọn". Mang cùng lớp và aria-expanded với đầu mục gập: AI mở nó khi đi tìm ô đang chỉnh. */
+export function MoreButton({ onClick }: { onClick(): void }) {
+  const t = useMsgs("controls");
+  return <button type="button" className="ecx-link-btn ecx-style-section-toggle ecx-more-btn" aria-expanded={false} onClick={onClick}>{t.moreOptions}</button>;
+}
+
 export function Section({ title, children, more, defaultOpen, modified, onReset, moreOpen, summary, head }: {
   title: string; children?: ReactNode; more?: ReactNode; defaultOpen?: boolean; modified?: boolean; onReset?(): void; moreOpen?: boolean; summary?: ReactNode;
   /** Phần tử đặt trước tiêu đề (vd công tắc "Hiện" của một phần khối). */
@@ -101,7 +108,7 @@ export function Section({ title, children, more, defaultOpen, modified, onReset,
       {open && (
         <div className="ecx-style-section-body">
           {children}
-          {more && (showMore || moreOpen ? more : <button type="button" className="ecx-link-btn ecx-more-btn" onClick={() => setShowMore(true)}>{t.moreOptions}</button>)}
+          {more && (showMore || moreOpen ? more : <MoreButton onClick={() => setShowMore(true)} />)}
         </div>
       )}
     </section>
