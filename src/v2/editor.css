@@ -842,6 +842,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-ai-cursor { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .2s; }
 .ecx-ai-cursor svg { display: block; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 20%)); transition: transform .15s; transform-origin: 1px 1px; }
 .ecx-ai-cursor.is-grab svg { transform: scale(.88); }
+.ecx-ai-cursor.is-compact span { display: none; }
 .ecx-ai-cursor span { position: absolute; left: 14px; top: 16px; background: #f26251; color: #fff; font: 600 11px/1 var(--ecx-ui-font, system-ui); padding: 4px 7px; border-radius: 999px; white-space: nowrap; box-shadow: 0 2px 6px rgb(242 98 81 / 35%); }
 .ecx-ai-drop { position: absolute; left: 0; top: 0; height: 3px; border-radius: 3px; background: var(--ecx-ed-accent, #1a597b); }
 .ecx-ai-plus { position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--ecx-ed-accent, #1a597b); color: #fff; display: grid; place-items: center; font-size: 16px; line-height: 1; }
