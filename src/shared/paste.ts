@@ -29,6 +29,50 @@ function unwrap(el: Element) {
   parent.removeChild(el);
 }
 
+type Declarations = Record<string, string>;
+function declarations(css: string, into: Declarations = {}): Declarations {
+  for (const part of css.split(";")) {
+    const at = part.indexOf(":");
+    if (at > 0) into[part.slice(0, at).trim().toLowerCase()] = part.slice(at + 1).trim();
+  }
+  return into;
+}
+
+/** Luật theo lớp trong <style> (Excel viết đậm / nghiêng của ô ở đây: `.xl65 {font-weight:700}`). */
+function classStyles(doc: Document): Map<string, Declarations> {
+  const rules = new Map<string, Declarations>();
+  const css = [...doc.querySelectorAll("style")].map((s) => s.textContent ?? "").join("\n").replace(/<!--|-->|\/\*[\s\S]*?\*\//g, "");
+  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const selector of selectors.split(",")) {
+      const name = /^\s*[a-z0-9]*\.([\w-]+)\s*$/i.exec(selector)?.[1];
+      if (name) rules.set(name, declarations(body, rules.get(name)));
+    }
+  }
+  return rules;
+}
+
+/** Định dạng viết ở thẻ (lớp + style) → thẻ ngữ nghĩa bọc quanh chữ. */
+function applyFormats(el: Element, rules: Map<string, Declarations>) {
+  const style: Declarations = {};
+  for (const name of el.classList) Object.assign(style, rules.get(name));
+  declarations(el.getAttribute("style") ?? "", style);
+  let formats = formatsOf(Object.entries(style).map(([k, v]) => `${k}:${v}`).join(";"));
+  if (!formats.length) return;
+  const cell = el.tagName === "TD" || el.tagName === "TH";
+  // Liên kết trong ô được tô gạch chân sẵn: không phải người dùng gạch chân
+  if (cell && el.querySelector("a")) formats = formats.filter((f) => f !== "u");
+  // Ô có khối con (<p>…): bọc bên trong từng khối, bọc ngoài sẽ làm mất các khối
+  const blocks = cell ? [...el.querySelectorAll("p, li, div, h1, h2, h3, h4, h5, h6")] : [];
+  for (let inner of blocks.length ? blocks : [el]) {
+    for (const f of formats) {
+      const w = el.ownerDocument.createElement(f);
+      while (inner.firstChild) w.appendChild(inner.firstChild);
+      inner.appendChild(w);
+      inner = w;
+    }
+  }
+}
+
 /** Đoạn danh sách của Word → ul/ol (gom các đoạn liền nhau, lồng theo level). */
 function wordLists(doc: Document) {
   const items = [...doc.querySelectorAll("p")].filter((p) => /mso-list:\s*l\d+\s+level\d+/i.test(p.getAttribute("style") ?? ""));
@@ -67,6 +111,9 @@ export function cleanPastedHtml(html: string): string {
   const comments: globalThis.Node[] = [];
   while (walker.nextNode()) comments.push(walker.currentNode);
   comments.forEach((c) => c.parentNode?.removeChild(c));
+  const rules = classStyles(doc);
+  // Thứ ẩn không phải nội dung (Excel chèn một hàng ẩn để canh cột khi có ô gộp)
+  body.querySelectorAll("[style]").forEach((el) => { if (/display\s*:\s*none/i.test(el.getAttribute("style")!)) el.remove(); });
   body.querySelectorAll(DROP).forEach((el) => el.remove());
 
   wordLists(doc);
@@ -76,12 +123,8 @@ export function cleanPastedHtml(html: string): string {
   // b/strong/i có style "normal" (Google Docs) không phải định dạng thật
   body.querySelectorAll("b, strong").forEach((el) => { if (/font-weight:\s*(normal|[1-4]00)/i.test(el.getAttribute("style") ?? "")) unwrap(el); });
 
-  // Định dạng viết bằng style → thẻ ngữ nghĩa
-  body.querySelectorAll("span, font").forEach((el) => {
-    const formats = formatsOf(el.getAttribute("style") ?? "");
-    let inner: Element = el;
-    for (const f of formats) { const w = doc.createElement(f); while (inner.firstChild) w.appendChild(inner.firstChild); inner.appendChild(w); inner = w; }
-  });
+  // Định dạng viết bằng style / lớp → thẻ ngữ nghĩa
+  body.querySelectorAll("td, th, span, font").forEach((el) => applyFormats(el, rules));
   body.querySelectorAll("span, font").forEach(unwrap);
 
   // Thuộc tính: chỉ giữ thứ có nghĩa (link, ảnh, gộp ô)

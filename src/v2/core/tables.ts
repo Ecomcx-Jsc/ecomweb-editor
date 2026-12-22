@@ -151,6 +151,42 @@ export function deleteColumn(store: EditorStore, ctx: TableContext) {
 }
 
 // ---------------------------------------------------------------------------
+// Dán vùng ô vào bảng có sẵn
+// ---------------------------------------------------------------------------
+/**
+ * Điền bảng vừa dán vào bảng đang đứng, bắt đầu từ ô chứa `blockId`, thiếu dòng / cột thì thêm (một lần hoàn tác).
+ * Ô đích gộp nằm trong vùng dán được tách trước để không ô nào bị nuốt mất. false = `blockId` không nằm trong ô.
+ */
+export function pasteTable(store: EditorStore, blockId: string, source: BNode): boolean {
+  const ctx = tableContext(store, blockId);
+  if (!ctx || store.block(blockId)?.type === "table") return false;
+  const g = toGrid(ctx.table);
+  const start = current(g, ctx);
+  const src = toGrid(source);
+  if (!start || !src.cells.length) return false;
+  const r1 = start.r + gridHeight(src), c1 = start.c + gridWidth(src);
+  for (const x of g.cells) if (x.r < r1 && x.r + x.rs > start.r && x.c < c1 && x.c + x.cs > start.c) x.rs = x.cs = 1;
+  while (g.rows.length < r1) g.rows = [...g.rows, makeBlock("tableRow")];
+  const key = (r: number, c: number) => `${r}:${c}`;
+  const old = new Map(g.cells.map((x) => [key(x.r, x.c), x]));
+  const covered = new Set<string>();
+  const placed: GridCell[] = src.cells.map((s) => {
+    const r = start.r + s.r, c = start.c + s.c;
+    for (let i = 0; i < s.rs; i++) for (let j = 0; j < s.cs; j++) covered.add(key(r + i, c + j));
+    const prev = old.get(key(r, c))?.node;
+    const node = prev ?? emptyCell(isHeaderRow(g.rows[r]));
+    return { node: { ...node, content: s.node.content }, r, c, rs: s.rs, cs: s.cs };
+  });
+  g.cells = g.cells.filter((x) => !covered.has(key(x.r, x.c))).concat(placed);
+  return store.replace(ctx.table.id, [fromGrid(ctx.table, g)], caretAtEnd(placed[placed.length - 1].node));
+}
+
+function caretAtEnd(cell: BNode) {
+  const target = cell.content?.[cell.content.length - 1];
+  return target?.inline ? { select: { ids: [], editing: target.id }, caret: { id: target.id, offset: -1 } } : undefined;
+}
+
+// ---------------------------------------------------------------------------
 // Gộp / tách ô
 // ---------------------------------------------------------------------------
 const hasContent = (n: BNode) => (n.content ?? []).some((b) => !b.inline || b.inline.length > 0);

@@ -1,6 +1,6 @@
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import { cloneBlock, inlineLength, joinInline, kindOf, makeBlock, splitInline, type BNode } from "./model";
-import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, setAttrs, sibling, topLevelOrdered, type Location } from "./ops";
+import { findBlock, locateBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, setAttrs, sibling, topLevelOrdered, type Location } from "./ops";
 import { canContain, leavesItem, fixTree } from "./structure";
 
 /**
@@ -132,7 +132,7 @@ export class EditorStore {
   /** Tìm khối trong mọi tài liệu. */
   locate(id: string): (Location & { docId: string }) | null {
     for (const d of Object.values(this.state.docs)) {
-      const loc = findBlock(d.blocks, id);
+      const loc = locateBlock(d.blocks, id);
       if (loc) return { ...loc, docId: d.id };
     }
     return null;

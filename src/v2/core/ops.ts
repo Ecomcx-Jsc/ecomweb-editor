@@ -25,6 +25,25 @@ export function findBlock(blocks: readonly BNode[], id: string, parent: BNode | 
   return null;
 }
 
+const indexes = new WeakMap<readonly BNode[], Map<string, Location>>();
+/**
+ * findBlock có chỉ mục, cho cây ĐÃ GHI vào store (không bao giờ sửa tại chỗ). Mỗi khối trên khung soạn đều hỏi vị trí
+ * của mình: dò cây cho từng lần thì bảng dán 1.000 dòng treo vài giây.
+ */
+export function locateBlock(blocks: readonly BNode[], id: string): Location | null {
+  let index = indexes.get(blocks);
+  if (!index) {
+    const map = new Map<string, Location>();
+    const walk = (list: readonly BNode[], parent: BNode | null, ancestors: string[]) => list.forEach((block, i) => {
+      if (!map.has(block.id)) map.set(block.id, { block, parent, index: i, ancestors });
+      if (block.content) walk(block.content, block, [...ancestors, block.id]);
+    });
+    walk(blocks, null, []);
+    indexes.set(blocks, (index = map));
+  }
+  return index.get(id) ?? null;
+}
+
 export const childrenOf = (blocks: BNode[], parentId: string | null): BNode[] | null =>
   parentId == null ? blocks : findBlock(blocks, parentId)?.block.content ?? null;
 
