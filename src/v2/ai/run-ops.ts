@@ -19,6 +19,17 @@ import { aiHistory, revertBlock, revertEdit, revertTurn, snapshot, type AiEdit }
 const STYLE_TAB_HEADS = new Set(["fontFamily", "fontSize", "lineHeight", "letterSpacing", "fontWeight", "fontStyle", "textDecoration", "textTransform", "textAlign", "textShadow", "writingMode", "textGradient", "textIconColor", "textIconSize", "textIconGap", "textStrokeWidth", "textStrokeColor", "textBlend", "color", "link", "gradient", "background", "border", "radius", "shadow", "hover"]);
 export const styleTabOf = (keys: string[]): "style" | "advanced" => (STYLE_TAB_HEADS.has((keys[0] ?? "").split(".")[0]) ? "style" : "advanced");
 
+/** Giá trị px vừa đặt trùng cái trang đang hiện sẵn (vd đoạn văn vốn cách nhau 16px): đã đúng ý, không phải bị đè. */
+function alreadyShows(blockEl: ((id: string) => HTMLElement | null) | undefined, op: Record<string, unknown>, ids: string[]): boolean {
+  const prop = ({ margin: "margin", padding: "padding", fontSize: "font-size" } as Record<string, string>)[String(op.control)];
+  if (op.op !== "block.set" || !prop || !blockEl || !ids.length || op.state) return false;
+  const sides = isObj(op.value) ? Object.entries(op.value).map(([side, v]) => [`${prop}-${side}`, v]) : [[prop, op.value]];
+  return sides.length > 0 && sides.every(([, v]) => /^\d+(\.\d+)?px$/.test(String(v))) && ids.every((id) => {
+    const el = blockEl(id), css = el?.ownerDocument.defaultView?.getComputedStyle(el);
+    return !!css && sides.every(([name, v]) => css.getPropertyValue(String(name)) === String(v));
+  });
+}
+
 /**
  * Bộ chạy thao tác khối do AI đề xuất (plan 72). Mỗi op đi đúng đường người dùng đi: ops.ts + store.commit, kiểm theo registry
  * (cha / con, thuộc tính, supports, khoá). Op sai → bỏ + báo, op khác vẫn chạy. Cả đợt = MỘT bước hoàn tác.
@@ -771,7 +782,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             else if (changed) {
               // Lệnh sau trong đợt còn làm tiếp trên khối này (vd đặt kiểu chú thích rồi mới thêm chú thích) → giữ, chỉ nhắc
               const later = list.slice(i + 1).some((next) => isObj(next) && commandTargets(next).some((id) => targets.includes(id)));
-              if (later) (res.warnings ??= []).push(NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"]);
+              if (alreadyShows(ctx.ui?.blockEl, act, targets)) res.note = [res.note, "trang vốn đã hiện đúng giá trị này, nay đặt hẳn cho khối"].filter(Boolean).join("; ");
+              else if (later) (res.warnings ??= []).push(NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"]);
               else {
                 changed = false; unseen = true;
                 const path = (res.keys ?? []).slice(1).join(".");

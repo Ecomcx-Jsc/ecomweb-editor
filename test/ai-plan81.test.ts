@@ -578,3 +578,20 @@ test("biểu tượng gửi bằng emoji ra đúng hình", () => {
   assert.deepEqual(["⭐", "❤️", "✅", "📞"].map(iconName), ["star", "heart", "check", "phone"].map(iconName));
   assert.ok(iconName("⭐"));
 });
+
+test("giá trị AI hay gửi: tên hiệu ứng khác, bật trống, một màu cho ô chuyển màu, khối dạng chuỗi JSON", async () => {
+  const { run, B, store } = setup([{ ...P("p", "Chữ") }]);
+  await run({ op: "block.set", id: "p", control: "motion.in", value: "fade-up" });
+  assert.match(JSON.stringify(B("p").attrs.style), /slide-up/);
+  await run({ op: "block.set", id: "p", control: "motion.loop", value: "wave" });
+  assert.match(JSON.stringify(B("p").attrs.style), /float/);
+  await run({ op: "block.set", id: "p", control: "motion.in", value: true });
+  assert.match(JSON.stringify(B("p").attrs.style), /"fade"/);
+  const g = await run({ op: "block.set", id: "p", control: "textGradient", value: "purple" });
+  assert.match(g.results[0].reason ?? "", /color\.text/);
+  const gap = await run({ op: "block.set", id: "p", control: "gap", value: "16px" });
+  assert.match(gap.results[0].reason ?? "", /margin/);
+  await run({ op: "block.insert", type: "columns", after: "p", columns: [["Trái"], ['{"type":"image"}']] } as any);
+  const cols = store.getState().docs.root.blocks.at(-1)!;
+  assert.equal(cols.content![1].content![0].type, "image");
+});

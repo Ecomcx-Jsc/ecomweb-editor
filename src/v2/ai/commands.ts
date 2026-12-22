@@ -231,6 +231,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
 
   /** Mô tả khối mới từ ý: chữ, mục danh sách, dòng bảng, nút, cột. Trình soạn dựng phần còn lại. */
+  /** Mô hình đôi khi gửi khối dưới dạng chuỗi JSON: đọc ra khối thay vì in nguyên chuỗi vào bài. */
+  const unjson = (x: any): any => {
+    if (typeof x !== "string" || !/^\s*\{[\s\S]*"(?:type|markdown)"[\s\S]*\}\s*$/.test(x)) return x;
+    try { return JSON.parse(x); } catch { return x; }
+  };
   const spec = (o: any): any => {
     // "đường kẻ / divider / hr" = khối Khoảng cách có bật đường kẻ (như chọn trong Inspector)
     const line = /^(divider|separator|hr|line|horizontal rule|duong ke|duong phan cach|duong ngan cach|ke ngang)$/.test(fold(str(o.type)));
@@ -267,7 +272,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return { type, attrs, children: cols.map(c => spec({ type: "column", children: Array.isArray(c) ? c : [c] })) };
     }
     if (type === "column" && Array.isArray(o.children))
-      return { type, attrs, children: o.children.map(columnChild) };
+      return { type, attrs, children: o.children.map((child: any) => columnChild(unjson(child))) };
     const kind = kindOf(type);
     if (kind === "container" && !o.children && text !== undefined) return { type, attrs, children: text.split(/\n{2,}/).map((x) => ({ type: "paragraph", text: x })) };
     if (kind === "atom" && text !== undefined) {
@@ -642,7 +647,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       name = list.find((c) => c.path === name && (state ? c.state === state : !c.state))?.key ?? name;
     }
     const found = findControl(list, name, state);
-    if ("error" in found) err(found.error + (list.length ? "" : " (khối không có ô nào)"), "unsupported_field");
+    if ("error" in found) err(found.error + (list.length ? "" : " (khối không có ô nào)") + (/^(gap|spacing|khoang cach.*)$/.test(fold(name)) ? "; khoảng cách giữa các khối là control \"margin\" với value {\"bottom\":\"16px\"}" : ""), "unsupported_field");
     let c = found as AiControl;
     const iconPartMissing = c.part === "icon" && (
       b.type === "iconBox" && b.attrs.media === "none" ||

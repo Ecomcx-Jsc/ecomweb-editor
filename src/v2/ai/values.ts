@@ -81,6 +81,7 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
   switch (c.kind) {
     case "gradient": {
       const g = gradientFrom(raw, brand);
+      if (!g && colorStrict(fold(str(s)), brand)) return { error: `“${str(s)}” là một màu đơn: đặt ở ô ${/text/i.test(c.key) ? "Màu chữ (color.text)" : "Màu nền (color.background)"}, chuyển màu sẽ tự gỡ` };
       return g ? { value: g } : { error: `“${str(s)}” không phải chuyển màu (vd "xanh đỏ" hoặc linear-gradient(135deg, #1e88e5 0%, #e53935 100%))` };
     }
     case "textShadow": {
@@ -151,6 +152,8 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
     }
     case "enum": {
       const opts = c.options ?? [];
+      // "bật hiệu ứng" không nói kiểu nào: lấy kiểu đầu tiên
+      if (s === true && opts[0] === "none" && opts.length > 1) return { value: opts[1] };
       const v = str(s).trim();
       // Kiểu đánh số: "ABC" là chữ hoa, "abc" là chữ thường (đọc chữ gốc trước khi bỏ hoa / thường)
       if (opts.includes("upper-alpha")) {
@@ -181,6 +184,7 @@ const ENUM_WORDS: Record<string, string[]> = {
   dam: ["700", "bold"], bold: ["700"], "rat dam": ["800", "900"], thuong: ["400", "normal"], normal: ["400", "normal"], nghieng: ["italic"],
   "chu hoa": ["uppercase", "upper-alpha"], "in hoa": ["uppercase"], "chu thuong": ["lowercase"], nho: ["sm", "small"], vua: ["md", "medium"], lon: ["lg", "large"], "rat lon": ["xl"],
   "gach chan": ["underline"], "khong": ["none"], "khong co": ["none"], tron: ["circle", "round", "rounded", "disc"], vuong: ["square"],
+  "fade up": ["slide-up"], fadeinup: ["slide-up"], fadein: ["fade"], "fade in": ["fade"], "mo dan": ["fade"], "truot len": ["slide-up"], wave: ["float"], song: ["float"], "nhap nho": ["float"], bounce: ["float", "bounce-in"], shake: ["swing"],
   doi: ["double"], kep: ["double"], "vien doi": ["double"], "vien kep": ["double"], cham: ["dotted"], "cham cham": ["dotted"], gach: ["dashed"], "net dut": ["dashed"], lien: ["solid"], "net lien": ["solid"],
   "cham tron": ["disc"], "vong tron": ["circle"], "o vuong": ["square"], "hinh vuong": ["square"], "chu hoa abc": ["upper-alpha"], "hoa abc": ["upper-alpha"], "chu cai hoa": ["upper-alpha"],
   "chu thuong abc": ["lower-alpha"], "chu cai thuong": ["lower-alpha"], so: ["decimal"], "so thu tu": ["decimal"], "so la ma": ["upper-roman"], "dau tich": ["check"], "mui ten": ["arrow"], "gach ngang": ["dash", "line-through"], "gach dau dong": ["dash"],
