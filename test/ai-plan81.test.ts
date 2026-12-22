@@ -966,7 +966,7 @@ test("chữ hàng tiêu đề màu trắng: nêu dòng không nêu cột = cả 
 
 test("đặt cỡ chữ đúng bằng cỡ trang đang hiện: vẫn làm được, không vỡ", async () => {
   const t = setup([P("a", "A")]);
-  const el = { ownerDocument: { defaultView: { getComputedStyle: () => ({ getPropertyValue: () => "16px" }) }, documentElement: {} }, querySelectorAll: () => [] } as any;
+  const el = { ownerDocument: { defaultView: { getComputedStyle: () => ({ getPropertyValue: () => "16px" }) }, documentElement: {}, styleSheets: [] }, style: {}, getAttribute: () => null, closest: () => null, matches: () => false, querySelectorAll: () => [] } as any;
   // giống EditorUi: blockEl cần `this`
   const ui = { canvas: el, blockEl(this: any) { return this.canvas; } };
   const r = await runAiOps({ store: t.store, registry, ui, picture: async () => "không đổi" }, [{ op: "block.set", id: "a", control: "fontSize", value: "16px" }], { fx: false });
