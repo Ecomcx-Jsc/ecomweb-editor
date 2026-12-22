@@ -241,6 +241,17 @@ export function cellsInRect(table: BNode, rect: CellRect): BNode[] {
     .sort((a, b) => a.r - b.r || a.c - b.c).map((x) => x.node);
 }
 
+/** Chọn mọi ô của hàng / cột đang đứng (tính ô gộp) hoặc của cả bảng → bảng phải chỉnh cho đúng các ô đó. */
+export function selectCells(store: EditorStore, ctx: TableContext, scope: "row" | "column" | "all") {
+  const g = toGrid(ctx.table), cur = current(g, ctx);
+  if (!cur) return;
+  const all = { r0: 0, c0: 0, r1: gridHeight(g) - 1, c1: gridWidth(g) - 1 };
+  const cells = cellsInRect(ctx.table, all).map((node) => g.cells.find((x) => x.node === node)!);
+  const hit = cells.filter((x) => scope === "all"
+    || (scope === "row" ? x.r <= cur.r && x.r + Number(x.node.attrs.rowspan ?? 1) > cur.r : x.c <= cur.c && x.c + Number(x.node.attrs.colspan ?? 1) > cur.c));
+  store.select(hit.map((x) => x.node.id), { editing: null });
+}
+
 /** Vùng của các ô đang chọn (cùng một bảng) — null nếu không phải. */
 export function selectedCellRect(store: EditorStore, ids: string[]): { table: BNode; docId: string; rect: CellRect } | null {
   if (!ids.length) return null;

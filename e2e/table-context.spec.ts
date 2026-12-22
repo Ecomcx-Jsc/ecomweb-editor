@@ -97,3 +97,38 @@ test("Gallery dạng Slider: khung soạn vẽ slide xếp NGANG (cuộn ngang) 
   await c.locator('[data-ecx-block="g"] .ecx-carousel-arrow.is-next').click();
   await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBeGreaterThan(10);
 });
+
+test("bảng: chọn cả hàng / cột / mọi ô từ menu → bảng phải đổi đúng các ô đó", async ({ page }) => {
+  const c = await open(page, "?doc=rich");
+  const cells = c.locator('[data-type="table"] td, [data-type="table"] th');
+  await expect(cells.first()).toBeVisible();
+  const shape = await tableBlock(page);
+  const width = shape.content[0].content.length, height = shape.content.length;
+  const ids = () => page.evaluate(() => (window as any).__ecx.store.getState().selection.ids as string[]);
+  const pick = async (name: string) => {
+    await page.keyboard.press("Escape");
+    await cells.nth(width).click();
+    await cells.nth(width).click({ button: "right" });
+    await page.locator(".ecx-context-menu").getByRole("menuitem", { name, exact: true }).click();
+  };
+  await pick("Chọn cả cột");
+  expect(await ids()).toEqual(shape.content.map((r: any) => r.content[0].id));
+  await pick("Chọn mọi ô");
+  expect((await ids()).length).toBe(width * height);
+  await pick("Chọn cả hàng");
+  const row = shape.content[1].content.map((x: any) => x.id);
+  expect(await ids()).toEqual(row);
+  // Bảng phải vào thẳng Kiểu dáng; mỗi ô có màu riêng sẵn phải còn nguyên khi đổi nền cả hàng
+  await page.evaluate((id) => (window as any).__ecx.store.setAttrs([id], { style: { color: { text: "#aa0000" } } }), row[1]);
+  await expect(page.getByRole("tab", { name: "Kiểu dáng", exact: true })).toHaveAttribute("aria-selected", "true");
+  const panel = page.locator(".ecx-inspector");
+  await expect(panel.locator("strong").first()).toHaveText(`${width} ô`);
+  await panel.getByRole("button", { name: "Nền", exact: true }).first().click();
+  await panel.locator('[data-ecx-key="color.background"] button').first().click();
+  await page.getByRole("textbox", { name: /Màu tự chọn/ }).first().fill("#ffee00");
+  await page.keyboard.press("Enter");
+  const styles = async () => (await tableBlock(page)).content[1].content.map((x: any) => x.attrs.style?.color ?? {});
+  await expect.poll(async () => (await styles()).map((x: any) => x.background)).toEqual(Array(width).fill("#ffee00"));
+  expect((await styles())[1].text).toBe("#aa0000");
+  expect((await styles())[0].text).toBeUndefined();
+});
