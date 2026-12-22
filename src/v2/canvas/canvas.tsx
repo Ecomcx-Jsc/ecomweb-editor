@@ -421,7 +421,7 @@ function useCanvasEvents(doc: Document, readOnly?: boolean) {
     if (readOnly) return;
     const win = doc.defaultView!;
     let raf = 0;
-    const bump = () => { cancelAnimationFrame(raf); raf = win.requestAnimationFrame(() => ui.bump()); };
+    const bump = () => { win.cancelAnimationFrame(raf); raf = win.requestAnimationFrame(() => ui.bump()); };
     win.addEventListener("scroll", bump, { passive: true });
     // Rê chuột: thôi chế độ đang gõ → thanh công cụ hiện lại
     const moved = () => ui.setTyping(false);
@@ -462,7 +462,7 @@ function useCanvasEvents(doc: Document, readOnly?: boolean) {
     };
     doc.addEventListener("contextmenu", menu);
     return () => {
-      win.removeEventListener("scroll", bump); win.removeEventListener("resize", bump); ro.disconnect(); cancelAnimationFrame(raf); unsub();
+      win.removeEventListener("scroll", bump); win.removeEventListener("resize", bump); ro.disconnect(); win.cancelAnimationFrame(raf); unsub();
       doc.removeEventListener("mousemove", moved); document.removeEventListener("mousemove", moved);
       doc.removeEventListener("contextmenu", menu); doc.removeEventListener("mousedown", rememberSel, true);
     };

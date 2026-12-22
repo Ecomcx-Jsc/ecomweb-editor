@@ -118,3 +118,13 @@ test("sửa bảng qua nhiều lượt: hàng mới, đổi thứ tự hàng v�
   s.store.commit("root", revertItem(s.root(), s.groups()[0].items[0])!);
   assert.deepEqual(s.B("tb").content!.map((r) => r.id), ["r0", "r1", "r2"]);
 });
+
+test("điền ô trống: số chữ không khớp số ô thì báo tên từng ô, không điền lệch cột", async () => {
+  const blank = (id: string) => box(id, "tableCell", [P(`${id}p`, "")]);
+  const t0 = table(); t0.content![1].content![1] = blank("e1"); t0.content![2].content![1] = blank("e2"); t0.content!.push(box("r3", "tableRow", [box("c30", "tableCell", [P("p30", "Trà đá")]), blank("e3")]));
+  const t = setup([t0]);
+  const bad = await runAiOps({ store: t.store, registry }, [{ op: "table.fill_empty", table: "tb", texts: ["a", "b"] }], {}, t.session);
+  assert.match(bad.results![0].reason!, /3 ô trống.*Giá của Phở bò, Giá của Bún chả, Giá của Trà đá/);
+  await t.run("m", { op: "table.fill_empty", table: "tb", texts: ["65.000 ₫", "55.000 ₫", "5.000 ₫"] });
+  assert.equal(inlineText(t.B("e3").content![0].inline!), "5.000 ₫");
+});

@@ -1824,6 +1824,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           const title = head ? cellText(cellAt(t, 0, c)?.node ?? cell).trim() : "";
           return title ? `${title} mẫu` : "Nội dung mẫu";
         };
+        // Thiếu / thừa chữ thì điền lệch ô (giá vào cột ghi chú): kể tên từng ô trống để AI đưa đủ, đúng thứ tự
+        const nameOf = (cell: BNode) => { const at = cellRect(t, cell.id, cell.id)!; const col = head ? cellText(cellAt(t, 0, at.c0)?.node ?? cell).trim() : ""; return `${col || `cột ${at.c0 + 1}`} của ${short(cellText(cellAt(t, at.r0, 0)?.node ?? cell).trim() || `dòng ${at.r0 + 1}`, 24)}`; };
+        if (texts.length > 1 && texts.length !== empty.length) err(`có ${empty.length} ô trống nhưng texts có ${texts.length} chữ; gửi lại đủ ${empty.length} chữ theo đúng thứ tự: ${empty.slice(0, 24).map(nameOf).join(", ")}`);
         fill(empty, empty.map((cell, n) => (texts.length ? texts[n % texts.length] : typeof o.text === "string" ? o.text : sample(cell))));
         return `đã điền ${empty.length} ô trống, ô có chữ giữ nguyên`;
       });
