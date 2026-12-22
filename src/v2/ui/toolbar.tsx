@@ -1,7 +1,7 @@
 import { WIDE_BLOCKS, CONTENT_VERSION, TEXT_SIZES, TEXT_TRANSFORMS } from "@ecomcx/ecomweb-content";
-import { addColumn, addRow, canMerge, canSplit, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, selectedCellRect, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
+import { addColumn, addRow, canMerge, canSplit, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, selectCells, selectedCellRect, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
 import { AiTools } from "./ai";
-import { Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, PanelLeft, PanelRight, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
+import { Rows3, Columns3, Table2, Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, PanelLeft, PanelRight, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -524,6 +524,9 @@ export function BlockMenuItems({ ids, close, onDialog }: { ids: string[]; close(
       {!(cellRange && ids.length > 1) && canMerge(tctx, "right") && <MenuItem icon={TableCellsMerge} label={labels.mergeRight} onClick={() => { close(); mergeCells(store, tctx, "right"); }} />}
       {!(cellRange && ids.length > 1) && canMerge(tctx, "down") && <MenuItem icon={TableCellsMerge} label={labels.mergeDown} onClick={() => { close(); mergeCells(store, tctx, "down"); }} />}
       {canSplit(tctx) && <MenuItem icon={TableCellsSplit} label={labels.splitCell} onClick={() => { close(); splitCell(store, tctx); }} />}
+      <MenuItem icon={Rows3} label={labels.selectRow} onClick={() => { close(); selectCells(store, tctx, "row"); }} />
+      <MenuItem icon={Columns3} label={labels.selectColumn} onClick={() => { close(); selectCells(store, tctx, "column"); }} />
+      <MenuItem icon={Table2} label={labels.selectAllCells} onClick={() => { close(); selectCells(store, tctx, "all"); }} />
       <MenuItem icon={ArrowUpToLine} label={labels.rowBefore} onClick={() => { close(); addRow(store, tctx, false); }} />
       <MenuItem icon={ArrowDownToLine} label={labels.rowAfter} onClick={() => { close(); addRow(store, tctx, true); }} />
       <MenuItem icon={ArrowLeftToLine} label={labels.colBefore} onClick={() => { close(); addColumn(store, tctx, false); }} />

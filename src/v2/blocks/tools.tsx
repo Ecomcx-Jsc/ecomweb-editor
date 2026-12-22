@@ -1,7 +1,7 @@
-import { Star, AlignCenter, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, Link2, StretchHorizontal, Columns2, Minus, Plus, Table2, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, Trash2, Heading, TableCellsMerge, TableCellsSplit } from "lucide-react";
+import { Star, Rows3, Columns3, AlignCenter, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, Link2, StretchHorizontal, Columns2, Minus, Plus, Table2, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, Trash2, Heading, TableCellsMerge, TableCellsSplit } from "lucide-react";
 import { useEditor } from "../context";
 import { makeBlock, type BNode } from "../core/model";
-import { addColumn, addRow, canMerge, canSplit, deleteColumn, deleteRow, hasHeaderRow, mergeCells, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
+import { addColumn, addRow, canMerge, canSplit, deleteColumn, deleteRow, hasHeaderRow, mergeCells, selectCells, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
 import { Dropdown, MenuItem, ToolButton } from "../ui/toolbar";
 import { useState } from "react";
 import { useMsgs } from "../i18n";
@@ -20,6 +20,11 @@ export function TableTools({ ancestor, currentId }: { ancestor: BNode; currentId
     <Dropdown label={labels.tableTools} trigger={<Table2 className="ecx-icon" />}>
       {(close) => (
         <>
+          {ancestor.id !== currentId && <>
+            <MenuItem icon={Rows3} label={labels.selectRow} onClick={() => { close(); selectCells(store, ctx, "row"); }} />
+            <MenuItem icon={Columns3} label={labels.selectColumn} onClick={() => { close(); selectCells(store, ctx, "column"); }} />
+            <MenuItem icon={Table2} label={labels.selectAllCells} onClick={() => { close(); selectCells(store, ctx, "all"); }} />
+          </>}
           <MenuItem icon={ArrowUpToLine} label={labels.rowBefore} onClick={() => { close(); addRow(store, ctx, false); }} />
           <MenuItem icon={ArrowDownToLine} label={labels.rowAfter} onClick={() => { close(); addRow(store, ctx, true); }} />
           <MenuItem icon={ArrowLeftToLine} label={labels.colBefore} onClick={() => { close(); addColumn(store, ctx, false); }} />

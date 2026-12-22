@@ -1,3 +1,4 @@
+import { applyDelta } from "../core/delta";
 import type { Device } from "@ecomcx/ecomweb-content";
 import { slideTabs } from "./sliding-tabs";
 import { DateTimeField } from "./date-time-field";
@@ -65,7 +66,10 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const type = registry.get(first.type);
   // Nơi dùng ẩn bớt ô (host.controls.hide / supports.hideControls)
   const allowCtl = controlFilter(host.controls?.hide, type);
-  const same = nodes.every((n) => n.type === first.type);
+  // Ô thường và ô tiêu đề là một loại khi chỉnh cả hàng / cột
+  const kindOf = (n: BNode) => (n.type === "tableHeader" ? "tableCell" : n.type);
+  const same = nodes.every((n) => kindOf(n) === kindOf(first));
+  const manyCells = nodes.length > 1 && same && kindOf(first) === "tableCell";
   const Icon = type?.icon ?? Blocks;
   const disabled = store.modeOf(first.id) === "disabled";
   // Bảng nhìn khối qua bản chiếu "mỗi thứ một ô" (ui/one-home): ghi vào nơi chính, gỡ nơi cũ
@@ -74,7 +78,10 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
     for (const id of ids) {
       const node = store.block(id);
       if (!node) continue;
-      const patch = changedKeys(node.attrs, commitAttrs(node.type, node.attrs, projectAttrs(node.type, node.attrs), a));
+      const own = projectAttrs(node.type, node.attrs);
+      // Nhiều khối: chỉ ghi phần vừa đổi vào từng khối, không chép cả kiểu của khối đầu lên các khối khác
+      const mine = nodes.length > 1 && "style" in a ? { ...a, style: applyDelta(own.style, view.style, a.style) } : a;
+      const patch = changedKeys(node.attrs, commitAttrs(node.type, node.attrs, own, mine));
       if (Object.keys(patch).length) store.setAttrs([id], patch);
     }
   });
@@ -84,14 +91,15 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const hasParts = single && blockControls().some((c) => c.partsOnly && c.parts && (c.blocks === "*" || c.blocks.includes(first.type)));
   const Custom = single ? type?.inspector : undefined;
   const styled = type?.supports?.style !== false && !store.isContentOnly(first.id);
-  const shownTab = tab === "style" && !styled ? "settings" : tab;
+  // Nhiều ô của bảng không có gì ở tab Cài đặt: vào thẳng Kiểu dáng
+  const shownTab = tab === "style" && !styled ? "settings" : tab === "settings" && manyCells && styled ? "style" : tab;
   const bindable = type?.bindable ?? (CORE_BINDABLE[first.type] as string[] | undefined);
   const variants = [...(CORE_BLOCK_STYLES[first.type] ?? []).map((name) => ({ name, label: (t.blockStyle as Record<string, string>)[name] ?? name })), ...(blockStyles?.[first.type] ?? [])];
   return (
     <div className="ecx-inspector" data-ecx-block={first.id}>
       <div className="ecx-block-card">
         <Icon className="ecx-icon ecx-card-icon" />
-        <strong>{nodes.length > 1 ? `${nodes.length} ${labels.blocks}` : (typeof first.attrs.customName === "string" && first.attrs.customName) || (type?.titleOf?.(first.attrs) ?? type?.title ?? first.type)}</strong>
+        <strong>{nodes.length > 1 ? `${nodes.length} ${same && type?.title ? type.title.toLowerCase() : labels.blocks}` : (typeof first.attrs.customName === "string" && first.attrs.customName) || (type?.titleOf?.(first.attrs) ?? type?.title ?? first.type)}</strong>
         {/* Mô tả khối: nút ⓘ (rê / bấm) thay cho 2–3 dòng chữ chiếm chỗ đầu bảng */}
         {type?.description && nodes.length === 1 && <span className="ecx-card-info" tabIndex={0} role="note" aria-label={type.description} title={type.description}><Info className="ecx-icon" /><span className="ecx-card-tip">{type.description}</span></span>}
       </div>
@@ -99,15 +107,15 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
       {disabled ? <p className="ecx-muted">{labels.readOnly}</p> : (
         <>
           <div ref={slideTabs} className="ecx-tabs" role="tablist">
-            <button type="button" role="tab" id={`${uid}-t-${"settings"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "settings" ? 0 : -1} aria-selected={shownTab === "settings"} className={cx(tab === "settings" && "is-active")} onClick={() => setTab("settings")}><LayoutPanelTop className="ecx-icon" />{labels.settings}</button>
-            {styled && <button type="button" role="tab" id={`${uid}-t-${"style"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "style" ? 0 : -1} aria-selected={shownTab === "style"} className={cx(tab === "style" && "is-active")} onClick={() => setTab("style")}><Paintbrush className="ecx-icon" />{t.styles}</button>}
-            {(styled || nodes.length === 1) && <button type="button" role="tab" id={`${uid}-t-${"advanced"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "advanced" ? 0 : -1} aria-selected={shownTab === "advanced"} className={cx(tab === "advanced" && "is-active")} onClick={() => setTab("advanced")}><SlidersHorizontal className="ecx-icon" />{t.advanced}</button>}
+            {!manyCells && <button type="button" role="tab" id={`${uid}-t-${"settings"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "settings" ? 0 : -1} aria-selected={shownTab === "settings"} className={cx(shownTab === "settings" && "is-active")} onClick={() => setTab("settings")}><LayoutPanelTop className="ecx-icon" />{labels.settings}</button>}
+            {styled && <button type="button" role="tab" id={`${uid}-t-${"style"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "style" ? 0 : -1} aria-selected={shownTab === "style"} className={cx(shownTab === "style" && "is-active")} onClick={() => setTab("style")}><Paintbrush className="ecx-icon" />{t.styles}</button>}
+            {(styled || nodes.length === 1) && <button type="button" role="tab" id={`${uid}-t-${"advanced"}`} aria-controls={`${uid}-p`} tabIndex={shownTab === "advanced" ? 0 : -1} aria-selected={shownTab === "advanced"} className={cx(shownTab === "advanced" && "is-active")} onClick={() => setTab("advanced")}><SlidersHorizontal className="ecx-icon" />{t.advanced}</button>}
           </div>
           {(styled || tab === "settings") && <DeviceBar />}
           {tab === "settings" && device !== "base" && <p className="ecx-shared-note">{t.sharedAllDevicesNote}</p>}
           <HiddenLocs.Provider value={same ? hiddenLocs(first.type) : new Set<string>()}>
           <SectionGroup key={`${first.id}:${tab}`}>
-          {tab === "settings" || (tab === "style" && !styled) ? (
+          {shownTab === "settings" ? (
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {single && first.type === "group" && <GroupWidthSection attrs={view} setAttrs={setAttrs} />}
               {single && type?.layouts?.length && !disabled && (type.layoutsWhen?.(view) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={view} onPick={(v) => setAttrs(v.attrs)} /></div>}
@@ -120,7 +128,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
               {same && nodes.length === 1 && <PluginPanels type={first.type} attrs={view} setAttrs={setAttrs} />}
               {nodes.length === 1 && bindable?.length && <BindingsPanel block={first} bindable={bindable} onChange={(b) => setAttrs({ bindings: b })} />}
             </div>
-          ) : tab === "style" ? (
+          ) : shownTab === "style" ? (
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {/* Khối chứa: Nền là mục đầu của tab Kiểu dáng (như bộ khối lớn) */}
               {single && BG_FIRST.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
@@ -136,6 +144,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
                   })()}
                   {!BG_IN_SETTINGS.has(first.type) && !BG_FIRST.has(first.type) && (styleGroups(first.type, type).has("background") || !!(view.style as { background?: unknown } | undefined)?.background) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
                 </>} />
+              {!single && same && styleGroups(first.type, type).has("background") && <BackgroundControl key={`m${ids.join()}`} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
               {/* Đường chia ít dùng: đứng sau màu và viền */}
               {single && (first.type === "group" || first.type === "columns") && <DividerSection key={`d${first.id}`} attrs={view} setAttrs={setAttrs} />}
               {single && <PluginPanels type={first.type} attrs={view} setAttrs={setAttrs} tab="style" />}

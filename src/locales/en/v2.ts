@@ -240,6 +240,7 @@ export const v2 = {
   colBefore: "Insert column before",
   colAfter: "Insert column after",
   deleteRow: "Delete row",
+  selectRow: "Select row", selectColumn: "Select column", selectAllCells: "Select all cells",
   deleteColumn: "Delete column",
   mergeRight: "Merge with cell on the right",
   mergeCells: "Merge selected cells",
