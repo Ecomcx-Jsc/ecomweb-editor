@@ -17,12 +17,12 @@ async function open(page: Page) {
 }
 const run = (page: Page, ops: unknown[]) => page.evaluate(async (o) => (await (window as any).__ecx.ai.run(o, { fx: false })).results, ops);
 
-test("ảnh chưa có chú thích: chỉnh kiểu chú thích thì nói thật và không để lại gì", async ({ page }) => {
-  const [, img] = await open(page);
-  const [r] = await run(page, [{ op: "block.set", id: img, control: "parts.caption.color.text", value: "red" }]);
+test("chữ chưa có liên kết: đổi màu liên kết thì nói thật và không để lại gì", async ({ page }) => {
+  const [h] = await open(page);
+  const [r] = await run(page, [{ op: "block.set", id: h, control: "parts.link.color.text", value: "red" }]);
   expect(r).toMatchObject({ ok: false, changed: false, code: "covered" });
   expect(r.reason).toContain("trang vẫn như cũ");
-  expect(await page.evaluate((id) => (window as any).__ecx.store.block(id).attrs.parts ?? null, img)).toBeNull();
+  expect(await page.evaluate((id) => (window as any).__ecx.store.block(id).attrs.parts ?? null, h)).toBeNull();
 });
 
 test("đặt kiểu chú thích rồi thêm chú thích trong cùng đợt: cả hai đều giữ", async ({ page }) => {
