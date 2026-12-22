@@ -155,7 +155,7 @@ function PartControls({ props, style, onChange, device, hover, target }: { props
       {p.includes("border") && <>
         <FourInput label={t.borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={shown("border.width")} device={dev("border.width")} overrides={ov("border.width")} units={["px"]} max={20} onReset={has("border.width") ? reset("border.width") : undefined} onChange={(v) => setMany([["border.width", v], ...(v && !effectiveValue(rawOf("border.style"), device) ? [["border.style", "solid"] as [string, unknown]] : [])])} />
         <Row k="border.style" label={L.style_borderStyle} device={dev("border.style")} overrides={ov("border.style")} onReset={has("border.style") ? reset("border.style") : undefined}>
-          <Seg label={L.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)} options={[["solid", "—", L.border_solid], ["dashed", "- -", L.border_dashed], ["dotted", "···", L.border_dotted]]} />
+          <Seg label={L.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)} options={[["solid", "—", L.border_solid], ["dashed", "- -", L.border_dashed], ["dotted", "···", L.border_dotted], ["double", "═", L.border_double]]} />
         </Row>
         <ColorInput label={t.borderColor} value={shown("border.color")} overrides={ov("border.color")} onChange={(v) => set("border.color", v)} />
       </>}

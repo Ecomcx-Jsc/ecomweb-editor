@@ -33,7 +33,7 @@ export const legacy = {
   font_body: "Body font", font_heading: "Heading font", font_mono: "Monospace", italicSuffix: "italic",
   weight_300: "Light", weight_400: "Regular", weight_500: "Medium", weight_600: "Semibold", weight_700: "Bold", weight_800: "Extra bold", weight_900: "Black",
   underlineText: "Underline", strikeText: "Strikethrough", upper: "UPPERCASE", lower: "lowercase", capitalize: "Capitalize",
-  border_solid: "Solid", border_dashed: "Dashed", border_dotted: "Dotted",
+  border_solid: "Solid", border_dashed: "Dashed", border_dotted: "Dotted", border_double: "Double",
   preformattedBlock: "Preformatted", tableHint: "Choose columns × rows", tableCols: "Columns", tableRows: "Rows",   footerRow: "Footer row", fixedLayout: "Fixed column widths", tabBlocks: "Blocks", tabPatterns: "Patterns", noPatterns: "No matching patterns", cat_mine: "My patterns", syncedPattern: "Synced pattern", syncedBadge: "Synced", syncedLoading: "Loading pattern…", syncedMissing: "Pattern not available (deleted or unpublished)", syncedEdit: "Edit original", syncedDetach: "Detach", createPattern: "Create pattern", cat_post: "Post", cat_hero: "Hero", cat_features: "Features", cat_stats: "Stats", cat_steps: "Process", cat_logos: "Logos", cat_cta: "Call to action",
   cat_pricing: "Pricing", cat_testimonials: "Testimonials", cat_faq: "FAQ", cat_team: "Team", cat_contact: "Contact", cat_text: "Text", cat_gallery: "Gallery", cat_header: "Header", cat_footer: "Footer",
   stats: "Content statistics", words: "{n} words", chars: "{n} characters", readingTime: "~{n} min read",

@@ -308,7 +308,7 @@ export function StyleTab({ type, style: raw, onChange, device, onDeviceChange, v
           {(groups.has("border") || has(["border", "radius"])) && <>
             {allow("borderWidth") && <FourInput label={t.style_borderWidth} keys={["top", "right", "bottom", "left"]} keyLabels={{ top: ct.sideTop, right: ct.sideRight, bottom: ct.sideBottom, left: ct.sideLeft }} value={shown("border.width")} inherited={inherited("border.width")} device={device} overrides={overridesOf(rawOf("border.width"), device)} max={20} units={["px", "em", "rem"]} onReset={has(["border.width"]) ? () => reset(["border.width"]) : undefined} onChange={(v) => set("border.width", v)} />}
             {row("borderStyle", t.style_borderStyle, <Seg label={t.style_borderStyle} value={shown("border.style")} onChange={(v) => set("border.style", v)}
-              options={[["solid", "—", t.border_solid], ["dashed", "- -", t.border_dashed], ["dotted", "···", t.border_dotted]]} />)}
+              options={[["solid", "—", t.border_solid], ["dashed", "- -", t.border_dashed], ["dotted", "···", t.border_dotted], ["double", "═", t.border_double]]} />)}
             {allow("borderColor") && colorAt("border.color", t.style_borderColor)}
             {allow("radius") && <FourInput label={t.style_radius} corners keys={["topLeft", "topRight", "bottomRight", "bottomLeft"]} keyLabels={{ topLeft: ct.cornerTopLeft, topRight: ct.cornerTopRight, bottomRight: ct.cornerBottomRight, bottomLeft: ct.cornerBottomLeft }} value={shown("radius")} inherited={inherited("radius")} device={device} overrides={overridesOf(rawOf("radius"), device)} max={60} units={["px", "%", "em", "rem"]} onReset={has(["radius"]) ? () => reset(["radius"]) : undefined} onChange={(v) => set("radius", v)} />}
           </>}
