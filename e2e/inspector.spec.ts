@@ -149,7 +149,10 @@ test.describe("bảng cài đặt khối", () => {
     await page.keyboard.type("/nut");
     await page.keyboard.press("Enter");
     const insp = page.locator(".ecx-inspector");
-    // Nhóm nút vừa chèn: hàng Căn là biểu tượng, vẫn có tên cho trình đọc màn hình
+    // Chèn xong vùng chọn vào nút bên trong; chọn hẳn nhóm: hàng Căn là biểu tượng, vẫn có tên cho trình đọc màn hình
+    await expect(c.locator('[data-type="button"]').first()).toContainText("Mua ngay");
+    await expect(insp.getByRole("textbox", { name: "Chữ", exact: true })).toBeVisible();
+    await page.evaluate(() => { const st = (window as any).__ecx.store; st.select([st.locate(document.querySelector(".ecx-inspector")!.getAttribute("data-ecx-block")).parent.id]); });
     const center = insp.getByRole("radio", { name: "Giữa", exact: true });
     await expect(center.locator("svg")).toHaveCount(1);
     await expect(center).toHaveAttribute("title", "Giữa");

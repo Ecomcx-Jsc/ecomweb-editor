@@ -905,3 +905,24 @@ test("already adjacent columns report actual order and how to reverse the move",
   ok(await run({ op: "block.move", id: "col2", before: "col1" }));
   assert.deepEqual(B("cols").content!.map(column => column.id), ["col2", "col1"]);
 });
+
+test("dựng cây khối bằng cách viết tự nhiên: tên khối con lạ, số cột nói lại, viền / đệm gộp trong attrs", async () => {
+  const t = setup();
+  ok(await t.run(
+    { op: "block.insert", type: "accordion", to: "end", as: "faq", children: [{ type: "accordionItem", title: "Giờ mở cửa?", children: [{ type: "paragraph", text: "7h" }] }] },
+    { op: "block.insert", type: "columns", to: "end", attrs: { columns: 2 }, children: [{ type: "column", children: [{ type: "paragraph", text: "A" }] }, { type: "column", children: [{ type: "paragraph", text: "B" }] }] },
+    { op: "block.insert", widths: [30, 70], to: "end" },
+    { op: "block.wrap", ids: ["p1", "p2"], type: "group", attrs: { padding: "20px", radius: "8px", border: { width: "1px", style: "solid", color: "#cccccc" }, color: { background: "#f2f2f2" } } },
+  ));
+  const top = t.top();
+  assert.equal(top.find((b) => b.type === "accordion")!.content![0].type, "details");
+  assert.deepEqual(top.filter((b) => b.type === "columns").map((b) => b.content!.length), [2, 2]);
+  assert.match(t.css(top.find((b) => b.type === "group")!.id), /border/);
+  assert.match(t.css(top.find((b) => b.type === "group")!.id), /padding[^;}]*20px/);
+});
+
+test("đảo cột trên điện thoại: cột đang xếp chồng nên đảo theo chiều dọc", async () => {
+  const t = setup([wrap("cols", "columns", {}, [wrap("c1", "column", {}, [P("a", "A")]), wrap("c2", "column", {}, [P("b", "B")])])]);
+  ok(await t.run({ op: "block.set", id: "cols", control: "columnsDirection", value: "row-reverse", device: "mobile" }));
+  assert.match(JSON.stringify(t.B("cols").attrs.columnsDirection), /"mobile":"column-reverse"/);
+});

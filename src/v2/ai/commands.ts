@@ -223,11 +223,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return { parent, index: Number.isInteger(o.index) ? Math.min(o.index, list.length) : list.length };
   };
 
-  const typeName = (raw: unknown): string => {
+  const ONLY_CHILD: Record<string, string> = { accordion: "details", tabs: "tab", columns: "column", bulletList: "listItem", orderedList: "listItem", buttons: "button", table: "tableRow" };
+  const typeName = (raw: unknown, parent?: string): string => {
     const s = str(raw).trim();
     if (registry.get(s)) return s;
     const f = fold(s);
     const hit = registry.all().find((t) => fold(t.name) === f || fold(t.title ?? "") === f);
+    // "accordionItem", "faq_item", "tabPanel"…: khối chứa chỉ nhận đúng một loại con thì tên lạ chính là loại đó
+    if (!hit && parent && ONLY_CHILD[parent] && registry.get(ONLY_CHILD[parent])) return ONLY_CHILD[parent];
     return hit ? hit.name : err(`không có loại khối “${s}”`);
   };
 
@@ -264,7 +267,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (!isObjLike(o)) return err(`${path}: cần mô tả khối`);
     if (typeof o.id === "string" && o.type === undefined && Object.keys(o).length === 1) return { ref: o.id };
     const line = /^(divider|separator|hr|line|horizontal rule|duong ke|duong phan cach|duong ngan cach|ke ngang)$/.test(fold(str(o.type)));
-    const type = line ? "spacer" : typeName(o.type);
+    const type = line ? "spacer" : typeName(o.type, parent);
     o = liftTreeAttrs(o, type, registry);
     const kind = kindOf(type);
     const here = path || type;
@@ -1030,6 +1033,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   return {
     "block.insert"(o, i, label) {
+      // Có số cột / tỉ lệ cột mà quên tên khối: chỉ có thể là hàng cột
+      if (!["type", "block", "into"].some((key) => o[key] !== undefined) && (o.columns !== undefined || o.widths !== undefined || o.count !== undefined)) o = { ...o, type: "columns" };
       // Đoạn / mục chèn vào danh sách biểu tượng = thêm một mục của danh sách đó (mục lưu trong danh sách, không phải khối con)
       const into = typeof o.parent === "string" ? store.block(o.parent) : null;
       if (into?.type === "iconList" && /^(paragraph|listitem|item|)$/i.test(str(o.type)))
@@ -1168,6 +1173,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     "block.set"(o, i, label) {
       const list = blockSetTargets(o, store.getState().docs[store.activeDocId].blocks);
       if (!list.length) err("block.set found no matching blocks");
+      // Điện thoại xếp cột chồng dọc: đảo theo hàng ngang không thấy gì, ý người dùng là đảo thứ tự trên xuống
+      if (str(o.control ?? o.key ?? o.field) === "columnsDirection" && o.value === "row-reverse" && deviceOf(o.device) === "mobile") o = { ...o, value: "column-reverse" };
       if (isObjLike(o.attrs) && !str(o.control ?? o.key ?? o.field)) {
         const attrs = { ...o.attrs };
         const widths = list.every(id => block(id).type === "columns" && !registry.get("columns")?.attributes?.widths) ? attrs.widths : undefined;
@@ -2048,6 +2055,8 @@ function liftTreeAttrs(node: Record<string, unknown>, type: string, registry: Bl
   const attributes = registry.get(type)?.attributes;
   const attrs = { ...node.attrs as Record<string, unknown> };
   const result: Record<string, unknown> = { ...node, attrs };
+  // "columns": 3 đi kèm children = số cột nói lại, không phải danh sách cột thứ hai
+  if (type === "columns" && Array.isArray(node.children) && !Array.isArray(attrs.columns)) delete attrs.columns;
   for (const key of TREE_SHORTCUTS) {
     if (!Object.hasOwn(attrs, key) || attributes?.[key]) continue;
     if (result[key] === undefined) result[key] = attrs[key];

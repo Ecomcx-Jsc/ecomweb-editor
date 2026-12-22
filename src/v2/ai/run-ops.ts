@@ -233,6 +233,23 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     return node;
   };
 
+  /** Viền / bo góc / đệm / bóng… viết gộp trong attrs khi dựng khối: đưa về đúng ô Kiểu dáng, cùng cách đọc giá trị với block.set. */
+  const styleAttr = (type: string, k: string, v: unknown, out: Record<string, unknown>, priorStyle: unknown): boolean => {
+    if (registry.get(type)?.supports?.style === false) return false;
+    const controls = aiControls(registry, type, ctx.labels?.lang);
+    const found = findControl(controls, k);
+    const ctl = controls.find((c) => c.target === "style" && c.path === k && !c.state) ?? ("error" in found ? undefined : found);
+    if (ctl?.target === "style" && ctl.path) {
+      const one = normalizeValue(ctl, v, ctx.colors);
+      if (!("error" in one)) { out.style = pathSet(out.style ?? priorStyle, ctl.path, one.value); return true; }
+    }
+    if (!isObj(v) || !Object.keys(v).length) return false;
+    const draft = { ...out };
+    if (!Object.entries(v).every(([field, x]) => styleAttr(type, `${k}.${field}`, x, draft, priorStyle))) return false;
+    out.style = draft.style;
+    return true;
+  };
+
   /** Lọc thuộc tính theo lược đồ của loại khối; khoá sai bỏ + cảnh báo. */
   const cleanAttrs = (type: string, input: Record<string, unknown>, warnings: string[], priorStyle?: unknown) => {
     const specs = registry.get(type)?.attributes;
@@ -260,6 +277,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
           continue;
         }
         if (COMMON_ATTRS.includes(k) && (typeof v === "string" || v === null)) { out[k] = v || undefined; continue; }
+        if (styleAttr(type, k, v, out, priorStyle)) continue;
         warnings.push(`${type}.${k}: thuộc tính không có`); continue;
       }
       // Ô theo khổ của khối (resp): { base, tablet, mobile } — mỗi khổ kiểm như giá trị thường
@@ -276,7 +294,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
         continue;
       }
       const r = checkAttr(spec, v);
-      if ("error" in r) { warnings.push(`${type}.${k}: ${r.error}`); continue; }
+      if ("error" in r) { if (!styleAttr(type, k, v, out, priorStyle)) warnings.push(`${type}.${k}: ${r.error}`); continue; }
       out[k] = r.value;
     }
     return out;
@@ -738,11 +756,12 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
     const els = elements(ids);
     if (!els.length) return null; // khối trống vẽ ra "" vẫn là đã nhìn thấy trang
     if (drawn) await settled(els[0]);
-    return elements(scope).map((el) => [renderedSignature(el), layoutSignature(el)].join("\n")).join("\n\n");
+    return elements(scope).map((el) => (layout ? `${renderedSignature(el)}\n${layoutSignature(el)}` : renderedSignature(el))).join("\n\n");
   };
   const columnLayout = (c: Record<string, unknown>, ids: string[]) => c.op === "block.set" && ids.some((id) => {
     const type = store.block(id)?.type;
-    return type === "column" || type === "columns" ? ["width", "widths", "columnsDirection", "order"].includes(String(c.control ?? c.key)) : false;
+    const key = String(c.control ?? c.key);
+    return type === "column" ? ["width", "order"].includes(key) : type === "columns" && ["widths", "columnsDirection"].includes(key);
   });
   /** Ô phải thấy ngay ở khổ đang xem. */
   const mustShow = (c: Record<string, unknown>, ids: string[]) => {
@@ -904,7 +923,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             const cover = !dataChanged ? null : field ? coveredBy(target?.attrs.style, field)
               : (target?.attrs.style as { textGradient?: unknown } | undefined)?.textGradient ? "chữ chuyển màu (textGradient) của khối đang che màu vừa đặt — bỏ textGradient trước" : null;
             rollback();
-            const why = cover ?? (theme ? `giao diện (theme) của website đang ép kiểu này bằng quy tắc “${theme}” nên chỉnh ở khối không ăn; chưa đổi gì. Nói rõ cho người dùng là do giao diện` : unseen ? NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"] : dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
+            // Lề trên / dưới của hai khối kề nhau chồng lên nhau, bên lớn hơn thắng: đặt một phía thường không thấy gì
+            const collapsed = dataChanged && unseen && !theme && field === "margin" ? "lề của khối kề bên lớn hơn nên che mất: đặt margin đủ hai phía cho mọi khối trong nhóm, vd \"0 0 16px 0\"" : null;
+            const why = cover ?? collapsed ?? (theme ? `giao diện (theme) của website đang ép kiểu này bằng quy tắc “${theme}” nên chỉnh ở khối không ăn; chưa đổi gì. Nói rõ cho người dùng là do giao diện` : unseen ? NOT_SHOWN[ctx.labels?.lang === "en" ? "en" : "vi"] : dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
             const reason = [why, res.note].filter(Boolean).join(" — ");
             session.skipped.push({ index: i, label, reason });
             results.push({ index: i, ok: false, changed: false, code: dataChanged ? "covered" : "no_change", reason, ...(res.warnings?.length ? { warnings: res.warnings } : {}) });

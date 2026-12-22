@@ -8,6 +8,7 @@ export const blockStyle = {
   active: "Đang mở",
   /** Mục của tab Kiểu dáng. */
   section: {
+    gallery: "Thư viện ảnh", input: "Ô tìm: chữ gợi ý & bề rộng",
     textFx: "Hiệu ứng chữ",
     logoLayout: "Logo theo khổ màn hình",
     listLayout: "Bố cục danh sách", buttonsLayout: "Bố cục nhóm nút", textLayout: "Bố cục chữ", quoteLayout: "Bố cục trích dẫn", quote: "Trích dẫn", codeLayout: "Hiển thị mã", code: "Mã nguồn", socialLayout: "Bố cục biểu tượng", navLayout: "Bố cục menu", nav: "Menu", groupLayout: "Khung nhóm",
@@ -16,6 +17,7 @@ export const blockStyle = {
   },
   /** Tên ô (thuộc tính). */
   attr: {
+    columnsRowGap: "Khoảng giữa các hàng",
     textShadow: "Bóng chữ",
     buttonUnderline: "Gạch chân chữ", buttonHoverUnderline: "Gạch chân chữ", accContentMinHeight: "Cao tối thiểu nội dung", imageMask: "Hình cắt", mapFilter: "Bộ lọc màu", mapRadius: "Bo góc",
     textIconColor: "Màu icon", textIconSize: "Cỡ icon", textIconGap: "Khoảng icon – chữ",

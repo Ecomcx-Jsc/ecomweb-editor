@@ -811,7 +811,8 @@ test("tìm kiếm: nút icon kính lúp có nhãn đọc màn hình; phần Ô n
   await i.getByRole("tab", { name: "Kiểu dáng" }).click();
   await expect(i.getByRole("button", { name: /^Ô nhập/ })).toBeVisible();
   await expect(i.getByRole("button", { name: /^Nút/ })).toBeVisible();
-  await expect(i.locator(".ecx-field-label", { hasText: "Màu chữ gợi ý" })).toBeVisible();
+  await expect(i.getByRole("button", { name: /^Màu chữ gợi ý/ })).toBeVisible(); // tên nằm ngay trên nút màu
+  await expect(i.getByRole("button", { name: /^input/ })).toHaveCount(0); // tên mục là chữ thường ngày, không lộ khoá
   await expect(i.getByText("Rộng tối đa của ô tìm")).toBeVisible();
 });
 

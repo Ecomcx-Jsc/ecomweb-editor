@@ -8,6 +8,7 @@ export const blockStyle: (typeof vi)["blockStyle"] = {
   hover: "Hover",
   active: "Active",
   section: {
+    gallery: "Gallery", input: "Search box: hint & width",
     textFx: "Text effects",
     logoLayout: "Logo per screen size",
     listLayout: "List layout", buttonsLayout: "Buttons layout", textLayout: "Text layout", quoteLayout: "Quote layout", quote: "Quote", codeLayout: "Code display", code: "Code", socialLayout: "Icons layout", navLayout: "Menu layout", nav: "Menu", groupLayout: "Group box",
@@ -15,6 +16,7 @@ export const blockStyle: (typeof vi)["blockStyle"] = {
     map: "Map", separator: "Separator", icon: "Icon", content: "Title & text", number: "Number", box: "Box", bar: "Bar",
   },
   attr: {
+    columnsRowGap: "Rows gap",
     textShadow: "Text shadow",
     buttonUnderline: "Underline text", buttonHoverUnderline: "Underline text", accContentMinHeight: "Content min height", imageMask: "Shape mask", mapFilter: "Colour filter", mapRadius: "Radius",
     textIconColor: "Icon color", textIconSize: "Icon size", textIconGap: "Icon – text gap",
