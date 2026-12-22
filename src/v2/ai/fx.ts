@@ -229,6 +229,7 @@ const typeNodes = (type: string, level: unknown, md: string): RichNode[] => [
 export class AiStage implements AiFx {
   private cursor: AiCursor;
   private paused = false;
+  private idle = 0;
   private stopped = false;
   private waiters: Array<() => void> = [];
   private gateWait: ((v: "go" | "stop") => void) | null = null;
@@ -271,7 +272,11 @@ export class AiStage implements AiFx {
       if (own) this.touchedIds.add(own);
       for (const id of store.currentIds) this.touchedIds.add(id);
       this.pause();
+      // Không đụng gì thêm thì tự làm tiếp, khỏi bắt người dùng tìm nút
+      window.clearTimeout(this.idle);
+      this.idle = window.setTimeout(() => this.resume(), 5000);
     };
+    this.cleanups.push(() => window.clearTimeout(this.idle));
     const evs = ["keydown", "pointerdown", "dragstart", "paste", "cut"] as const;
     const docs = [document, doc].filter((d): d is Document => !!d);
     for (const d of docs) for (const ev of evs) { d.addEventListener(ev, onInput, true); this.cleanups.push(() => d.removeEventListener(ev, onInput, true)); }
@@ -652,12 +657,15 @@ export class AiStage implements AiFx {
   /** Thuộc tính: mở Inspector đúng khối + đúng tab, ô đổi sáng + "Trước: …". */
   private async attrs(op: AiOp, run: () => AiApplied | null) {
     const { store, ui, labels } = this.c;
-    const id = (op as { id?: string }).id!;
+    // Một lệnh cho nhiều khối: con trỏ tới khối đầu, các khối còn lại cùng nháy viền
+    const id = (op as { id?: string }).id ?? (op as { ids?: string[] }).ids![0];
     const el = await this.cursor.goTo(id, this.speed);
     setAi(el, "focus");
     // Tách từng bước ra từng khung: chọn khối → mở Inspector → đổi tab (dựng cả bảng trong một khung có thể > 50 ms)
-    const panel = roomForInspector(ui);
-    if (!store.currentIds.includes(id) || store.currentIds.length !== 1) ui.selectBlock?.(id);
+    // Đang ở khung chat (bảng thiết lập không hiện): chỉ diễn trên bài, không giật người dùng sang bảng khác
+    const panel = roomForInspector(ui) && (!ui.aiDocked || !!document.querySelector(".ecx-inspector"));
+    // Không có chỗ cho bảng thiết lập (đang ở khung chat): giữ nguyên phần người dùng đang chọn / bôi đen
+    if (panel && (!store.currentIds.includes(id) || store.currentIds.length !== 1)) ui.selectBlock?.(id);
     await frames(1);
     if (panel) { ui.openInspector?.(); await frames(1); await inspectorOf(id); }
     const predicted = predictTab(op);
@@ -668,7 +676,8 @@ export class AiStage implements AiFx {
     const r = run();
     if (!r) { setAi(el, null); return null; }
     const newId = r.ids[0];
-    if (newId !== id) ui.selectBlock?.(newId);
+    if (panel && newId !== id) ui.selectBlock?.(newId);
+    if (r.ids.length > 1) void this.flash(r.ids.slice(1));
     if (panel) {
       await inspectorOf(newId);
       if (r.tab && r.tab !== predicted) ui.requestInspectorTab(r.tab);
@@ -796,13 +805,15 @@ export function findInspectorField(key: string, keys: string[] = []): HTMLElemen
  * Bấm một dòng Trước/Sau (plan 78 mục 11): chọn khối, mở Inspector đúng tab, mở nhóm đang gập, cuộn tới và nháy sáng ô;
  * con trỏ AI bay tới ô. Không có ô (chữ, cấu trúc): cuộn tới khối và nháy viền.
  */
-export async function revealControl(ui: EditorUi, blockId: string, key: string, tab: "settings" | "style" | "advanced") {
+export async function revealControl(ui: EditorUi, blockId: string, key: string, tab: "settings" | "style" | "advanced", hold = false) {
   const cursor = new AiCursor(document, ui);
   try {
     const el = await cursor.goTo(blockId, 1);
     if (!key || key === "text" || key === "content" || !roomForInspector(ui)) {
-      setAi(el, "flash");
-      window.setTimeout(() => { if (el?.getAttribute("data-ecx-ai") === "flash") setAi(el, null); }, 900);
+      if (!hold) {
+        setAi(el, "flash");
+        window.setTimeout(() => { if (el?.getAttribute("data-ecx-ai") === "flash") setAi(el, null); }, 900);
+      }
       return null;
     }
     ui.selectBlock?.(blockId);
@@ -827,9 +838,11 @@ export async function revealControl(ui: EditorUi, blockId: string, key: string, 
     await frames(6);
     const fr = field.getBoundingClientRect();
     await cursor.fly(fr.left + Math.min(40, fr.width / 2), fr.top + Math.min(14, fr.height / 2), 1, prefersReducedMotion(), fr);
-    setAi(field, "hl");
-    const f = field;
-    window.setTimeout(() => setAi(f, null), 1600);
+    if (!hold) {
+      setAi(field, "hl");
+      const f = field;
+      window.setTimeout(() => setAi(f, null), 1600);
+    }
     return field;
   } finally {
     window.setTimeout(() => { cursor.hide(); window.setTimeout(() => cursor.remove(), 400); }, 900);

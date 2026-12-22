@@ -50,4 +50,6 @@ export { AI_COMMAND_NAMES, aiControls, aiStyleFields, normalizeValue, type AiCon
 export { aiOutline, type OutlineOptions } from "./ai/outline";
 export type { AiOpResult } from "./ai/run-ops";
 export { buildSection, type AiBuildSpec, type AiBuildOptions } from "./ai/build";
+export { useAiReview } from "./ai/review-ui";
+export type { ReviewGroup, ReviewItem } from "./ai/groups";
 export { keepAll as aiKeepAll, undoAll as aiUndoAll, discardChange as aiDiscardChange, keepChange as aiKeepChange } from "./ai/review";

@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { registerCoreBlocks } from "../src/v2/blocks";
+import { findBlock } from "../src/v2/core/ops";
+import { inlineText, makeBlock, type BNode } from "../src/v2/core/model";
+import { BlockTypeRegistry } from "../src/v2/core/registry";
+import { EditorStore } from "../src/v2/core/store";
+import { labelsV2 } from "../src/v2/labels";
+import { reviewGroups, revertItem } from "../src/v2/ai/groups";
+import { AiSession, runAiOps } from "../src/v2/ai/run-ops";
+
+const registry = new BlockTypeRegistry();
+registerCoreBlocks(registry, labelsV2("vi"));
+const P = (id: string, text: string) => ({ ...makeBlock("paragraph", {}, text), id });
+const box = (id: string, type: string, content: BNode[]): BNode => ({ ...makeBlock(type, {}), id, content });
+const table = () => box("tb", "table", [["Món", "Giá"], ["Phở bò", "65.000 ₫"], ["Bún chả", "55.000 ₫"]].map((row, r) =>
+  box(`r${r}`, "tableRow", row.map((text, c) => box(`c${r}${c}`, r ? "tableCell" : "tableHeader", [P(`p${r}${c}`, text)])))));
+
+function setup(blocks: BNode[]) {
+  const store = new EditorStore({ kind: "post", blocks });
+  const session = new AiSession(), ctx = { store, registry, lang: "vi" };
+  const root = () => store.getState().docs[store.getState().rootId].blocks;
+  const run = async (revision: string, ...ops: unknown[]) => {
+    const r = await runAiOps({ store, registry }, ops, { revision }, session);
+    assert.deepEqual(r.results!.filter((x) => !x.ok).map((x) => x.reason), []);
+  };
+  return { store, session, ctx, root, run, groups: () => reviewGroups(ctx, session), B: (id: string) => findBlock(root(), id)!.block };
+}
+
+test("cột Giá là MỘT dòng, sáng đúng các ô cột Giá; trả lại dòng đó giữ các thay đổi khác", async () => {
+  const t = setup([table()]);
+  await t.run("m1", { op: "table.mark", table: "tb", column: "Giá", marks: { textAlign: "right" } }, { op: "table.paint", table: "tb", rows: [1], background: "#1a597b" });
+  const [g, ...rest] = t.groups();
+  assert.equal(rest.length, 0);
+  const price = g.items.find((x) => x.label === "Căn chữ")!;
+  assert.deepEqual([price.place, price.before, price.after, price.whole], ["Cột Giá", "—", "Phải", true]);
+  assert.deepEqual(price.spots, ["c01", "c11", "c21"]);
+  assert.deepEqual(price.blockIds, ["p01", "p11", "p21"]);
+  assert.ok(g.items.some((x) => x.place === "Hàng tiêu đề" && x.key === "color.background"));
+  t.store.commit("root", revertItem(t.root(), price)!);
+  assert.equal((t.B("p11").attrs.style as any)?.textAlign, undefined);
+  assert.equal((t.B("c00").attrs.style as any).color.background, "#1a597b");
+  assert.equal(t.groups()[0].items.some((x) => x.label === "Căn chữ"), false);
+});
+
+test("nhiều đoạn đổi giống nhau gộp một dòng; nhiều lần chat chỉ so lúc đầu với bây giờ", async () => {
+  const ids = Array.from({ length: 24 }, (_, i) => `d${i}`);
+  const t = setup([...ids.map((id) => P(id, `Đoạn ${id}`)), table()]);
+  await t.run("m1", ...ids.map((id, i) => ({ op: "block.set", id, control: "fontSize", value: `${14 + i}px` })));
+  await t.run("m2", { op: "table.paint", table: "tb", rows: [1], background: "#1a597b" });
+  await t.run("m3", { op: "table.paint", table: "tb", rows: [1], background: "#f26251" });
+  const [p, tb] = t.groups();
+  assert.equal(p.blockIds.length, 24);
+  assert.match(p.name, /^24 /);
+  assert.equal(p.items[0].after, "14 đến 37px");
+  assert.equal(p.latest, false);
+  assert.equal(tb.latest, true);
+  const bg = tb.items.filter((x) => x.key === "color.background");
+  assert.equal(bg.length, 1);
+  assert.match(bg[0].after, /F26251/);
+  // Đổi rồi đổi về như cũ: không còn gì để duyệt ở khối đó
+  await t.run("m4", ...ids.map((id) => ({ op: "block.set", id, control: "fontSize", value: null })));
+  assert.equal(t.groups().length, 1);
+});
+
+test("sửa chữ và tô một cụm chữ chỉ rõ đúng những chữ đổi; trả lại đúng chữ cũ", async () => {
+  const t = setup([P("a", "Thực đơn"), P("b", "Mở cửa 7h mỗi ngày")]);
+  await t.run("m1", { op: "text.set", id: "a", text: "Thực đơn hôm nay" }, { op: "mark.apply", id: "b", range: { from: 7, to: 9 }, marks: { color: "#f26251" } });
+  const [a, b] = t.groups();
+  const [from, to] = a.items[0].ranges!.a[0];
+  assert.equal("Thực đơn hôm nay".slice(from, to).trim(), "hôm nay");
+  assert.equal(b.items[0].label, "Màu chữ");
+  assert.deepEqual(b.items[0].ranges!.b.map(([x, y]) => "Mở cửa 7h mỗi ngày".slice(x, y)), ["7h"]);
+  assert.match(b.items[0].after, /F26251/);
+  t.store.commit("root", revertItem(t.root(), a.items[0])!);
+  assert.equal(inlineText(t.B("a").inline!), "Thực đơn");
+});
+
+test("khối mới là một dòng dù AI sửa tiếp bên trong; thêm hàng vào bảng vẫn thuộc dòng của bảng", async () => {
+  const t = setup([table()]);
+  await t.run("m1", { op: "block.insert", type: "paragraph", text: "Mới", to: "end", as: "n" }, { op: "block.set", id: "n", control: "fontSize", value: "20px" },
+    { op: "table.add_row", table: "tb", cells: ["Trà đá", "5.000 ₫"] });
+  const g = t.groups();
+  assert.equal(g.length, 2);
+  assert.deepEqual(g.map((x) => x.kind).sort(), ["attrs", "insert"]);
+  assert.equal(g.find((x) => x.kind === "insert")!.items.length, 0);
+});

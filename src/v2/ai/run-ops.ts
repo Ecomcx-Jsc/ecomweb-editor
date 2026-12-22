@@ -78,6 +78,8 @@ export interface AiChange {
   status: "pending" | "kept" | "discarded";
   /** Lần chạy (mỗi lần gọi runAiOps của phiên) đã tạo thay đổi này — "change.undo" trả lại đúng lần trước. */
   run?: number;
+  /** Tin nhắn gần nhất chạm vào chỗ này (lọc "Lần vừa rồi"). */
+  turn?: string;
 }
 
 export interface AiStepEvent { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string }
@@ -128,6 +130,8 @@ export class AiSession {
   mark = 0;
   /** Số lần chạy lệnh AI trong phiên (đánh dấu thay đổi theo lần). */
   runs = 0;
+  /** Tin nhắn đang / vừa chạy. */
+  turn = "";
   skipped: AiRunResult["skipped"] = [];
   /** Khối / ô đã có chữ lúc tin nhắn bắt đầu: lệnh "chỉ điền chỗ trống" không được ghi vào (chữ mẫu AI vừa điền trong chính tin đó thì được sửa tiếp). */
   filled: { revision?: string; ids: Set<string> } = { ids: new Set() };
@@ -186,10 +190,11 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   const record = (c: Omit<AiChange, "key" | "status" | "keys"> & { keys?: string[] }, opIndex: number) => {
     const key = `${c.kind}:${c.blockId}`;
     const hit = session.changes.find((x) => x.key === key && x.status === "pending");
-    if (hit) { hit.keys = [...new Set([...hit.keys, ...(c.keys ?? [])])]; hit.label = c.label || hit.label; return hit; }
-    const ch: AiChange = { ...c, key, keys: c.keys ?? [], status: "pending", opIndex, run: session.runs };
+    if (hit) { hit.keys = [...new Set([...hit.keys, ...(c.keys ?? [])])]; hit.label = c.label || hit.label; hit.turn = session.turn; return hit; }
+    const ch: AiChange = { ...c, key, keys: c.keys ?? [], status: "pending", opIndex, run: session.runs, turn: session.turn };
     // Khối do AI vừa chèn rồi sửa tiếp: vẫn là "thêm", không thêm dấu "thuộc tính"
-    if (c.kind === "attrs" && session.changes.some((x) => x.kind === "insert" && x.blockId === c.blockId && x.status === "pending")) return null;
+    const born = c.kind === "attrs" && session.changes.find((x) => x.kind === "insert" && x.blockId === c.blockId && x.status === "pending");
+    if (born) { born.turn = session.turn; return null; }
     session.changes.push(ch);
     return ch;
   };
@@ -737,6 +742,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
   const mark = store.historyMark();
   if (!session.changes.length) session.mark = mark;
   const run = ++session.runs;
+  session.turn = opts.revision ?? String(run);
   let applied = 0, aborted = false;
   const history = aiHistory(store, opts.conversation);
   const edits: AiEdit[] = [];
