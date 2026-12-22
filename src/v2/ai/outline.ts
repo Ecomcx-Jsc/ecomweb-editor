@@ -134,8 +134,8 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
         : index === siblings - 1 ? (lang === "en" ? "right" : "phải")
         : siblings % 2 && index === Math.floor(siblings / 2) ? (lang === "en" ? "middle" : "giữa") : "";
       const extra = b.type === "heading" ? `(h${b.attrs.level ?? 2})` : siblings
-        ? lang === "en" ? ` (${side ? side + ", " : ""}column ${index + 1} of row ${parent!.id})`
-          : ` (${side ? "cột " + side + ", " : ""}cột ${index + 1} của hàng ${parent!.id})`
+        ? lang === "en" ? ` (${side ? side + " column" : "column " + (index + 1)} of row ${parent!.id})`
+          : ` (${side ? "cột " + side : "cột " + (index + 1)} của hàng ${parent!.id})`
         : "";
       let text = "";
       if (kindOf(b.type) === "text") text = ` ${q(shown(plain(b), selected.has(b.id) ? 300 : 90))}`;

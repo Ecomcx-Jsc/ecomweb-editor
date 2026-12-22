@@ -933,7 +933,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           }
           const columnCount = typeof res.columnCount === "number" ? res.columnCount : undefined;
           let note = res.note;
-          if (opts.revision && (createdIds.length || columnCount)) {
+          if (createdIds.length || columnCount) {
             // This transport retains only the first 512 characters of the receipt note.
             const candidates = [...new Set([...res.ids.filter(id => createdIds.includes(id)), ...createdIds])];
             const sent: string[] = [];
