@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { controlsCss, normalizeStyle, styleCss } from "@ecomcx/ecomweb-content";
+import { registerCoreBlocks } from "../src/v2/blocks";
+import { registerCoreBindingSources } from "../src/v2/core/bindings";
+import { inlineText, makeBlock, type BNode } from "../src/v2/core/model";
+import { BlockTypeRegistry } from "../src/v2/core/registry";
+import { canContain } from "../src/v2/core/structure";
+import { registerIconLibrary } from "@ecomcx/ecomweb-content";
+import { ICON_LIBRARY } from "@ecomcx/ecomweb-content/icon-library";
+import { EditorStore } from "../src/v2/core/store";
+import { labelsV2 } from "../src/v2/labels";
+import { blockControls } from "../src/shared/panel-store";
+import { AiSession, runAiOps } from "../src/v2/ai/run-ops";
+
+/**
+ * Ca nghiệm thu plan 81 (plans/81/ca-nghiem-thu.json) phía trình soạn: "AI giả" gửi lệnh một mô hình tốt sẽ gửi;
+ * chấm bằng trạng thái bài và CSS hiệu lực, không bằng lời.
+ */
+const registry = new BlockTypeRegistry();
+registerCoreBlocks(registry, labelsV2("vi"));
+registerCoreBindingSources("vi");
+registerIconLibrary(ICON_LIBRARY);
+
+const P = (id: string, text: string, attrs: Record<string, unknown> = {}) => ({ ...makeBlock("paragraph", attrs, text), id });
+const wrap = (id: string, type: string, attrs: Record<string, unknown>, content: BNode[]): BNode => ({ ...makeBlock(type, attrs, content), id });
+const item = (id: string, text: string) => wrap(id, "listItem", {}, [P(`${id}p`, text)]);
+const cell = (id: string, header: boolean, text: string) => wrap(id, header ? "tableHeader" : "tableCell", {}, [P(`${id}p`, text)]);
+const grid = (values: string[][]) => wrap("tb", "table", {}, values.map((row, r) => wrap(`r${r}`, "tableRow", {}, row.map((t, c) => cell(`c${r}${c}`, r === 0, t)))));
+const TABLE = [["Món", "Giá", "Ghi chú"], ["Trà đào", "35.000", ""], ["Bạc xỉu", "30.000", ""], ["Latte", "", ""]];
+
+function setup(extra: BNode[] = []) {
+  const blocks: BNode[] = [
+    { ...makeBlock("heading", { level: 2 }, "Quán Mây"), id: "h" },
+    P("p1", "Đoạn một"), P("p2", "Đoạn hai"),
+    wrap("q", "blockquote", {}, [P("qp", "Câu trích dẫn mẫu")]),
+    wrap("il", "iconList", { items: [{ text: "Một" }, { text: "Hai" }, { text: "Ba" }] }, []),
+    wrap("ul", "bulletList", {}, [item("u1", "A"), item("u2", "B")]),
+    wrap("ol", "orderedList", {}, [item("o1", "Một"), item("o2", "Hai"), item("o3", "Ba")]),
+    wrap("bs", "buttons", {}, [{ ...makeBlock("button", { text: "Đặt bàn" }), id: "bt" }]),
+    grid(TABLE),
+    wrap("img", "image", { src: "/uploads/a.jpg" }, []),
+    ...extra,
+  ];
+  const store = new EditorStore({ blocks });
+  const session = new AiSession();
+  const run = (...ops: Array<Record<string, unknown>>) => runAiOps({ store, registry }, ops, {}, session);
+  const B = (id: string) => store.block(id)!;
+  const style = (id: string) => (B(id).attrs.style ?? {}) as Record<string, any>;
+  /** CSS khối đó sinh ra (Kiểu dáng + ô riêng + phần) — đúng hàm website dùng. */
+  const css = (id: string) => { const b = B(id), st = normalizeStyle(b.attrs.style); return (st ? styleCss(st, "s") : "") + (controlsCss(blockControls(), b.type, b.attrs)?.css ?? ""); };
+  const top = () => store.getState().docs.root.blocks;
+  return { store, run, B, style, css, top };
+}
+const ok = (r: Awaited<ReturnType<typeof runAiOps>>) => assert.deepEqual(r.results?.filter((x) => !x.ok).map((x) => x.reason), []);
+const marksColor = (b: BNode) => (b.inline ?? []).some((n) => n.marks?.some((m) => m.type === "textStyle" && m.attrs?.color));
+
+test("q1-q4: màu trích dẫn → chuyển màu → tím đặc → bỏ chuyển màu; thứ che được gỡ", async () => {
+  const { run, style, css, B } = setup();
+  ok(await run({ op: "block.set", id: "q", control: "Màu chữ", value: "đỏ" }));
+  ok(await run({ op: "block.set", id: "q", control: "color.text", value: "chuyển màu gadient xanh vàng" }));
+  assert.match(style("q").textGradient, /linear-gradient\(135deg, #1e88e5 0%, #fdd835 100%\)/);
+  assert.equal(style("q").color?.text, undefined);
+  ok(await run({ op: "block.set", id: "q", control: "color.text", value: "tím" }));
+  assert.equal(style("q").textGradient, undefined);
+  assert.match(css("q"), /color:#8e24aa/);
+  assert.doesNotMatch(css("q"), /text-fill-color:transparent/);
+  ok(await run({ op: "block.set", id: "q", control: "textGradient", value: "xanh đỏ" }, { op: "block.set", id: "q", control: "border.color", value: "đen" }));
+  ok(await run({ op: "block.set", id: "q", control: "textGradient", value: null }));
+  assert.equal(style("q").textGradient, undefined);
+  assert.equal(style("q").border.color, "#000000");
+  assert.equal(inlineText(B("qp").inline), "Câu trích dẫn mẫu");
+});
+
+test("lệnh không đổi gì nhìn thấy: ok=false kèm lý do; CSS riêng đang che thì nói tên", async () => {
+  const { run, B } = setup();
+  ok(await run({ op: "block.set", id: "p1", control: "color.text", value: "đỏ" }));
+  const again = await run({ op: "block.set", id: "p1", control: "color.text", value: "#e53935" });
+  assert.deepEqual([again.results![0].ok, again.results![0].changed, again.results![0].code], [false, false, "no_change"]);
+  ok(await run({ op: "block.set", id: "p2", control: "customCss", value: "color: green" }));
+  const covered = await run({ op: "block.set", id: "p2", control: "color.text", value: "đỏ" });
+  assert.equal(covered.results![0].code, "covered");
+  assert.match(covered.results![0].reason!, /CSS riêng/);
+  assert.equal((B("p2").attrs.style as any).color, undefined, "lệnh không tính thì không để lại rác");
+});
+
+test("b1-b3: đổi chữ nút + nhấp nháy; góc vuông; bóng hồng nằm trên nút, khung bọc không đổi", async () => {
+  const { run, css, B, style } = setup();
+  ok(await run({ op: "block.set", id: "bt", control: "text", value: "Xem thêm" }, { op: "block.set", id: "bt", control: "motion.loop", value: "pulse" }));
+  assert.equal(B("bt").attrs.text, "Xem thêm");
+  assert.match(css("bt"), /animation:ecx-loop-pulse/);
+  ok(await run({ op: "block.set", id: "bt", control: "Bo góc", value: 0 }));
+  assert.match(css("bt"), /(:is\(a\)|\sa)[^{}]*\{[^}]*border-radius:0|--ecx-button-radius: 0px/);
+  assert.equal(style("bt").radius, undefined, "khung bọc không đổi");
+  ok(await run({ op: "block.set", id: "bt", control: "shadow", value: "hồng" }));
+  assert.match(css("bt"), /:is\(a\)[^{}]*\{box-shadow:0px 6px 18px #ec407a8c\}/);
+  assert.equal(style("bt").shadow, undefined);
+  assert.doesNotMatch(css("bt"), /\.s\.s\{box-shadow/);
+  // đổi lại bóng có sẵn thì quy tắc bóng màu được gỡ
+  ok(await run({ op: "block.set", id: "bt", control: "shadow", value: "lg" }));
+  assert.equal(style("bt").customCss, undefined);
+  assert.match(css("bt"), /box-shadow:var\(--ecx-shadow-lg/);
+});
+
+test("b4-b5: CSS sóng biển động trúng nút, giữ @keyframes; ẩn đúng tablet", async () => {
+  const { run, css, style } = setup();
+  ok(await run({ op: "block.set", id: "bt", control: "customCss", value: "selector { background: linear-gradient(90deg, #1e88e5, #26a69a); animation: wave 3s infinite; } @keyframes wave { 50% { background-position: 100% 0; } }" }));
+  assert.match(css("bt"), /@keyframes wave-/);
+  assert.match(css("bt"), /\.s\.s:is\(a\),\.s\.s a\{[^}]*animation:wave-/);
+  ok(await run({ op: "block.set", id: "bt", control: "hide", value: true, device: "tablet" }));
+  assert.deepEqual(style("bt").hide, ["tablet"]);
+});
+
+test("l1-l3: biểu tượng mục đầu là mặt cười; icon vuông; ABC → chữ hoa đánh thứ tự", async () => {
+  const { run, B } = setup();
+  ok(await run({ op: "list.set_item", list: "il", item: 1, icon: "mặt cười" }));
+  assert.deepEqual((B("il").attrs.items as any[]).map((x) => [x.text, x.icon]), [["Một", "face-slightly-smiling"], ["Hai", undefined], ["Ba", undefined]]);
+  ok(await run({ op: "block.set", id: "ul", control: "listMarker", value: "vuông" }));
+  assert.equal(B("ul").attrs.listMarker, "square");
+  ok(await run({ op: "block.set", id: "ul", control: "listMarker", value: "Chữ hoa ABC" }));
+  assert.equal(B("ul").attrs.listMarker, "upper-alpha");
+});
+
+test("l4-l5: mỗi dòng một màu; rồi chuyển màu xanh đỏ thật (gỡ ba màu rời)", async () => {
+  const { run, style, css } = setup();
+  ok(await run({ op: "block.set", ids: ["o1", "o2", "o3"], control: "color.text", values: ["đỏ", "xanh lá", "tím"] }));
+  assert.equal(new Set(["o1", "o2", "o3"].map((id) => style(id).color.text)).size, 3);
+  ok(await run({ op: "block.set", id: "ol", control: "color.text", value: "gradient xanh đỏ" }));
+  assert.match(css("ol"), /linear-gradient\(135deg, #1e88e5 0%, #e53935 100%\)/);
+  for (const id of ["o1", "o2", "o3"]) assert.equal(style(id).color?.text, undefined);
+});
+
+test("t1-t4: thêm dòng, cột; gộp cột 2 và 3 mọi dòng không mất chữ; trả bảng về như cũ đúng từng byte", async () => {
+  const { run, B, store } = setup();
+  ok(await run({ op: "table.add_row", table: "tb" }));
+  assert.equal(B("tb").content!.length, 5);
+  ok(await run({ op: "table.add_column", table: "tb" }));
+  assert.ok(B("tb").content!.every((r) => r.content!.length === 4));
+  const before = JSON.stringify(B("tb"));
+  const words = (b: BNode): string[] => (b.inline ? [inlineText(b.inline)] : (b.content ?? []).flatMap(words)).filter(Boolean);
+  const text = words(B("tb")).sort();
+  ok(await run({ op: "table.merge", table: "tb", columns: [2, 3] }));
+  assert.ok(B("tb").content!.every((r) => r.content!.length === 3 && r.content![1].attrs.colspan === 2), JSON.stringify(B("tb")));
+  assert.deepEqual(words(B("tb")).sort(), text);
+  ok(await run({ op: "change.undo", scope: "block", id: "tb" }));
+  assert.equal(JSON.stringify(B("tb")), before);
+  assert.equal(store.getState().docs.root.blocks.length, 10);
+  // gộp rồi tách lại được (không cần chỉ từng ô)
+  ok(await run({ op: "table.merge", table: "tb", columns: [2, 3] }));
+  ok(await run({ op: "table.split", table: "tb" }));
+  assert.ok(B("tb").content!.every((r) => r.content!.length === 4));
+});
+
+const contrast = (bg: string, fg: string) => {
+  const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const [a, b] = [lum(bg), lum(fg)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+};
+
+test("t5-t6: mỗi ô một màu nền (đọc được); mỗi dòng một màu", async () => {
+  const { run, B, style } = setup();
+  ok(await run({ op: "table.paint", table: "tb", by: "cell", background: "auto" }));
+  const cells = B("tb").content!.flatMap((r) => r.content!);
+  const bgs = cells.map((c) => style(c.id).color.background as string);
+  assert.equal(new Set(bgs).size, cells.length);
+  for (const c of cells) assert.ok(contrast(style(c.id).color.background, style(c.id).color.text) >= 4.5, c.id);
+  ok(await run({ op: "table.paint", table: "tb", by: "row", rows: [1, 2, 3], background: ["hồng nhạt", "vàng nhạt", "xanh nhạt"] }));
+  const rowColors = [0, 1, 2].map((r) => new Set(B("tb").content![r].content!.map((c) => style(c.id).color.background)));
+  assert.ok(rowColors.every((s) => s.size === 1));
+  assert.equal(new Set(rowColors.map((s) => [...s][0])).size, 3);
+});
+
+test("t7-t8: chèn danh sách vào một ô trống và nói rõ ô nào; chèn khối ảnh vào cột bảng", async () => {
+  const { run, B } = setup();
+  const r = await run({ op: "table.insert", table: "tb", type: "bulletList", items: ["x", "y"] });
+  ok(r);
+  assert.match(r.results![0].note!, /dòng 2.*cột 3/);
+  assert.equal(B("c12").content![0].type, "bulletList");
+  ok(await run({ op: "table.insert", table: "tb", column: 2, type: "image", attrs: { src: "/uploads/a.jpg" } }));
+  assert.ok(B("tb").content!.some((row) => row.content![1].content!.some((x) => x.type === "image")));
+});
+
+test("t9-t11: viền 2cm ≈ 76px; viền kép đủ dày để thấy hai nét; viền đen 2px", async () => {
+  const { run, B } = setup();
+  ok(await run({ op: "block.set", id: "tb", control: "border.width", value: "2cm" }));
+  assert.equal(B("tb").attrs.tableBorderWidth, "76px");
+  ok(await run({ op: "block.set", id: "tb", control: "border.width", value: "1px" }));
+  const dbl = await run({ op: "block.set", id: "tb", control: "border.style", value: "kép" });
+  ok(dbl);
+  assert.equal(B("tb").attrs.tableBorderStyle, "double");
+  assert.equal(B("tb").attrs.tableBorderWidth, "3px");
+  assert.match(dbl.results![0].note!, /3px/);
+  const r = await run({ op: "block.set", id: "tb", control: "border.color", value: "đen" }, { op: "block.set", id: "tb", control: "border.width", value: "2px" });
+  ok(r);
+  assert.equal(B("tb").attrs.tableBorderColor, "#000000");
+  assert.match(r.results![1].note!, /2px/);
+});
+
+test("t12-t13: riêng dòng 2 cao hơn; hiệu ứng rê + bo góc còn đủ viền", async () => {
+  const { run, B, css } = setup();
+  const r = await run({ op: "table.row_height", table: "tb", row: 2 });
+  ok(r);
+  assert.ok((B("r1").attrs.height as number) > 40);
+  assert.ok(["r0", "r2", "r3"].every((id) => B(id).attrs.height === undefined));
+  ok(await run({ op: "block.set", id: "tb", control: "hoverRows", value: true }, { op: "block.set", id: "tb", control: "radius", value: "12px" }));
+  assert.equal(B("tb").attrs.tableRadius, "12px");
+  assert.match(css("tb"), /border-end-end-radius: 12px/);
+});
+
+test("t14-t16: chỉ điền ô trống; trả lại dữ liệu trước khi chèn; tiêu đề + chân bảng + ghim", async () => {
+  const { run, B } = setup();
+  ok(await run({ op: "block.set", id: "c10p", control: "color.text", value: "đỏ" }));
+  const before = JSON.stringify(B("tb"));
+  const texts = () => B("tb").content!.flatMap((row) => row.content!.map((c) => inlineText(c.content![0].inline)));
+  const old = texts();
+  ok(await run({ op: "table.fill_empty", table: "tb" }));
+  texts().forEach((t, i) => { if (old[i]) assert.equal(t, old[i]); else assert.ok(t.length > 0, `ô ${i} còn trống`); });
+  assert.equal((B("c10p").attrs.style as any).color.text, "#e53935");
+  ok(await run({ op: "change.undo", scope: "block", id: "tb" }));
+  assert.equal(JSON.stringify(B("tb")), before);
+  ok(await run({ op: "table.header_row", table: "tb", on: true }, { op: "block.set", id: "tb", control: "footer", value: true }, { op: "block.set", id: "tb", control: "stickyHead", value: true }).then((x) => ({ ...x, results: x.results!.filter((y) => y.code !== "no_change") })));
+  assert.deepEqual([B("c00").type, B("tb").attrs.footer, B("tb").attrs.stickyHead], ["tableHeader", true, true]);
+});
+
+test("c1-c2: tạo 2–6 cột; cột từ khối đang có, ngay dưới bảng, không nhân đôi", async () => {
+  const { run, top, B } = setup();
+  ok(await run({ op: "block.insert", type: "columns", columns: 2, to: "end" }));
+  assert.equal(top().at(-1)!.content!.length, 2);
+  ok(await run({ op: "block.insert", type: "columns", count: 6, to: "end" }));
+  assert.equal(top().at(-1)!.content!.length, 6);
+  ok(await run({ op: "block.wrap", block: "columns", columns: [["ul"], ["img"]], after: "tb" }));
+  const at = top().findIndex((b) => b.id === "tb");
+  const row = top()[at + 1];
+  assert.equal(row.type, "columns");
+  assert.deepEqual(row.content!.map((c) => c.content!.map((x) => x.id)), [["ul"], ["img"]]);
+  assert.equal(top().filter((b) => b.id === "ul" || b.id === "img").length, 0);
+  assert.equal(B("ul").content!.length, 2);
+});
+
+test("p2: chèn hết mọi loại khối trong hộp Thêm khối, mỗi khối có nội dung mẫu", async () => {
+  const { run, store } = setup();
+  const r = await run({ op: "block.insert_all" });
+  ok(r);
+  const have = new Set<string>();
+  const walk = (list: BNode[]) => list.forEach((b) => { have.add(b.type); walk(b.content ?? []); });
+  walk(store.getState().docs.root.blocks);
+  const want = registry.all().filter((t) => !t.hidden && !t.templateOnly && t.category !== "theme" && canContain(null, t.name)).map((t) => t.name);
+  assert.deepEqual(want.filter((t) => !have.has(t)), []);
+  assert.ok(want.length > 30, String(want.length));
+});
+
+test("u1 + p1: sau nhiều lượt sửa, về ban đầu giống hệt từng byte; 72 đoạn mỗi đoạn một màu, cỡ tăng dần", async () => {
+  const paragraphs = Array.from({ length: 72 }, (_, i) => P(`x${i}`, `Đoạn ${i}`));
+  const { run, store, style } = setup(paragraphs);
+  const start = JSON.stringify(store.getState().docs.root.blocks);
+  ok(await run({ op: "block.set", range: { from: "x0", to: "x71", type: "paragraph" }, control: "color.text", cycle: ["đỏ", "cam", "xanh lá", "tím"] }));
+  ok(await run({ op: "block.set", range: { from: "x0", to: "x71", type: "paragraph" }, control: "fontSize", ramp: { from: 14, to: 50 } }));
+  const sizes = paragraphs.map((p) => parseFloat(style(p.id).fontSize));
+  assert.ok(sizes.every((s, i) => !i || s > sizes[i - 1]));
+  assert.ok(paragraphs.every((p, i) => !i || style(p.id).color.text !== style(paragraphs[i - 1].id).color.text));
+  ok(await run({ op: "text.set", id: "h", text: "Khác" }));
+  ok(await run({ op: "block.remove", id: "tb" }));
+  ok(await run({ op: "table.add_row", table: "tb" }).then((x) => ({ ...x, results: [] })));
+  ok(await run({ op: "block.set", id: "img", control: "radius", value: "20px" }));
+  ok(await run({ op: "change.undo", scope: "session" }));
+  assert.equal(JSON.stringify(store.getState().docs.root.blocks), start);
+});
+
+test("p4: các đoạn cách nhau đúng 16px", async () => {
+  const { run, style } = setup();
+  ok(await run({ op: "block.set", all: "paragraph", control: "margin", value: "0 0 16px 0" }));
+  assert.equal(style("p1").margin.bottom ?? style("p1").margin.base.bottom, "16px");
+  assert.equal(style("p1").margin.top ?? style("p1").margin.base.top, "0");
+});

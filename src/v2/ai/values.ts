@@ -237,7 +237,7 @@ function shadowParts(raw: unknown, brand: Record<string, string>, base: { x: num
   return m ? { x: Number(m[1]), y: Number(m[2]), blur: Number(m[3]), spread: Number(m[4] ?? 0), color } : { ...base, spread: 0, color };
 }
 const ICON_WORDS: Record<string, string> = {
-  "mat cuoi": "smile", "cuoi": "smile", "mat buon": "frown", vuong: "square", "hinh vuong": "square", tron: "circle", "hinh tron": "circle", sao: "star", "ngoi sao": "star",
+  "mat cuoi": "face-slightly-smiling", "cuoi": "face-slightly-smiling", smile: "face-slightly-smiling", smiley: "face-slightly-smiling", "mat buon": "face-slightly-frowning", frown: "face-slightly-frowning", vuong: "square", "hinh vuong": "square", tron: "circle", "hinh tron": "circle", sao: "star", "ngoi sao": "star",
   "trai tim": "heart", tim: "heart", tich: "check", "dau tich": "check", v: "check", "mui ten": "arrow-right", "mui ten phai": "arrow-right", cong: "plus", tru: "minus", chuong: "bell", "dien thoai": "phone", "nha": "home", "khoa": "lock", "qua": "gift", "gio hang": "shopping-cart", "lua": "flame",
 };
 export function iconName(raw: string): string | null {
