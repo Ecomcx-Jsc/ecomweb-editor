@@ -52,7 +52,12 @@ export function effectiveStyle(raw: unknown): Obj {
 const textFilled = (style: unknown) => isObj(style) && !!style.textGradient;
 const stripMarks = (inline: RichNode[]) => inline.map((n) => {
   if (!n.marks?.some((m) => m.type === "textStyle")) return n;
-  return { ...n, marks: n.marks.map((m) => (m.type === "textStyle" ? { ...m, attrs: { ...m.attrs, color: undefined } } : m)) };
+  const marks = n.marks.flatMap((m) => {
+    if (m.type !== "textStyle") return [m];
+    const { color, ...rest } = (m.attrs ?? {}) as Record<string, unknown>;
+    return Object.values(rest).some(Boolean) ? [{ ...m, attrs: rest }] : [];
+  });
+  return { ...n, marks: marks.length ? marks : undefined };
 });
 
 /** Lược đồ thuộc tính theo loại khối: giá trị bằng mặc định = như không đặt (bài hiện như nhau). */

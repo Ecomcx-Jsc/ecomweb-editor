@@ -12,6 +12,8 @@ import { EditorStore } from "../src/v2/core/store";
 import { labelsV2 } from "../src/v2/labels";
 import { blockControls } from "../src/shared/panel-store";
 import { AiSession, runAiOps } from "../src/v2/ai/run-ops";
+import { aiOutline } from "../src/v2/ai/outline";
+import { changeRows } from "../src/v2/ai/describe";
 
 /**
  * Ca nghiệm thu plan 81 (plans/81/ca-nghiem-thu.json) phía trình soạn: "AI giả" gửi lệnh một mô hình tốt sẽ gửi;
@@ -271,4 +273,37 @@ test("p4: các đoạn cách nhau đúng 16px", async () => {
   ok(await run({ op: "block.set", all: "paragraph", control: "margin", value: "0 0 16px 0" }));
   assert.equal(style("p1").margin.bottom ?? style("p1").margin.base.bottom, "16px");
   assert.equal(style("p1").margin.top ?? style("p1").margin.base.top, "0");
+});
+
+test("q5 + x1: đoạn trong trích dẫn thành tiêu đề 2, chữ tím, có hiệu ứng, vẫn trong trích dẫn; xoá trích dẫn làm ngay", async () => {
+  const { run, B, top } = setup();
+  ok(await run({ op: "block.transform", id: "qp", to: "heading" }));
+  const inner = B("q").content![0];
+  ok(await run({ op: "block.set", id: inner.id, control: "level", value: 2 }).then((r) => ({ ...r, results: r.results!.filter((x) => x.code !== "no_change") })));
+  ok(await run({ op: "block.set", id: inner.id, control: "color.text", value: "tím" }, { op: "block.set", id: inner.id, control: "motion.in", value: "fade" }));
+  assert.deepEqual([B("q").content![0].type, B("q").content![0].attrs.level ?? 2], ["heading", 2]);
+  ok(await run({ op: "block.remove", id: "q" }));
+  assert.ok(!top().some((b) => b.id === "q"));
+});
+
+test("dàn bài nói cho AI biết các lệnh mới và ô của từng phần (không cần đoán)", () => {
+  const { store } = setup();
+  const text = aiOutline(store, registry, { message: "nút" });
+  for (const word of ["table.paint", "table.row_height", "table.fill_empty", "table.insert", "block.wrap", "block.insert_all", "change.undo", "scope"]) assert.ok(text.includes(word), word);
+  assert.match(text, /parts\.button\.color\.background/);
+});
+
+test("bảng Trước / Sau đọc được cả thay đổi ở phần của khối", async () => {
+  const { run, store } = setup();
+  const session = await run({ op: "block.set", id: "bt", control: "padding", value: "20px" });
+  const rows = changeRows({ store, registry }, session.changes.find((c) => c.blockId === "bt")!);
+  assert.ok(rows.some((r) => /Nút: Khoảng đệm trong/.test(r.label) && r.after === "20px"), JSON.stringify(rows));
+});
+
+test("màu cụm chữ bị chữ chuyển màu che: nói đúng thứ đang che", async () => {
+  const { run } = setup();
+  ok(await run({ op: "block.set", id: "p1", control: "textGradient", value: "xanh đỏ" }));
+  const r = await run({ op: "mark.apply", id: "p1", marks: { color: "#000000" } });
+  assert.equal(r.results![0].code, "covered");
+  assert.match(r.results![0].reason!, /chuyển màu/);
 });

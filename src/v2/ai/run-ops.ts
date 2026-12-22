@@ -702,7 +702,8 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
             const o = op as unknown as Record<string, unknown>;
             const target = typeof o.id === "string" ? store.block(o.id) : (o.ids as string[] | undefined)?.map((id) => store.block(id)).find(Boolean);
             const field = res.keys?.[0] === "style" ? res.keys[1] : undefined;
-            const cover = dataChanged && field ? coveredBy(target?.attrs.style, field) : null;
+            const cover = !dataChanged ? null : field ? coveredBy(target?.attrs.style, field)
+              : (target?.attrs.style as { textGradient?: unknown } | undefined)?.textGradient ? "chữ chuyển màu (textGradient) của khối đang che màu vừa đặt — bỏ textGradient trước" : null;
             rollback();
             const why = cover ?? (dataChanged ? "giá trị mới bị che nên không nhìn thấy gì đổi" : "bài đang đúng như vậy rồi, không có gì đổi");
             const reason = [why, res.note].filter(Boolean).join(" — ");

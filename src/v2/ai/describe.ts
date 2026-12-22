@@ -180,6 +180,17 @@ export function changeRows(ctx: Ctx, ch: AiChange): ChangeRow[] {
         before: vi ? "Trước khi sửa" : "Previous", after: vi ? "Đã cập nhật" : "Updated" });
       continue;
     }
+    if (key === "parts") {
+      // Kiểu của từng phần (Nút, Ảnh, Tiêu đề hộp…): một dòng mỗi ô, nhãn "Phần: Ô"
+      const bp = (ch.before?.attrs?.parts ?? {}) as Record<string, Record<string, unknown>>, ap = (cur?.attrs?.parts ?? {}) as Record<string, Record<string, unknown>>;
+      for (const name of new Set([...Object.keys(bp), ...Object.keys(ap)])) for (const state of ["style", "hover", "active"]) {
+        for (const leaf of styleLeaves(bp[name]?.[state], ap[name]?.[state])) {
+          const id = `parts.${name}.${state === "style" ? "" : `${state}.`}${leaf}`;
+          push(id, get(bp[name]?.[state], leaf), get(ap[name]?.[state], leaf), "style");
+        }
+      }
+      continue;
+    }
     if (key === "type") { push("type", ctx.registry.get(ch.before?.type ?? "")?.title ?? ch.before?.type, title); continue; }
     if (key === "style" || key.includes(".")) {
       const bs = ch.before?.attrs?.style, as = cur?.attrs?.style;
