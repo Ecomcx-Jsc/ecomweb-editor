@@ -32,7 +32,10 @@ export interface ReviewItem {
   /** Đoạn chữ đổi trong khối: [từ, đến). */
   ranges?: Record<string, Array<[number, number]>>;
   changes: AiChange[];
+  /** Hàng / cột / chữ trong bảng: cách trả lại riêng chỗ đó. */
+  undo?: Undo[];
 }
+type Undo = (table: BNode) => BNode;
 export interface ReviewGroup { id: string; kind: AiChange["kind"]; name: string; blockIds: string[]; latest: boolean; items: ReviewItem[]; changes: AiChange[] }
 interface Ctx { store: EditorStore; registry: BlockTypeRegistry; lang?: string }
 
@@ -88,7 +91,7 @@ function markRows(before: BNode | undefined, now: BNode, lang: string): Array<Ch
   });
 }
 
-type Row = ChangeRow & { change: AiChange; block: string; spot: string; ranges?: Array<[number, number]> };
+type Row = ChangeRow & { change: AiChange; block: string; spot: string; ranges?: Array<[number, number]>; undo?: Undo };
 
 function rowsOf(ctx: Ctx, c: AiChange, blocks: BNode[]): Row[] {
   const now = findBlock(blocks, c.blockId)?.block;
@@ -101,9 +104,34 @@ function rowsOf(ctx: Ctx, c: AiChange, blocks: BNode[]): Row[] {
   return rows;
 }
 
-/** Tên vùng của một tập ô trong bảng. */
-function tablePlace(table: BNode, cells: Set<string>, vi: boolean): { place: string; whole: boolean } {
-  const rows = table.content ?? [];
+/** Hàng / cột AI thêm hoặc xoá trong bảng, và chữ của các ô vốn có đã đổi. */
+function tableRows(own: AiChange, now: BNode, vi: boolean): Row[] {
+  const was = own.before!, base = { change: own, block: now.id, key: "", tab: "settings" as const, before: "—" };
+  const cells = (b: BNode) => (b.content ?? []).flatMap((r) => r.content ?? []);
+  const rowIds = (b: BNode) => new Set((b.content ?? []).map((r) => r.id)), oldRows = rowIds(was), newRows = rowIds(now);
+  const oldCells = new Map(cells(was).map((c) => [c.id, c])), newCells = new Set(cells(now).map((c) => c.id));
+  const out: Row[] = [];
+  const eachRow = (t: BNode, f: (cells: BNode[], r: number) => BNode[]) => ({ ...t, content: (t.content ?? []).map((row, r) => ({ ...row, content: f(row.content ?? [], r) })) });
+  const putAt = <T,>(list: T[], at: number, x: T) => [...list.slice(0, at), x, ...list.slice(at)];
+  for (const r of now.content ?? []) if (!oldRows.has(r.id)) out.push({ ...base, spot: r.id, undo: (t) => ({ ...t, content: t.content?.filter((x) => x.id !== r.id) }), label: vi ? "Thêm hàng" : "Row added", after: cut(textOf(r), 40) || "—" });
+  for (const [at, r] of (was.content ?? []).entries()) if (!newRows.has(r.id)) out.push({ ...base, spot: now.id, undo: (t) => ({ ...t, content: putAt(t.content ?? [], at, r) }), label: vi ? "Xoá hàng" : "Row removed", after: cut(textOf(r), 40) || "—" });
+  const kept = (now.content ?? []).find((r) => oldRows.has(r.id)), old = kept && was.content!.find((r) => r.id === kept.id);
+  for (const [at, c] of (kept?.content ?? []).entries()) if (!oldCells.has(c.id)) out.push({ ...base, spot: c.id, undo: (t) => eachRow(t, (list) => list.filter((_, k) => k !== at)), label: vi ? "Thêm cột" : "Column added", after: cut(textOf(c)) || "—" });
+  for (const [at, c] of (old?.content ?? []).entries()) if (!newCells.has(c.id)) out.push({ ...base, spot: now.id, undo: (t) => eachRow(t, (list, r) => { const cell = was.content?.find((x) => x.id === t.content?.[r].id)?.content?.[at]; return cell ? putAt(list, at, cell) : list; }), label: vi ? "Xoá cột" : "Column removed", after: cut(textOf(c)) || "—" });
+  for (const c of cells(now)) { const b = oldCells.get(c.id); if (b && textOf(b) !== textOf(c)) out.push({ ...base, spot: c.id, key: "text", undo: (t) => eachRow(t, (list) => list.map((x) => (x.id === c.id ? { ...x, content: b.content } : x))), label: vi ? "Chữ" : "Text", before: textOf(b), after: textOf(c) }); }
+  const common = (b: BNode, other: Set<string>) => (b.content ?? []).filter((r) => other.has(r.id)).map((r) => r.id).join(" ");
+  if (common(was, newRows) !== common(now, oldRows)) {
+    const order = new Map((was.content ?? []).map((r, i) => [r.id, i]));
+    // hàng mới thêm giữ chỗ cuối; hàng cũ về đúng thứ tự trước
+    out.push({ ...base, spot: now.id, label: vi ? "Đổi thứ tự hàng" : "Rows reordered", after: (now.content ?? []).map((r) => cut(textOf(r.content?.[0]), 14)).slice(1, 5).join(", "),
+      undo: (t) => ({ ...t, content: [...(t.content ?? [])].sort((a, b) => (order.get(a.id) ?? 1e6) - (order.get(b.id) ?? 1e6)) }) });
+  }
+  return out;
+}
+
+/** Tên vùng của một tập ô trong bảng. Hàng AI vừa thêm không tính vào "cả cột". */
+function tablePlace(table: BNode, cells: Set<string>, vi: boolean, oldRows?: Set<string>): { place: string; whole: boolean } {
+  const rows = (table.content ?? []).filter((r) => !oldRows || oldRows.has(r.id));
   const grid = rows.map((r) => (r.content ?? []).map((c) => c.id));
   const all = grid.flat();
   if (all.every((id) => cells.has(id))) return { place: vi ? "Cả bảng" : "Whole table", whole: true };
@@ -137,7 +165,7 @@ function merge(rows: Row[], id: string, place: string, whole: boolean, vi: boole
     before: common(rows.map((x) => x.before), vi), after: common(rows.map((x) => x.after), vi),
     ...(r.colors && same ? { colors: r.colors } : {}), ...(r.text && rows.length === 1 ? { text: r.text } : {}),
     blockIds: [...new Set(rows.map((x) => x.block))], spots: [...new Set(rows.map((x) => x.spot))], whole,
-    ...(Object.keys(ranges).length ? { ranges } : {}), changes: [...new Set(rows.map((x) => x.change))] };
+    ...(Object.keys(ranges).length ? { ranges } : {}), changes: [...new Set(rows.map((x) => x.change))], ...(r.undo ? { undo: rows.flatMap((x) => x.undo ?? []) } : {}) };
 }
 
 export function reviewGroups(ctx: Ctx, session: AiSession | null | undefined): ReviewGroup[] {
@@ -157,7 +185,8 @@ export function reviewGroups(ctx: Ctx, session: AiSession | null | undefined): R
     const block = findBlock(blocks, id)?.block;
     const own = changes.find((c) => c.blockId === id);
     const type = block?.type ?? own?.before?.type ?? "";
-    const title = ctx.registry.get(type)?.title ?? type, words = cut(textOf(block ?? own?.before));
+    const title = ctx.registry.get(type)?.title ?? type, shown = block ?? own?.before;
+    const words = cut(textOf(shown?.type === "table" ? shown.content?.[0] : shown));
     const base = { id, type, name: words ? `${title} “${words}”` : title, blockIds: [id], latest: changes.some((c) => c.turn === session!.turn), changes };
     if (own?.kind === "insert" || own?.kind === "remove") { single.push({ ...base, kind: own.kind, items: [] }); continue; }
     const fresh = new Set(changes.filter((c) => c.kind === "insert").flatMap((c) => { const b = findBlock(blocks, c.blockId)?.block; return b ? flat(b).slice(1).map((x) => x.id) : []; }));
@@ -166,16 +195,21 @@ export function reviewGroups(ctx: Ctx, session: AiSession | null | undefined): R
     if (block?.type === "table") {
       const cellOf = new Map((block.content ?? []).flatMap((r) => (r.content ?? []).flatMap((c) => flat(c).map((x) => [x.id, c.id] as const))));
       rows = rows.map((r) => ({ ...r, spot: cellOf.get(r.block) ?? r.block }));
-      const inCell = rows.filter((r) => cellOf.has(r.block) && r.change.kind === "attrs");
+      if (own?.kind === "attrs" && own.keys.includes("content") && own.before) {
+        const said = new Set(rows.filter((r) => r.key === "text" && r.block !== id).map((r) => r.spot));
+        rows = [...rows.filter((r) => r.block !== id || (r.key !== "text" && r.key !== "content")), ...tableRows(own, block, vi).filter((r) => r.key !== "text" || !said.has(r.spot))];
+      }
+      const oldRows = own?.before?.content ? new Set(own.before.content.map((r) => r.id)) : undefined;
+      const inCell = rows.filter((r) => (cellOf.has(r.block) && r.change.kind === "attrs") || (r.block === id && r.key === "text"));
       const by = new Map<string, Row[]>();
       // Chữ: gộp mọi ô sửa chữ một dòng; kiểu: gộp ô cùng thiết lập, cùng giá trị mới
       for (const r of inCell) { const k = r.key === "text" ? "text" : `${r.key}|${r.after}`; by.set(k, [...(by.get(k) ?? []), r]); }
-      for (const [k, list] of by) { const p = tablePlace(block, new Set(list.map((r) => r.spot)), vi); items.push(merge(list, `${id}/${k}`, p.place, p.whole, vi)); }
+      for (const [k, list] of by) { const p = tablePlace(block, new Set(list.map((r) => r.spot)), vi, oldRows); items.push(merge(list, `${id}/${k}`, p.place, p.whole, vi)); }
       rows = rows.filter((r) => !inCell.includes(r));
     }
     rows.forEach((r, i) => {
       const inner = r.block !== id ? findBlock(blocks, r.block)?.block : null;
-      items.push(merge([r], `${id}/${r.block}/${r.key || i}`, inner ? `${ctx.registry.get(inner.type)?.title ?? ""} ${cut(textOf(inner), 20)}`.trim() : "", true, vi));
+      items.push(merge([r], `${id}/${r.block}/${r.key || `${r.label}/${r.spot}` || i}`, inner ? `${ctx.registry.get(inner.type)?.title ?? ""} ${cut(textOf(inner), 20)}`.trim() : "", true, vi));
     });
     if (items.length) single.push({ ...base, kind: own?.kind ?? "attrs", items });
   }
@@ -214,6 +248,7 @@ const getPath = (o: unknown, path: string[]) => path.reduce<unknown>((x, k) => (
 
 /** Trả lại đúng một thiết lập ở các khối của dòng đó, giữ các thay đổi khác. null = dòng này chỉ trả được cả khối. */
 export function revertItem(blocks: BNode[], item: ReviewItem): BNode[] | null {
+  if (item.undo?.length) return mapBlock(blocks, item.blockIds[0], (t) => item.undo!.reduce((x, f) => f(x), t));
   if (item.changes.some((c) => c.kind !== "attrs" || !c.before)) return null;
   if (!item.key && !item.ranges) return null;
   let next = blocks;

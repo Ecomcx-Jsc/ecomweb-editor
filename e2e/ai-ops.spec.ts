@@ -80,7 +80,7 @@ test("duyệt: dấu lề, bỏ từng chỗ, hoàn tác tất cả, giữ tất
   for (const k of ["insert", "move", "attrs", "remove"]) await expect(page.locator(`[data-ecx-ai-mark="${k}"]`)).toHaveCount(1);
   // Xem từng chỗ
   await page.locator('[data-act="walk"]').click();
-  await expect(page.locator(".ecx-ai-ring").first()).toBeAttached();
+  await expect(page.locator(".ecx-ai-spot").first()).toBeAttached();
   await page.keyboard.press("ArrowRight");
   await page.locator('[data-act="next"]').click();
   // Hoàn tác tất cả → như cũ

@@ -85,3 +85,36 @@ test("khối mới là một dòng dù AI sửa tiếp bên trong; thêm hàng v
   assert.deepEqual(g.map((x) => x.kind).sort(), ["attrs", "insert"]);
   assert.equal(g.find((x) => x.kind === "insert")!.items.length, 0);
 });
+
+test("thêm hàng, xoá cột ghi rõ và trả lại riêng được; cột vẫn gọi đúng tên khi bảng vừa có hàng mới", async () => {
+  const t = setup([table()]);
+  await t.run("m1", { op: "table.mark", table: "tb", column: "Giá", marks: { textAlign: "right" } }, { op: "table.add_row", table: "tb", cells: ["Trà đá", "5.000 ₫"] },
+    { op: "table.set_cell", table: "tb", row: "Phở bò", column: "Giá", text: "70.000 ₫" });
+  const items = () => t.groups()[0]?.items ?? [];
+  const names = () => items().map((x) => `${x.place} · ${x.label}: ${x.after}`).join("\n");
+  assert.match(names(), /^Cột Giá · Căn chữ: Phải/m);
+  assert.match(names(), /Thêm hàng: Trà đá/);
+  assert.match(names(), /^Ô 70\.000 ₫ · Chữ/m);
+  t.store.commit("root", revertItem(t.root(), items().find((x) => x.label === "Thêm hàng")!)!);
+  assert.equal(t.B("tb").content!.length, 3);
+  assert.equal((t.B("p11").attrs.style as any).textAlign, "right");
+  assert.equal(inlineText(t.B("p11").inline!), "70.000 ₫");
+  assert.doesNotMatch(names(), /Thêm hàng/);
+  await t.run("m2", { op: "table.remove_column", table: "tb", column: "Món" });
+  t.store.commit("root", revertItem(t.root(), items().find((x) => x.label === "Xoá cột")!)!);
+  assert.deepEqual(t.B("tb").content![0].content!.map((c) => c.id), ["c00", "c01"]);
+});
+
+test("sửa bảng qua nhiều lượt: hàng mới, đổi thứ tự hàng vẫn hiện trong danh sách", async () => {
+  const t = setup([table()]);
+  await t.run("m1", { op: "table.mark", table: "tb", column: "Giá", marks: { textAlign: "right" } });
+  await t.run("m1", { op: "table.add_row", table: "tb", cells: ["Trà đá", "5.000 ₫"] });
+  const names = () => t.groups().flatMap((g) => g.items.map((x) => `${x.place} · ${x.label}: ${x.after}`)).join("\n");
+  assert.match(names(), /^Cột Giá · Căn chữ: Phải/m);
+  assert.match(names(), /Thêm hàng: Trà đá/);
+  const s = setup([table()]);
+  await s.run("m1", { op: "table.sort", table: "tb", column: "Giá" });
+  assert.match(s.groups()[0].items.map((x) => x.label).join(), /Đổi thứ tự hàng/);
+  s.store.commit("root", revertItem(s.root(), s.groups()[0].items[0])!);
+  assert.deepEqual(s.B("tb").content!.map((r) => r.id), ["r0", "r1", "r2"]);
+});

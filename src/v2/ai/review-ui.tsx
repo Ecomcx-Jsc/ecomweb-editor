@@ -4,13 +4,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CONTENT_VERSION, type RichNode } from "@ecomcx/ecomweb-content";
 import { docFromBlocks } from "../core/model";
 import { useEditor } from "../context";
-import { findInspectorField, prefersReducedMotion, revealControl } from "./fx";
+import { renderPreview } from "../ui/block-live-preview";
+import { coverTop, findInspectorField, revealControl } from "./fx";
 import { shortLabel } from "./describe";
 import { reviewGroups, type ReviewGroup, type ReviewItem } from "./groups";
 import { blocksBefore, discardChange, discardGroup, discardItem, keepAll, keepGroup, pruneChanges, undoAll } from "./review";
-
-/** Giá trị cho người đọc: bỏ mã màu trong ngoặc (đã có ô màu mẫu). */
-const short = (s: string) => s.replace(/\s*\(#[0-9A-F]+\)$/i, "");
 
 /** Danh sách thay đổi AI đang chờ duyệt + các việc làm được với nó. Thanh trong khung chat và các dấu trên bài dùng chung. */
 export function useAiReview() {
@@ -103,7 +101,7 @@ export function AiReview() {
       raf = requestAnimationFrame(tick);
       const f = ui.canvasFrame?.getBoundingClientRect(), box = layer.current, doc = ui.canvasDoc, sc = doc?.scrollingElement;
       if (!f || !box || !sc) return;
-      box.style.transform = `translate3d(${f.left}px,${f.top}px,0)`; box.style.width = `${f.width}px`; box.style.height = `${f.height}px`;
+      box.style.transform = `translate3d(${f.left}px,${f.top}px,0)`; box.style.width = `${f.width}px`; box.style.height = `${Math.max(0, Math.min(f.bottom, coverTop()) - f.top)}px`; // tấm chat che đáy (điện thoại): không vẽ đè lên nó
       const marks: Array<{ el: HTMLElement; top: number; bottom: number }> = [];
       const total = Math.max(sc.scrollHeight, 1), h = f.height - 8;
       const rail = new Map(Array.from(box.querySelectorAll<HTMLElement>(".ecx-ai-mark"), (m) => [m.dataset.id, m] as const));
@@ -134,12 +132,13 @@ export function AiReview() {
       spots.forEach((s, i) => { const r = shown[i]; s.style.visibility = r ? "visible" : "hidden"; if (r) put(s, new DOMRect(r.left - 3, r.top - 3, r.width + 6, r.height + 6), f); });
       const p = pill.current, t = tag.current;
       if (whole && p && t) {
-        const on = whole.bottom > f.top && whole.top < f.bottom;
+        const seen = Math.min(f.bottom, coverTop()) - f.top; // phần nhìn thấy (trên tấm chat ở điện thoại)
+        const on = whole.bottom > f.top && whole.top < f.top + seen;
         p.style.visibility = t.style.visibility = on ? "visible" : "hidden";
         const x = Math.max(8, Math.min(whole.left - f.left - 3, f.width - p.offsetWidth - 20)), above = whole.top - f.top - p.offsetHeight - 10;
-        p.style.transform = `translate3d(${x}px,${above >= 6 ? above : Math.min(whole.bottom - f.top + 10, f.height - p.offsetHeight - 8)}px,0)`;
+        p.style.transform = `translate3d(${x}px,${above >= 6 ? above : Math.min(whole.bottom - f.top + 10, seen - p.offsetHeight - 8)}px,0)`;
         const under = whole.bottom - f.top + 8 + (above >= 6 ? 0 : p.offsetHeight + 8);
-        t.style.transform = `translate3d(${Math.max(8, Math.min(whole.left - f.left - 3, f.width - t.offsetWidth - 20))}px,${Math.min(under, f.height - t.offsetHeight - 6)}px,0)`;
+        t.style.transform = `translate3d(${Math.max(8, Math.min(whole.left - f.left - 3, f.width - t.offsetWidth - 20))}px,${Math.min(under, seen - t.offsetHeight - 6)}px,0)`;
       }
     };
     raf = requestAnimationFrame(tick);
@@ -153,7 +152,6 @@ export function AiReview() {
     if (!focus || !group || !targets.length) return;
     let live = true;
     const block = group.blockIds.length > 1 ? targets[0] : item?.blockIds[0] ?? targets[0];
-    ui.blockEl(targets[0])?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     void revealControl(ui, block, item?.key ?? "", item?.tab ?? "settings", true).then((f) => { if (live) setField(f); });
     return () => { live = false; };
   }, [focus?.group, focus?.item, targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -199,7 +197,7 @@ export function AiReview() {
   useEffect(() => { if (session) session.restore = (c) => void discardChange(full, session, c); }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!session || !groups.length) return null;
-  const was = item ? (item.before === "—" ? labels.aiReviewUnset : labels.aiReviewWas.replace("{v}", short(item.before))) : "";
+  const was = item ? (item.before === "—" ? labels.aiReviewUnset : labels.aiReviewWas.replace("{v}", item.before)) : "";
   const undo = () => (item && group ? review.discardItem(group, item) : group && review.discard(group));
   const only = groups.length === 1 ? groups[0] : null;
   return (
@@ -211,7 +209,7 @@ export function AiReview() {
         )))}
         {group && !review.showBefore && (<div key={`${focus!.group}:${focus!.item ?? ""}:${focus!.at}`}>
           {(item?.whole === false ? targets.slice(0, MAX_SPOTS) : [0]).map((_, i) => <span key={i} className={item?.whole === false ? "ecx-ai-spot" : "ecx-ai-spot is-one"} aria-hidden="true" />)}
-          <span ref={tag} className="ecx-ai-tag">{[item ? item.place || item.label : group.name, item ? was : group.kind === "insert" ? labels.aiReviewNew : ""].filter(Boolean).join(" · ")}</span>
+          <span ref={tag} className="ecx-ai-tag">{item ? <>{item.place && `${item.place} · `}{item.label}{!item.text && <>: {item.colors?.after && <i style={{ background: item.colors.after }} />}{item.after}</>} · {was}</> : [group.name, group.kind === "insert" ? labels.aiReviewNew : ""].filter(Boolean).join(" · ")}</span>
           <div ref={pill} className="ecx-ai-pill" role="group" aria-label={group.name}>
             <button type="button" data-act="prev" aria-label={labels.aiOpsPrev} onClick={() => review.go(-1)}><ChevronLeft aria-hidden="true" /></button>
             <span>{review.at + 1}/{review.total}</span>
@@ -221,7 +219,7 @@ export function AiReview() {
             {!item && <button type="button" data-act="keep" className="is-primary" onClick={() => review.keep(group)}>{labels.aiOpsKeep}</button>}
           </div>
         </div>)}
-        {review.showBefore && ui.renderPreview && <BeforeView label={labels.aiReviewBefore} back={labels.aiReviewBack} />}
+        {review.showBefore && <BeforeView label={labels.aiReviewBefore} back={labels.aiReviewBack} />}
       </div>
       {field && item && createPortal(
         <span className="ecx-ai-was" data-ecx-ai-ui="">{labels.aiReviewByAi} · {was}<button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); undo(); }}>{labels.aiReviewUndo}</button></span>, field)}
@@ -240,15 +238,27 @@ export function AiReview() {
 
 /** Bản trước khi AI sửa, vẽ bằng khung soạn chỉ xem phủ lên bài: bài đang mở không đổi gì. */
 function BeforeView({ label, back }: { label: string; back: string }) {
-  const { ui, store, registry } = useEditor();
+  const ctx = useEditor();
+  const { ui, store, registry } = ctx;
   const value = useMemo(() => {
     const docId = store.activeDocId;
     return { version: CONTENT_VERSION, blocks: [{ type: "richtext", data: docFromBlocks(ui.aiSession ? blocksBefore({ store, registry, ui }, ui.aiSession, docId) : []) as RichNode }] };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Mở ra đúng chỗ đang xem để so được ngay với bản mới
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const to = page.current?.querySelector("iframe")?.contentDocument?.scrollingElement, from = ui.canvasDoc?.scrollingElement;
+      if (++tries > 20 || !from) return window.clearInterval(timer);
+      if (to && to.scrollHeight > to.clientHeight + 1) { to.scrollTop = from.scrollTop; window.clearInterval(timer); }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [ui]);
   return (
     <div className="ecx-ai-before">
       <div className="ecx-ai-before-bar"><span>{label}</span><button type="button" onClick={() => ui.setAiShowBefore(false)}>{back}</button></div>
-      <div className="ecx-ai-before-page">{ui.renderPreview!(value)}</div>
+      <div className="ecx-ai-before-page" ref={page}>{renderPreview(ctx, value)}</div>
     </div>
   );
 }

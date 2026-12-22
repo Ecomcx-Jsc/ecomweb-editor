@@ -50,27 +50,52 @@ test("Hoàn tác tất cả trả cả 2 lượt; khối mới chỉ viền, kh�
   await expect.poll(() => texts(page)).toEqual(["Quán Mây", "Chào mừng bạn đến quán Mây, nơi có cà phê ngon nhất phố.", "Mở cửa 7h–22h mỗi ngày."]);
 });
 
-test("thẻ Trước/Sau: nhãn Inspector + ô màu, bấm dòng → mở tab Kiểu dáng và nháy đúng ô; Bỏ trả lại", async ({ page }) => {
+/** Khung sáng trên bài trùng khối (lệch ≤ 6px). */
+async function litOn(page: any, id: string) {
+  await expect.poll(() => page.evaluate((id: string) => {
+    const spot = document.querySelector(".ecx-ai-spot"), ui = (window as any).__ecx.ui ?? null;
+    const f = document.querySelector<HTMLIFrameElement>("iframe[data-ecx-canvas]")!, el = f.contentDocument!.querySelector(`[data-ecx-block="${id}"]`)!;
+    if (!spot || getComputedStyle(spot).visibility !== "visible") return ui ? 999 : 998;
+    const a = spot.getBoundingClientRect(), b = el.getBoundingClientRect(), o = f.getBoundingClientRect();
+    return Math.max(Math.abs(a.left - o.left - b.left), Math.abs(a.top - o.top - b.top), Math.abs(a.width - b.width) / 2, Math.abs(a.height - b.height) / 2);
+  }, id)).toBeLessThanOrEqual(6);
+}
+
+test("bấm một thay đổi: sáng đúng khối, mở đúng ô, ô sáng mãi kèm giá trị cũ; Trả lại chỉ trả ô đó", async ({ page }) => {
   await openDoc(page);
   const [, p1] = await ids(page);
-  expect(await run(page, [{ op: "block.set", id: p1, control: "Màu nền", value: "#F16351" }])).toBe(1);
-  await expect(page.locator(".ecx-ai-ring-label").first()).toContainText("Màu nền: — → đỏ");
-  await page.locator(".ecx-ai-mark").first().click();
-  const card = page.locator(".ecx-ai-card");
-  await expect(card).toBeVisible();
-  const row = card.locator("tbody tr").first();
-  await expect(row.locator("th")).toHaveText("Màu nền");
-  await expect(row).toContainText("đỏ (#F16351)");
-  await expect(row.locator(".ecx-ai-swatch")).toHaveCount(1);
-  await expect(card).not.toContainText("{");
-  const lit = page.evaluate(() => new Promise<string | null>((res) => { const t0 = performance.now(); const f = () => { const e = document.querySelector('.ecx-inspector [data-ecx-ai="hl"]'); if (e) res(e.getAttribute("data-ecx-key")); else if (performance.now() - t0 > 5000) res(null); else requestAnimationFrame(f); }; f(); }));
-  await row.click();
-  expect(await lit).toMatch(/color\.background|^color$/);
-  await card.locator("[data-act=discard]").click();
-  await expect.poll(() => page.evaluate((id) => JSON.stringify((window as any).__ecx.store.block(id).attrs.style ?? {}), p1)).not.toContain("F16351");
+  expect(await run(page, [{ op: "block.set", id: p1, control: "Màu nền", value: "#F16351" }, { op: "block.set", id: p1, control: "Căn chữ", value: "center" }])).toBe(2);
+  await page.locator(".ecx-ai-bar [data-act=walk]").click();
+  await litOn(page, p1);
+  await expect(page.locator(".ecx-ai-tag")).toContainText("Màu nền: đỏ (#F16351) · trước chưa đặt");
+  const field = page.locator(".ecx-inspector [data-ecx-ai-was]");
+  await expect(field).toHaveCount(1);
+  expect(await field.getAttribute("data-ecx-key")).toMatch(/color\.background|^color$/);
+  await page.waitForTimeout(2500);
+  await expect(field).toHaveCount(1);
+  await field.locator(".ecx-ai-was button").click();
+  const style = () => page.evaluate((id) => (window as any).__ecx.store.block(id).attrs.style ?? {}, p1);
+  await expect.poll(async () => JSON.stringify(await style())).not.toContain("F16351");
+  expect((await style()).textAlign).toBe("center");
+  await expect(page.locator(".ecx-ai-bar")).toBeVisible();
 });
 
-test("thanh dưới: một chỗ đổi → tóm tắt nhãn Inspector + giá trị tiếng Việt (không khoá thô), bấm mở thẻ, bấm dòng → đúng ô", async ({ page }) => {
+test("thay đổi ở cuối bài dài: bấm là cuộn tới tận nơi, khung sáng và nút hiện ngay", async ({ page }) => {
+  await openDoc(page);
+  await run(page, [{ op: "doc.write", mode: "append", markdown: Array.from({ length: 80 }, (_, i) => `Đoạn dài số ${i}.`).join("\n\n") }]);
+  await page.locator(".ecx-ai-bar [data-act=keep-all]").click();
+  const now = await ids(page), p1 = now[1], last = now.at(-1)!;
+  expect(await run(page, [{ op: "block.set", id: last, control: "Căn chữ", value: "center" }])).toBe(1);
+  await page.locator(".ecx-ai-bar [data-act=keep-all]").click();
+  expect(await run(page, [{ op: "block.set", id: p1, control: "Căn chữ", value: "center" }, { op: "block.set", id: last, control: "Màu nền", value: "#F16351" }])).toBe(2);
+  await page.locator(".ecx-ai-bar [data-act=walk]").click();
+  await litOn(page, p1);
+  await page.locator(".ecx-ai-pill [data-act=next]").click();
+  await litOn(page, last);
+  await expect(page.locator(".ecx-ai-pill")).toBeInViewport();
+});
+
+test("thanh dưới: một chỗ đổi → tóm tắt nhãn + giá trị tiếng Việt (không khoá thô), bấm → đúng ô; Esc thôi soi", async ({ page }) => {
   await openDoc(page);
   const [, p1] = await ids(page);
   expect(await run(page, [{ op: "block.set", id: p1, control: "Căn chữ", value: "center" }])).toBe(1);
@@ -78,10 +103,9 @@ test("thanh dưới: một chỗ đổi → tóm tắt nhãn Inspector + giá tr
   await expect(summary).toHaveText("Căn chữ: — → Giữa");
   await expect(page.locator(".ecx-ai-bar")).not.toContainText(/textAlign|center/);
   await summary.click();
-  const card = page.locator(".ecx-ai-card");
-  await expect(card).toBeVisible();
-  await expect(card.locator("tbody tr").first()).toContainText("Giữa");
-  const lit = page.evaluate(() => new Promise<string | null>((res) => { const t0 = performance.now(); const f = () => { const e = document.querySelector('.ecx-inspector [data-ecx-ai="hl"]'); if (e) res(e.getAttribute("data-ecx-key")); else if (performance.now() - t0 > 5000) res(null); else requestAnimationFrame(f); }; f(); }));
-  await card.locator("tbody tr").first().click();
-  expect(await lit).toMatch(/textAlign/);
+  await litOn(page, p1);
+  expect(await page.locator(".ecx-inspector [data-ecx-ai-was]").getAttribute("data-ecx-key")).toMatch(/textAlign/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".ecx-ai-spot")).toHaveCount(0);
+  await expect(page.locator(".ecx-ai-bar")).toBeVisible();
 });

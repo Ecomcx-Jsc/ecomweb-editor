@@ -153,7 +153,8 @@ function scrollerOf(el: HTMLElement): { node: Element; scale: number } {
   const scale = frame ? frame.getBoundingClientRect().width / (frame.offsetWidth || 1) || 1 : 1;
   for (let n: Element | null = el.parentElement; n && n !== doc.documentElement; n = n.parentElement) {
     const st = doc.defaultView!.getComputedStyle(n);
-    if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1) return { node: n, scale };
+    // Khung chỉ cuộn ngang (bảng rộng) cũng báo overflow-y: auto và thừa vài px chiều cao: không phải khung cuộn trang
+    if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 24) return { node: n, scale };
   }
   if (inner && inner.scrollHeight > inner.clientHeight + 1) return { node: inner, scale };
   for (let n: Element | null = frame?.parentElement ?? null; n; n = n.parentElement) {
@@ -182,7 +183,9 @@ async function scrollTo(el: HTMLElement, ui: EditorUi, id?: string) {
   else el.ownerDocument.documentElement.style.removeProperty("--ecx-ai-cover");
   if (covered) await frames(1);
   const { node, scale } = scrollerOf(el);
-  node.scrollBy({ top: delta / scale, behavior: prefersReducedMotion(win) ? "auto" : "smooth" });
+  // Ở rất xa: nhảy thẳng tới, cuộn êm qua cả bài dài vừa chậm vừa hay bị ngắt giữa chừng
+  const far = Math.abs(delta) > 1.5 * room;
+  node.scrollBy({ top: delta / scale, behavior: far || prefersReducedMotion(win) ? "instant" : "smooth" });
   let last = -1, stable = 0;
   for (let i = 0; i < 40 && stable < 3; i++) {
     await Promise.race([frames(), new Promise((res) => setTimeout(res, 50))]);
@@ -190,6 +193,9 @@ async function scrollTo(el: HTMLElement, ui: EditorUi, id?: string) {
     stable = Math.abs(now - last) < 0.5 ? stable + 1 : 0;
     last = now;
   }
+  // Cuộn hụt (bị ngắt, khung lồng nhau): trình duyệt tự đưa tới
+  const end = rect();
+  if (end.bottom < top || end.top > bottom) el.scrollIntoView({ block: covered ? "start" : "center", behavior: "instant" });
   ui.bump();
 }
 

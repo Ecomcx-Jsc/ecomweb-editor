@@ -110,7 +110,7 @@ const same = (a: unknown, b: unknown): boolean => {
 function revertedByUser(blocks: Parameters<typeof findBlock>[0], c: AiChange, here: NonNullable<ReturnType<typeof findBlock>>) {
   if (c.kind === "attrs" && c.before) {
     const cur = here.block;
-    return cur.type === c.before.type && same(cur.attrs, c.before.attrs) && (!c.keys.includes("text") || same(cur.inline, c.before.inline));
+    return cur.type === c.before.type && same(cur.attrs, c.before.attrs) && same(cur.inline, c.before.inline) && (!c.keys.includes("content") || same(cur.content, c.before.content));
   }
   if (c.kind === "move" && c.from) {
     const list = here.parent ? here.parent.content ?? [] : blocks;
