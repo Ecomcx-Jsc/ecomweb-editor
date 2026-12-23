@@ -895,9 +895,9 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       if (!op) { skip("thao tác không hợp lệ"); continue; }
       const blockSet = String(op.op) === "block.set";
       const command = op as unknown as Record<string, unknown>;
-      if (command.as !== undefined && (!["block.insert", "block.wrap"].includes(op.op) || !validCommandAlias(command.as)
+      if (command.as !== undefined && (!["block.insert", "block.wrap", "pattern.insert"].includes(op.op) || !validCommandAlias(command.as)
           || aliases.has(command.as) || store.locate(command.as))) {
-        skip("as cần một tên mới cho block.insert hoặc block.wrap", "invalid_value");
+        skip("as cần một tên mới cho block.insert, block.wrap hoặc pattern.insert", "invalid_value");
         continue;
       }
       if (Array.isArray(command.requiresAliases) && command.requiresAliases.some(alias => {

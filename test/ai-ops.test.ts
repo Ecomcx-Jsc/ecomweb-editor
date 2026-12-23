@@ -285,4 +285,7 @@ test("khối plugin lạ: chữ vào đúng ô, số vượt mức có báo, g�
   const before = ids(store).length;
   assert.equal((await runAiOps(ctx, [{ op: "pattern.insert", name: "la/the", to: "end" }])).applied, 1);
   assert.equal(ids(store).length, before + 1);
+  const named = await runAiOps(ctx, [{ op: "pattern.insert", name: "la/the", to: "end", as: "theMoi" }, { op: "text.set", id: "theMoi", text: "Đặt tên được" }]);
+  assert.equal(named.applied, 2);
+  assert.equal(blk(store, store.getState().docs.root.blocks.at(-1)!.id).attrs.tieu_de, "Đặt tên được");
 });
