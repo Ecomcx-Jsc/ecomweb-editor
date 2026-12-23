@@ -13,6 +13,7 @@ import {
   createChatMemory, regenerateTurn, retryReceipts, rewindTurn, sendTurn, type AiChatContext, type AiChatFailure, type AiChatSet, type AiChatState,
 } from "./turn";
 
+const noValues: BindingValues = { dynamic: {}, post: {}, meta: {} };
 const conversationKey = (key: string) => `${key}-conv`;
 const loadConversation = (key: string): number | null => { try { return Number(sessionStorage.getItem(conversationKey(key))) || null; } catch { return null; } };
 const loadMessages = (key: string): AiChatMessage[] => { try { return JSON.parse(sessionStorage.getItem(key) ?? "[]"); } catch { return []; } };
@@ -23,6 +24,9 @@ export interface UseAiChatOptions {
   /** false: người dùng chưa được dùng AI (lịch sử vẫn đọc được, không gửi gì đi). */
   enabled?: boolean;
   docId: string;
+  /** `false`: khung soạn đang không sửa được (chế độ mã, bài bị khoá), AI chỉ trả lời. Mặc định sửa được. */
+  canvas?: boolean;
+  /** Dữ liệu động cho AI đọc (tên website, trường của bài…). Không có thì vẫn sửa được. */
   blockValues?: BindingValues;
   blockStyles?: Record<string, Array<{ name: string }>>;
   wholePage?: boolean;
@@ -57,7 +61,7 @@ export function useAiChat<Extra extends object = object>(options: UseAiChatOptio
   }, []);
   const { messages, conversationId, text, busy, live, stage, progressLabel, step, guess, failed, asking } = state;
   const context = (): AiChatContext => ({
-    editor, port: () => enabledRef.current ? portRef.current : undefined, docId: options.docId, lang, blockValues: options.blockValues, blockStyles: options.blockStyles,
+    editor, port: () => enabledRef.current ? portRef.current : undefined, docId: options.docId, lang, blockValues: options.canvas === false ? undefined : options.blockValues ?? noValues, blockStyles: options.blockStyles,
     wholePage: options.wholePage, storage: sessionStorage, memory, set, onTurn: options.onTurn,
   });
 

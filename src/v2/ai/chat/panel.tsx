@@ -36,7 +36,7 @@ export interface AiChatComposerSlot<Extra extends object = object> {
   chat: AiChatController<Extra>;
 }
 
-export interface AiChatPanelProps<Extra extends object = object> extends Pick<UseAiChatOptions, "port" | "enabled" | "blockValues" | "blockStyles" | "captureLearning" | "onTurn"> {
+export interface AiChatPanelProps<Extra extends object = object> extends Pick<UseAiChatOptions, "port" | "enabled" | "canvas" | "blockValues" | "blockStyles" | "captureLearning" | "onTurn"> {
   /** Mặc định mở. */
   open?: boolean;
   onOpenChange?(open: boolean): void;
@@ -108,7 +108,7 @@ export function AiChatPanel<Extra extends object = object>(props: AiChatPanelPro
   const hasSelection = !!selectionLabel;
   const [wholePage, setWholePage] = useState(false);
   const chat = useAiChat<Extra>({
-    port, enabled, docId, wholePage, blockValues: props.blockValues, blockStyles: props.blockStyles,
+    port, enabled, docId, wholePage, canvas: props.canvas, blockValues: props.blockValues, blockStyles: props.blockStyles,
     captureLearning: props.captureLearning, onTurn: props.onTurn,
   });
   const { messages: msgs, text, setText, busy, live, stage, step, estimate, asking, plan, unfinished, status, send, stop, rewind, edit, regenerate } = chat;

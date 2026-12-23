@@ -40,7 +40,6 @@ export function ChatProbe({ noPort }: { noPort: boolean }) {
       {createPortal(<div ref={setReview} style={{ position: "fixed", right: 0, bottom: 0, width: "min(400px, 100%)", zIndex: 40 }} />, document.body)}
       {createPortal(
         <AiChatPanel port={noPort ? undefined : port} open={open} onOpenChange={setOpen} reviewMount={review} closable
-          blockValues={{ dynamic: {}, post: {}, meta: {} }}
           className="playground-chat" style={{ position: "fixed", right: 0, top: 52, bottom: 0, width: "min(400px, 100%)", zIndex: 50, borderLeft: "1px solid #e2e6ea" }} />,
         document.body)}
     </>

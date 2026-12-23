@@ -79,7 +79,7 @@ export const aiChat = {
   scope_blocks: "Selected: {count} blocks",
   scope_block: "Selected: {name}",
   scope_selection: "Selected section",
-  scope_page: "Whole page",
+  scope_page: "All content",
   message: "Message to AI",
   placeholder: "Ask AI to edit, e.g. make the intro shorter",
   busy_placeholder: "Message the AI next…",

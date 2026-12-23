@@ -80,7 +80,7 @@ export const aiChat = {
   scope_blocks: "Đang chọn: {count} khối",
   scope_block: "Đang chọn: {name}",
   scope_selection: "Phần đang chọn",
-  scope_page: "Cả trang",
+  scope_page: "Toàn bộ nội dung",
   message: "Tin nhắn cho AI",
   placeholder: "Nhờ AI sửa, vd: viết lại đoạn mở đầu ngắn gọn hơn",
   busy_placeholder: "Nhắn tiếp cho AI…",
