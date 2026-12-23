@@ -280,6 +280,8 @@ test("khối plugin lạ: chữ vào đúng ô, số vượt mức có báo, g�
   assert.equal(blk(store, id).attrs.tieu_de, "Mới");
   const wrong = await runAiOps(ctx, [{ op: "block.insert", type: "la/the", children: [{ type: "paragraph", text: "x" }], to: "end" }]);
   assert.match(wrong.skipped[0].reason, /không chứa khối con.*tieu_de/);
+  const cols = await runAiOps(ctx, [{ op: "block.insert", type: "columns", children: [{ type: "column", children: [{ type: "la/the" }] }, { type: "column", children: [{ type: "la/the" }] }], to: "end" }]);
+  assert.deepEqual(cols.results[0].warnings ?? [], []); // khối plugin tự vẽ nội dung: không phải cột trống
   const before = ids(store).length;
   assert.equal((await runAiOps(ctx, [{ op: "pattern.insert", name: "la/the", to: "end" }])).applied, 1);
   assert.equal(ids(store).length, before + 1);

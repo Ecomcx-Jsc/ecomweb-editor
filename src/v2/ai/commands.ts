@@ -1144,7 +1144,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       r.warnings = [...warnings, ...(r.warnings ?? [])];
       // Khối chứa (cột, nhóm, bảng, danh sách…) vừa thêm mà không có chữ / ảnh nào: báo lại, để câu trả lời không nói là đã có nội dung
       const made = r.ids[0] ? store.block(r.ids[0]) : null;
-      const filled = (b: BNode): boolean => !!textOfBlock(b).trim() || ["src", "url", "heading", "title", "summary", "label"].some((key) => typeof b.attrs[key] === "string" && String(b.attrs[key]).trim())
+      const filled = (b: BNode): boolean => !!textOfBlock(b).trim() || b.type.includes("/") && kindOf(b.type) !== "container" /* khối plugin tự vẽ nội dung */ || ["src", "url", "heading", "title", "summary", "label"].some((key) => typeof b.attrs[key] === "string" && String(b.attrs[key]).trim())
         || (b.content ?? []).some(filled);
       const empty = made && kindOf(made.type) === "container" && !filled(made);
       // Nói rõ từng cột đang chứa gì: AI thấy "3 đoạn văn" thì không báo nhầm là đã có danh sách
