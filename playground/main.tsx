@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChatProbe } from "./chat";
 import { createRoot } from "react-dom/client";
 import contentCss from "@ecomcx/ecomweb-content/style.css?url";
 import "../src/v2/editor.css";
@@ -275,5 +276,5 @@ createRoot(document.getElementById("root")!).render(
   <BlockEditor canvasFluid={params.has("fluid")} canvasHeader={params.has("title") ? <PlaygroundTitle /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
     onChange={() => { changes++; }}
     onSave={async (content) => { await new Promise((r) => setTimeout(r, 30)); saves.push({ kind: "root", ref: null, content }); }}
-    header={<><AiProbe /><strong style={{ padding: "0 8px" }}>Trang chủ</strong></>} />,
+    header={<><AiProbe />{params.get("aiChat") ? <ChatProbe noPort={params.get("aiChat") === "noport"} /> : null}<strong style={{ padding: "0 8px" }}>Trang chủ</strong></>} />,
 );

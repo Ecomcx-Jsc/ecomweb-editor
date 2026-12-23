@@ -63,3 +63,6 @@ export { batchReceiptResults } from "./ai/chat/safety";
 export type { DraftFields } from "./ai/chat/checkpoints";
 export { splitDots } from "./ai/chat/activity";
 export { chatText } from "./ai/chat/text";
+export { AiChatPanel, type AiChatPanelProps, type AiChatComposerSlot, type AiChatController } from "./ai/chat/panel";
+export { AiChatActions, type AiChatMessageAction } from "./ai/chat/actions";
+export type { AiChatTooltip } from "./ai/chat/review-dock";

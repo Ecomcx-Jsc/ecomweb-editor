@@ -1,0 +1,22 @@
+/** Thanh duyệt thay đổi của khung chat AI. */
+export const aiReview = {
+  count: "{count} khối đã đổi",
+  undo_all: "Trả lại hết",
+  keep_all: "Giữ tất cả",
+  finished: "Đã duyệt xong.",
+  all: "Tất cả",
+  latest: "Lần vừa rồi",
+  show_before: "Xem bản trước",
+  show_after: "Về bản mới",
+  undo_one: "Trả lại: {name}",
+  keep_one: "Giữ: {name}",
+  added: "mới thêm",
+  removed: "đã xoá",
+  moved: "đã đổi chỗ",
+  block_at: "Khối {at}/{total}",
+  previous: "Khối trước",
+  next: "Khối sau",
+  back: "Về danh sách",
+  unset: "chưa đặt",
+  to: "thành",
+};

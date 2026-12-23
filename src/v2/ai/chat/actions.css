@@ -1,0 +1,11 @@
+/* Hàng nút dưới tin nhắn (ai/chat/actions.tsx). editor.css nạp sẵn; khung chat ngoài trình soạn có thể nạp riêng file này. */
+.ecx-chat-actions { display: flex; align-items: center; gap: 2px; justify-content: flex-start; color: var(--ecx-ed-muted, #475561); }
+.ecx-chat-actions.is-user { justify-content: flex-end; }
+.ecx-chat-actions time { margin-left: 4px; font-size: 11px; color: var(--ecx-ed-faint, #5d6a75); }
+.ecx-chat-actions .ek-btn.ek-btn--icon.ek-btn--sm { flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ecx-ed-muted, #475561); }
+.ecx-chat-actions .ek-btn.ek-btn--icon.ek-btn--sm:hover:not(:disabled) { background: var(--ecx-ed-hover, #eceff2); color: var(--ecx-ed-fg, #0f1e29); }
+.ecx-chat-actions .ek-btn.ek-btn--icon.ek-btn--sm svg { width: 14px; height: 14px; }
+@media (hover: hover) {
+  .ecx-chat-actions.is-old { position: absolute; top: 100%; z-index: 10; margin-top: -4px; border-radius: 6px; background: var(--ecx-ed-panel, #fff); box-shadow: 0 1px 3px 0 rgb(0 0 0 / .1), 0 1px 2px -1px rgb(0 0 0 / .1); opacity: 0; pointer-events: none; transition: opacity .15s cubic-bezier(.4, 0, .2, 1); }
+  :is(.ecx-chat-msg, .ecx-chat-hover):hover > .ecx-chat-actions.is-old, .ecx-chat-actions.is-old:focus-within { opacity: 1; pointer-events: auto; }
+}

@@ -2,6 +2,7 @@ import type { vi } from "../vi";
 import { v2 } from "./v2";
 import { legacy } from "./legacy";
 import { aiChat } from "./ai-chat";
+import { aiReview } from "./ai-review";
 import { attrs } from "./attrs";
 import { bindings } from "./bindings";
 import { blockDesc } from "./block-desc";
@@ -26,4 +27,4 @@ import { palette } from "./palette";
 import { patternOverrides } from "./pattern-overrides";
 
 /** Tiếng Anh: đủ khoá như vi/ (thiếu khoá là lỗi biên dịch) và là ngôn ngữ dự phòng của mọi ngôn ngữ khác. */
-export const en: typeof vi = { aiChat, patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette };
+export const en: typeof vi = { aiChat, aiReview, patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette };

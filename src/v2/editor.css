@@ -3,7 +3,8 @@
  * ứng dụng nhúng đặt lại trên .ecx-editor (vd admin CMS map sang --app-* để sáng/tối đồng nhất với phần còn lại).
  * Khung soạn (iframe) lấy --ecx-ed-accent / --ecx-ed-brand từ đây cho viền chọn — CSS riêng ở canvas-css.ts.
  */
-:where(.ecx-editor) {
+@import "./ai/chat/actions.css";
+:where(.ecx-editor), :where(.ecx-chat-scope:not(.ecx-editor .ecx-chat-scope)) {
   /* :where → độ ưu tiên 0: ứng dụng ghi đè được dù CSS này nạp sau. Mặc định = bộ màu ECOMCX (navy + coral). */
   --ecx-ed-bg: #f3f4f6; --ecx-ed-panel: #fff; --ecx-ed-subtle: #f5f6f8; --ecx-ed-hover: #eceff2; --ecx-ed-active: #e6eef3;
   --ecx-ed-line: #e2e6ea; --ecx-ed-line-strong: #c9d0d7; --ecx-ed-fg: #0f1e29; --ecx-ed-muted: #475561; --ecx-ed-faint: #5d6a75;
@@ -898,3 +899,124 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-ai-bar button.ecx-ai-bar-summary { background: transparent; border-color: transparent; color: #d0dbe5; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline dotted; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .ecx-ai-bar, .ecx-ai-pause, .ecx-ai-follow, .ecx-ai-mark, .ecx-ai-chip, .ecx-ai-plus::after { animation: none; } .ecx-ai-cursor, .ecx-ai-cursor svg { transition: none; } }
 
+/* ---- Khung chat AI (ai/chat/panel.tsx). Lớp bố cục gốc để trống cho nơi dùng đặt (className). ---- */
+.ecx-chat { display: flex; flex-direction: column; min-height: 0; color: var(--ecx-ed-fg); font-family: var(--ecx-ed-font); -webkit-font-smoothing: antialiased; }
+/* Cỡ chữ, giãn dòng: theo chỗ đặt khung (cột bên của trình soạn hoặc trang của ứng dụng) */
+:where(.ecx-chat) { background: var(--ecx-ed-panel); }
+.ecx-chat--fill { flex: 1; height: 100%; }
+/* Không reset theo thẻ: phần nơi dùng cắm vào (Markdown, nguồn, ô soạn) giữ nguyên CSS của nó — CSS này không nằm trong @layer nên sẽ đè lên */
+.ecx-chat-scope, .ecx-chat-scope *, .ecx-chat-scope *::before, .ecx-chat-scope *::after { box-sizing: border-box; }
+:is(.ecx-chat-intro, .ecx-chat-files, .ecx-chat-issues ul, .ecx-chat-plan) { margin: 0; padding: 0; list-style: none; }
+.ecx-chat-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.ecx-chat-grow { flex: 1; }
+.ecx-chat-muted { color: var(--ecx-ed-muted); }
+.ecx-chat-nowrap { white-space: nowrap; }
+.ecx-chat-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ecx-chat-clamp1, .ecx-chat-clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.ecx-chat-clamp2 { -webkit-line-clamp: 2; }
+
+/* Nút của kit, cỡ và màu như bộ nút của khung chat */
+.ecx-chat-scope .ek-btn { min-height: 0; height: 28px; padding: 0 8px; gap: 6px; border: 1px solid var(--ecx-ed-line-strong); border-radius: 6px; font: 500 12px/16px var(--ecx-ed-font); flex: none;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 120ms cubic-bezier(.22, 1, .36, 1); }
+.ecx-chat-scope .ek-btn:active:not(:disabled) { transform: scale(.97); }
+.ecx-chat-scope .ek-btn.ek-btn--ghost { border: 0; background: transparent; color: var(--ecx-ed-muted); }
+.ecx-chat-scope .ek-btn.ek-btn--ghost:hover:not(:disabled) { background: var(--ecx-ed-hover); color: var(--ecx-ed-fg); }
+.ecx-chat-scope .ek-btn.ek-btn--primary { border: 0; }
+.ecx-chat-scope .ek-btn.ek-btn--icon { width: 28px; padding: 0; }
+.ecx-chat-scope .ek-btn.ek-btn--icon.ek-btn--sm { width: 24px; height: 24px; }
+.ecx-chat-scope .ek-btn.ek-btn--icon:disabled { opacity: .4; }
+.ecx-chat-scope .ek-btn svg { width: 14px; height: 14px; }
+.ecx-chat-scope .ek-btn.ek-btn--icon:not(.ek-btn--sm) svg { width: 16px; height: 16px; }
+.ecx-chat-scope :focus-visible { outline: 2px solid var(--ecx-ed-accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .ecx-chat-scope .ek-btn:active:not(:disabled) { transform: none; } }
+
+.ecx-chat-head { box-sizing: border-box; display: flex; flex: none; align-items: center; gap: 8px; height: 48px; padding: 0 12px; border-bottom: 1px solid var(--ecx-ed-line); }
+.ecx-chat-head-icon { display: flex; color: var(--ecx-ed-accent); }
+.ecx-chat-head-icon svg { width: 16px; height: 16px; }
+.ecx-chat-head h2 { margin: 0; padding: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: inherit; font-weight: 600; letter-spacing: normal; color: inherit; }
+.ecx-chat-list { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 12px; }
+.ecx-chat-list > * { flex: none; }
+.ecx-chat-intro { font-size: 13px; color: var(--ecx-ed-muted); }
+.ecx-chat-msg { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.ecx-chat-msg.is-user { align-items: flex-end; }
+.ecx-chat-bubble { padding: 8px 12px; border-radius: 8px; background: var(--ecx-ed-subtle); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ecx-chat-msg.is-user > .ecx-chat-bubble { max-width: 85%; background: color-mix(in oklab, var(--ecx-ed-accent) 10%, transparent); }
+.ecx-chat-files { margin-bottom: 6px; font-size: 12px; line-height: 16px; }
+.ecx-chat-issues { font-size: 12px; line-height: 16px; color: var(--ecx-ed-muted); }
+.ecx-chat-issues summary { cursor: pointer; }
+.ecx-chat-scope .ecx-chat-issues ul { margin-top: 4px; padding-left: 16px; list-style: disc; }
+.ecx-chat-issues li { margin: 0; padding: 0; }
+.ecx-chat-issues li + li { padding-top: 2px; }
+
+.ecx-chat-status { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 13px; color: var(--ecx-ed-muted); }
+.ecx-chat-spin { width: 16px; height: 16px; flex: none; color: var(--ecx-ed-muted); animation: ecx-chat-spin 1s linear infinite; }
+@keyframes ecx-chat-spin { to { transform: rotate(360deg); } }
+.ecx-chat-status-text { animation: ecx-chat-fade .2s cubic-bezier(.22, 1, .36, 1); }
+@keyframes ecx-chat-fade { from { opacity: 0; } to { opacity: 1; } }
+.ecx-chat-dots i { font-style: normal; animation: ecx-chat-dot 1.2s infinite both; }
+.ecx-chat-dots i:nth-child(2) { animation-delay: .2s; }
+.ecx-chat-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes ecx-chat-dot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ecx-chat-spin, .ecx-chat-status-text, .ecx-chat-dots i { animation: none; } }
+
+.ecx-chat-scope.ecx-chat-plan { margin: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 8px; background: var(--ecx-ed-subtle); font-size: 13px; }
+.ecx-chat-plan li { display: flex; gap: 8px; margin: 0; padding: 0; }
+.ecx-chat-plan li.is-todo { color: var(--ecx-ed-muted); }
+.ecx-chat-plan-mark { display: grid; flex: none; place-items: center; width: 16px; height: 16px; margin-top: 2px; border: 1px solid var(--ecx-ed-line-strong); border-radius: 999px; font-size: 10px; }
+.ecx-chat-plan li.is-done .ecx-chat-plan-mark { border-color: var(--ecx-ed-accent); background: var(--ecx-ed-accent); color: var(--ecx-ed-accent-fg); }
+.ecx-chat-plan li.is-now .ecx-chat-plan-mark { border-color: var(--ecx-ed-brand); color: var(--ecx-ed-brand); }
+.ecx-chat-plan-mark svg { width: 12px; height: 12px; }
+.ecx-chat-plan-body { min-width: 0; }
+.ecx-chat-plan-status { display: block; font-size: 12px; line-height: 16px; color: var(--ecx-ed-muted); }
+
+.ecx-chat-failed { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--ecx-ed-brand); border-radius: 8px; background: color-mix(in oklab, var(--ecx-ed-brand) 10%, transparent); font-size: 13px; }
+
+.ecx-chat-failed > span { flex: 1; min-width: 0; color: var(--ecx-ed-muted); }
+
+.ecx-chat-finished { display: flex; flex: none; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--ecx-ed-line); font-size: 13px; color: var(--ecx-ed-muted); }
+p.ecx-chat-finished { margin: 0; }
+.ecx-chat-finished svg { width: 16px; height: 16px; }
+.ecx-chat-review { flex: none; border-top: 1px solid var(--ecx-ed-line); }
+.ecx-chat-review-open { border-bottom: 1px solid var(--ecx-ed-line); }
+.ecx-chat-review-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px 0; }
+.ecx-chat-review-head .ek-btn[aria-pressed="true"]:not(.is-quiet), .ecx-chat-review-head .ek-btn[aria-pressed="true"]:not(.is-quiet):hover { background: var(--ecx-ed-accent-soft); color: var(--ecx-ed-accent); }
+.ecx-chat-review-head .ek-btn.is-quiet[aria-pressed="true"] { background: transparent; color: var(--ecx-ed-muted); }
+.ecx-chat-review-list { display: flex; flex-direction: column; gap: 2px; max-height: min(38vh, 320px); overflow-y: auto; padding: 8px; }
+.ecx-chat-review-group { flex: none; padding: 4px; border: 1px solid transparent; border-radius: 8px; }
+.ecx-chat-review-group.is-active { border-color: var(--ecx-ed-line); background: color-mix(in oklab, var(--ecx-ed-subtle) 60%, transparent); }
+.ecx-chat-review-row { display: flex; align-items: center; gap: 2px; }
+.ecx-chat-review-name, .ecx-chat-review-item { margin: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.ecx-chat-review-name { display: flex; flex: 1; align-items: center; min-width: 0; padding: 4px 8px; font-size: 13px; line-height: inherit; font-weight: 600; }
+.ecx-chat-review-name:hover, .ecx-chat-review-item:hover { background: var(--ecx-ed-subtle); }
+.ecx-chat-review-dot { display: inline-block; flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 999px; background: var(--ecx-ed-brand); }
+.ecx-chat-review-dot.is-old { opacity: .4; }
+.ecx-chat-review-kind { flex: none; font-weight: 400; white-space: pre; color: var(--ecx-ed-muted); }
+.ecx-chat-review-item { display: block; width: 100%; padding: 4px 8px; font-size: 12.5px; line-height: 1.375; }
+.ecx-chat-review-item[aria-current="true"] { background: color-mix(in oklab, var(--ecx-ed-brand) 10%, transparent); font-weight: 500; }
+.ecx-chat-review-item s { color: var(--ecx-ed-muted); }
+.ecx-chat-review-item b { font-weight: 600; }
+.ecx-chat-place { font-weight: 500; }
+.ecx-chat-swatch { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border: 1px solid var(--ecx-ed-line); border-radius: 3px; vertical-align: -2px; }
+.ecx-chat-review-nav { display: flex; align-items: center; gap: 4px; padding: 0 4px; font-size: 12.5px; color: var(--ecx-ed-muted); }
+.ecx-chat-review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: color-mix(in oklab, var(--ecx-ed-brand) 10%, transparent); }
+.ecx-chat-scope .ek-btn.ecx-chat-review-toggle { font-weight: 600; }
+.ecx-chat-scope .ek-btn svg.ecx-chat-chevron { width: 16px; height: 16px; transition: transform .15s; }
+.ecx-chat-chevron.is-closed { transform: rotate(180deg); }
+
+.ecx-chat-compose { flex: none; padding: 12px; border-top: 1px solid var(--ecx-ed-line); }
+@media (width < 64rem) {
+  .ecx-chat-review-list { max-height: 22vh; }
+  .ecx-chat:has([data-ai-review-group]) .ecx-chat-compose { display: none; }
+}
+
+/* Ô soạn mặc định: khung bo tròn tự vẽ viền focus, ô chữ bên trong không có khung vuông */
+.ecx-chat-composer { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.ecx-chat-input { display: flex; align-items: flex-end; gap: 6px; margin: 0; padding: 10px 10px 8px; border: 1px solid var(--ecx-ed-line-strong); border-radius: 14px; background: var(--ecx-ed-panel); }
+.ecx-chat-input:focus-within { border-color: var(--ecx-ed-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ecx-ed-accent) 15%, transparent); }
+.ecx-chat-input textarea { flex: 1; min-width: 0; max-height: 180px; margin: 0; padding: 2px 4px; border: 0; background: transparent; color: inherit; font: 14px/1.45 var(--ecx-ed-font); resize: none; field-sizing: content; }
+.ecx-chat-scope .ecx-chat-input textarea:focus-visible, .ecx-chat-input textarea:focus { outline: none; }
+.ecx-chat-scope .ek-btn.ecx-chat-send, .ecx-chat-scope .ek-btn.ecx-chat-stop { width: 32px; height: 32px; border-radius: 9px; }
+.ecx-chat-scope .ek-btn.ecx-chat-send, .ecx-chat-scope .ek-btn.ecx-chat-send:hover:not(:disabled) { background: var(--ecx-ed-brand); color: var(--ecx-ed-accent-fg); }
+.ecx-chat-scope .ek-btn.ecx-chat-send:disabled { background: var(--ecx-ed-line-strong); color: var(--ecx-ed-panel); opacity: 1; }
+.ecx-chat-scope .ek-btn.ecx-chat-stop, .ecx-chat-scope .ek-btn.ecx-chat-stop:hover:not(:disabled) { background: var(--ecx-ed-fg); color: var(--ecx-ed-panel); }
+.ecx-chat-scope .ek-btn.ecx-chat-scope-button { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

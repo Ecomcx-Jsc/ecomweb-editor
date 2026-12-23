@@ -378,6 +378,12 @@ export async function sendTurn(ctx: AiChatContext, current: Pick<AiChatState, "m
   }
 }
 
+/** "Trả lời lại" tin thứ `i`: quay lại tin người dùng ngay trước, rồi gửi lại với lịch sử và mã hội thoại SAU khi quay lại (`current` đọc mỗi lần). */
+export async function regenerateTurn(ctx: AiChatContext, current: () => Pick<AiChatState, "messages" | "conversationId" | "busy">, i: number) {
+  const original = current().messages[i - 1]?.text;
+  if (original && await rewindTurn(ctx, current(), i - 1)) await sendTurn(ctx, current(), original);
+}
+
 /** Hoàn tác từ tin thứ `i`: gỡ đúng thay đổi của chính tin được bấm và các tin sau nó, rồi ẩn chúng. */
 export async function rewindTurn(ctx: AiChatContext, current: Pick<AiChatState, "messages" | "conversationId" | "busy">, i: number) {
   const port = ctx.port();

@@ -21,7 +21,9 @@
     "./v2": "./src/v2/index.ts",
     "./v2/style.css": "./src/v2/editor.css",
     "./rich": "./src/rich/index.ts",
-    "./kit": "./src/kit/index.tsx"
+    "./kit": "./src/kit/index.tsx",
+    "./chat-actions": "./src/v2/ai/chat/actions.tsx",
+    "./chat-actions.css": "./src/v2/ai/chat/actions.css"
   },
   "files": [
     "src",
