@@ -390,7 +390,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-ph-skip:hover { color: var(--ecx-ui); }
 /* Ô gõ của plugin / icon list: kế thừa phông + cỡ chữ của chỗ đặt ô */
 .ecx-ph-text { box-sizing: border-box; width: 100%; min-width: 4em; margin: 0; padding: 0 0 1px; border: 0; border-bottom: 1px dashed color-mix(in srgb, currentColor 35%, transparent); border-radius: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit; resize: vertical; outline: none; field-sizing: content; }
-.ecx-icon-list .ecx-ph-text { height: 1lh; padding-bottom: 0; } /* hàng danh sách cao bằng dòng chữ ngoài website */
+.ecx-icon-list .ecx-ph-text { display: block; height: 1lh; padding: 1px 0 0; } /* hàng danh sách cao bằng dòng chữ ngoài website; block: ô inline canh baseline làm hộp dòng cao thêm (WebKit, Firefox) */
 .ecx-ph-text::placeholder { color: inherit; opacity: .85; }
 .ecx-ph-text:focus { border-bottom-color: var(--ecx-ui); }
 .ecx-ph-field .ecx-ph-text.ek-input { border: 1px solid #c9d0d7; border-radius: 6px; padding: 6px 8px; height: auto; min-height: 36px; background: #fff; color: #1f2d38; font: 14px/1.4 var(--ecx-ui-font); }
