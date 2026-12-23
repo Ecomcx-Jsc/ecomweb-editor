@@ -1,5 +1,5 @@
 import type { BNode } from "../core/model";
-import { kindOf } from "../core/model";
+import { inlineNodeText, kindOf } from "../core/model";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { aiControls, aiStyleFields, mainTextKey } from "./commands";
@@ -16,7 +16,7 @@ export interface OutlineOptions { lang?: string; selection?: string[]; message?:
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
 const plain = (b: BNode): string => {
-  if (b.inline) return b.inline.map((c) => (c.type === "text" ? c.text ?? "" : c.type === "hardBreak" ? " " : "")).join("");
+  if (b.inline) return b.inline.map((c) => inlineNodeText(c, " ")).join("");
   if (typeof b.attrs.text === "string") return b.attrs.text;
   return (b.content ?? []).map(plain).filter(Boolean).join(" ");
 };
@@ -24,7 +24,7 @@ const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim();
 const q = (s: string) => JSON.stringify(s);
 /** Chữ kèm định dạng, viết như Markdown mà lệnh sửa chữ nhận. */
 const marked = (inline: NonNullable<BNode["inline"]>): string => inline.map((n) => (n.marks ?? []).reduce((text, m) =>
-  m.type === "link" ? `[${text}](${m.attrs?.href ?? ""})` : m.type === "bold" ? `**${text}**` : m.type === "italic" ? `*${text}*` : m.type === "strike" ? `~~${text}~~` : text, n.type === "text" ? n.text ?? "" : " ")).join("");
+  m.type === "link" ? `[${text}](${m.attrs?.href ?? ""})` : m.type === "bold" ? `**${text}**` : m.type === "italic" ? `*${text}*` : m.type === "strike" ? `~~${text}~~` : text, inlineNodeText(n, " ") || " ")).join("");
 const LISTS = new Set(["bulletList", "orderedList"]);
 /** Màu đang có ở từng ô của dòng ("{text #e53935 | -; bg #000000}"): AI đối chiếu bài thật, không dựa vào lời của lệnh cũ. */
 function rowLook(row: BNode): string {
@@ -66,12 +66,13 @@ function flatStyle(o: unknown, prefix = "", out: Array<[string, unknown]> = []):
 
 export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts: OutlineOptions = {}): string {
   const lang = opts.lang ?? "vi";
+  const role = (b: BNode) => registry.roleOf(b.type);
   const doc = store.getState().docs[store.activeDocId];
   const selected = new Set(opts.selection ?? []);
   const msg = fold(opts.message ?? "");
   const lines: string[] = [];
   const paragraphCount = (nodes: BNode[]): number => nodes.reduce((count, node) =>
-    count + Number(node.type === "paragraph") + paragraphCount(node.content ?? []), 0);
+    count + Number(role(node) === "paragraph") + paragraphCount(node.content ?? []), 0);
   const detail: BNode[] = [];
   // Cụm người dùng trích ('…', "…", “…”): khối có cụm đó nằm ngoài phần cắt ngắn vẫn hiện đoạn quanh cụm, để AI không tưởng là không có
   const quoted = [...(opts.message ?? "").matchAll(/['"“‘]([^'"”’]{2,80})['"”’]/g)].map((m) => m[1].trim().toLowerCase()).filter(Boolean);
@@ -89,12 +90,12 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     const names = [b.type, t?.title ?? ""].map(fold).filter((x) => x.length > 2);
     // "khối 2 cột" = cả hàng cột, không phải từng cột con
     const manyCols = /\b(\d+|hai|ba|bon|nhieu) cot\b|\bcolumns\b/.test(msg);
-    if (b.type === "columns" && manyCols) return true;
-    if (b.type === "column" && manyCols) return false;
+    if (role(b) === "columns" && manyCols) return true;
+    if (role(b) === "column" && manyCols) return false;
     // Khớp theo ranh giới từ: "thanh" không phải "ảnh", "cotton" không phải "cột"
     const said = (n: string) => new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(msg);
     return names.some(said) || (b.type === "table" && /\bbang\b|\btable\b/.test(msg)) || (LISTS.has(b.type) && /danh sach|\blist\b|muc\b/.test(msg))
-      || (b.type === "buttons" && /\bnut\b|button/.test(msg)) || (b.type === "image" && /\banh\b|hinh|image/.test(msg)) || (b.type === "heading" && /tieu de|heading/.test(msg));
+      || (role(b) === "buttons" && /\bnut\b|button/.test(msg)) || (role(b) === "image" && /\banh\b|hinh|image/.test(msg)) || (role(b) === "heading" && /tieu de|heading/.test(msg));
   };
   const typeCount = new Map<string, number>();
   const consider = (b: BNode, inSelection: boolean) => {
@@ -153,18 +154,18 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
         continue;
       }
       const t = registry.get(b.type);
-      const siblings = parent?.type === "columns" && b.type === "column" ? parent.content?.length ?? 0 : 0;
+      const siblings = parent && role(parent) === "columns" && role(b) === "column" ? parent.content?.length ?? 0 : 0;
       const side = siblings < 2 ? "" : index === 0 ? (lang === "en" ? "left" : "trái")
         : index === siblings - 1 ? (lang === "en" ? "right" : "phải")
         : siblings % 2 && index === Math.floor(siblings / 2) ? (lang === "en" ? "middle" : "giữa") : "";
-      const extra = b.type === "heading" ? `(h${b.attrs.level ?? 2})` : siblings
+      const extra = role(b) === "heading" ? `(h${b.attrs.level ?? 2})` : siblings
         ? lang === "en" ? ` (${side ? side + " column" : "column " + (index + 1)} of row ${parent!.id})`
           : ` (${side ? "cột " + side : "cột " + (index + 1)} của hàng ${parent!.id})`
         : "";
       let text = "";
       if (kindOf(b.type) === "text") text = ` ${q(shown(plain(b), selected.has(b.id) ? 300 : 90))}`;
-      else if (b.type === "button") text = ` ${q(cut(String(b.attrs.text ?? ""), 60))}${b.attrs.href ? ` → ${b.attrs.href}` : ""}`;
-      else if (b.type === "image") text = ` ${String(b.attrs.src ?? "").split("/").pop() ?? ""}${b.attrs.alt ? ` alt=${q(cut(String(b.attrs.alt), 60))}` : ""}`;
+      else if (role(b) === "button") text = ` ${q(cut(String(b.attrs.text ?? ""), 60))}${b.attrs.href ? ` → ${b.attrs.href}` : ""}`;
+      else if (role(b) === "image") text = ` ${String(b.attrs.src ?? "").split("/").pop() ?? ""}${b.attrs.alt ? ` alt=${q(cut(String(b.attrs.alt), 60))}` : ""}`;
       else if (kindOf(b.type) === "atom" && !t) text = " (plugin block)";
       else if (kindOf(b.type) === "atom") { const s = [mainTextKey(registry, b.type), "title", "text", "heading", "label", "summary"].map((k) => k && b.attrs[k]).find((v) => typeof v === "string" && v); if (s) text = ` ${q(cut(String(s), 60))}`; }
       else if (b.type === "details" && b.attrs.summary) text = ` ${q(cut(String(b.attrs.summary), 60))}`;

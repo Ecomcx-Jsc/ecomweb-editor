@@ -20,7 +20,7 @@ export { EditorContext, EditorUi, useEditor, useEditorState, useUiTick, useDocSc
 export { EditorStore, type DocRecord, type EditorState, type EditingMode, type Selection, type Caret } from "./core/store";
 export { BlockTypeRegistry, type BlockType, type BlockEditProps, type BlockProps, type BlockVariation, type BlockTransform, type BlockCategory } from "./core/registry";
 export { registerCoreBlocks, coreBlockTypes } from "./blocks";
-export { blocksFromDoc, docFromBlocks, fromRich, toRich, makeBlock, cloneBlock, newId, kindOf, setBlockKind, setInlineType, inlineText, type BNode, type BlockKind } from "./core/model";
+export { blocksFromDoc, docFromBlocks, fromRich, toRich, makeBlock, cloneBlock, newId, kindOf, setBlockKind, setInlineType, inlineText, inlineNodeText, type BNode, type BlockKind } from "./core/model";
 export { findBlock, flatten, mapBlock, insertBlocks, removeBlocks, moveBlocks } from "./core/ops";
 export { canContain, fixTree, setStructureRule, type StructureRule } from "./core/structure";
 export { htmlToRich, textToRich, richToHtml, BLOCKS_MIME } from "./core/clipboard";

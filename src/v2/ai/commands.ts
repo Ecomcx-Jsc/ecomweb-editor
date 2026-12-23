@@ -1,5 +1,5 @@
 import { colorCss, DEVICES, deviceValue, isSafeUrl, resolveIcon, sizedImage, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
-import { kindOf, makeBlock, type BNode } from "../core/model";
+import { inlineNodeText, kindOf, makeBlock, type BNode } from "../core/model";
 import { patternBlocks, registeredPatterns } from "../core/patterns";
 import { blockActionsFor } from "../../shared/panel-store";
 import { flatten, mapBlock } from "../core/ops";
@@ -15,7 +15,6 @@ import { DEVICE_WORDS, GRADIENT_RE, fold as foldText, isClear, isObjLike, normal
 import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
-import { inlineNodes } from "../core/markdown";
 import { ownCssProps } from "./effective";
 import { marksAt } from "./groups";
 import { columnWidth, isColorValue } from "./values";
@@ -84,7 +83,7 @@ export interface CommandApplied { ids: string[]; kind: "insert" | "move" | "attr
 
 export const textOfBlock = (b: BNode | undefined): string => {
   if (!b) return "";
-  if (b.inline) return b.inline.map((c) => (c.type === "text" ? c.text ?? "" : c.type === "hardBreak" ? " " : "")).join("");
+  if (b.inline) return b.inline.map((c) => inlineNodeText(c, " ")).join("");
   if (typeof b.attrs.text === "string") return b.attrs.text;
   return (b.content ?? []).map(textOfBlock).filter(Boolean).join(" ");
 };
@@ -155,7 +154,8 @@ export function markdownSpecs(md: string): any[] {
 const PROSE = new Set(["paragraph", "heading", "bulletList", "orderedList", "quote", "blockquote", "listItem"]);
 
 /** Select a snapshot in document order (or preserve the order of explicit IDs). */
-export function blockSetTargets(o: Record<string, unknown>, roots: BNode[]): string[] {
+export function blockSetTargets(o: Record<string, unknown>, roots: BNode[], registry?: BlockTypeRegistry): string[] {
+  const is = (row: BNode, type: unknown) => row.type === type || registry?.roleOf(row.type) === type;
   const selectors = ["id", "ids", "range", "all"].filter((key) => Object.hasOwn(o, key));
   if (selectors.length !== 1) throw new Error("block.set requires exactly one of id, ids, range or all");
   if ("id" in o || "ids" in o) {
@@ -167,13 +167,13 @@ export function blockSetTargets(o: Record<string, unknown>, roots: BNode[]): str
   const rows: BNode[] = [];
   const walk = (nodes: BNode[]) => { for (const node of nodes) { rows.push(node); if (node.content) walk(node.content); } };
   walk(roots);
-  if (typeof o.all === "string" && o.all) return rows.filter((row) => row.type === o.all).map((row) => row.id);
+  if (typeof o.all === "string" && o.all) return rows.filter((row) => is(row, o.all)).map((row) => row.id);
   const range = o.range as { from?: unknown; to?: unknown; type?: unknown } | undefined;
   const start = rows.findIndex((row) => row.id === range?.from);
   const end = rows.findIndex((row) => row.id === range?.to);
   if (start < 0 || end < start || (range?.type !== undefined && typeof range.type !== "string"))
     throw new Error("block.set requires range endpoints in document order");
-  return rows.slice(start, end + 1).filter((row) => range?.type === undefined || row.type === range.type).map((row) => row.id);
+  return rows.slice(start, end + 1).filter((row) => range?.type === undefined || is(row, range.type)).map((row) => row.id);
 }
 
 function blockSetValues(o: Record<string, unknown>, count: number): unknown[] {
@@ -244,13 +244,15 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   /** Vỏ tự bọc trong đợt lệnh này. */
   const shells = new Set<string>();
   const ONLY_CHILD: Record<string, string> = { accordion: "details", tabs: "tab", columns: "column", bulletList: "listItem", orderedList: "listItem", buttons: "button", table: "tableRow" };
+  const roleOf = (b: BNode | null | undefined): string | undefined => b ? registry.roleOf(b.type) : undefined;
   const typeName = (raw: unknown, parent?: string): string => {
     const s = str(raw).trim();
-    if (registry.get(s)) return s;
+    if (registry.get(registry.typeFor(s))) return registry.typeFor(s);
     const f = fold(s);
     const hit = registry.all().find((t) => fold(t.name) === f || fold(t.title ?? "") === f);
     // "accordionItem", "faq_item", "tabPanel"…: khối chứa chỉ nhận đúng một loại con thì tên lạ chính là loại đó
-    if (!hit && parent && ONLY_CHILD[parent] && registry.get(ONLY_CHILD[parent])) return ONLY_CHILD[parent];
+    const only = !hit && parent ? registry.typeFor(ONLY_CHILD[parent] ?? "") : "";
+    if (registry.get(only)) return only;
     return hit ? hit.name : err(`không có loại khối “${s}”`);
   };
 
@@ -304,46 +306,47 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const parsed = markdownSpecs(o);
         if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, path, parent, inserting);
       }
-      return { type: "paragraph", text: o };
+      return { type: registry.typeFor("paragraph"), text: o };
     }
     if (!isObjLike(o)) return err(`${path}: cần mô tả khối`);
     if (typeof o.id === "string" && o.type === undefined && Object.keys(o).length === 1) return { ref: o.id };
     const line = /^(divider|separator|hr|line|horizontal rule|duong ke|duong phan cach|duong ngan cach|ke ngang)$/.test(fold(str(o.type)));
-    const type = line ? "spacer" : typeName(o.type, parent);
+    const type = line && !registry.get(registry.typeFor("divider")) ? "spacer" : typeName(line ? "divider" : o.type, parent);
+    const role = registry.roleOf(type);
     // Bảng nêu tên cột riêng (columns / headers + rows): tên cột là hàng tiêu đề
-    const names = type === "table" ? [o.columns, o.headers, o.header].find((x) => Array.isArray(x) && x.length && x.every((v: unknown) => typeof v === "string")) : undefined;
+    const names = role === "table" ? [o.columns, o.headers, o.header].find((x) => Array.isArray(x) && x.length && x.every((v: unknown) => typeof v === "string")) : undefined;
     if (names && (o.rows === undefined || Array.isArray(o.rows))) {
       const { columns: _c, headers: _h, header: _r, ...rest } = o;
       const same = Array.isArray(o.rows?.[0]) && o.rows[0].length === names.length && names.every((x: string, at: number) => fold(str(o.rows[0][at])) === fold(x));
       o = { ...rest, rows: same ? o.rows : [names, ...(o.rows ?? [names.map(() => "")])] };
     }
     // Dòng bảng viết theo cách khác: đưa hết về rows, không để rơi chữ trong ô
-    if (type === "table") for (const key of ["rows", "children"]) if (Array.isArray(o[key])) {
+    if (role === "table") for (const key of ["rows", "children"]) if (Array.isArray(o[key])) {
       const rows = tableRows(o[key]);
       o = key === "children" && !rows.every(isRow) && o.rows === undefined
         ? { ...o, children: undefined, rows: rows.map((row) => rowCells(row, names) ?? [row]) }
         : { ...o, [key]: key === "rows" ? rows.map((row) => rowCells(row, names) ?? row) : rows };
     }
-    if (type === "table" && Array.isArray(o.rows) && Array.isArray(o.children) && !(o.rows.length && o.children.length))
+    if (role === "table" && Array.isArray(o.rows) && Array.isArray(o.children) && !(o.rows.length && o.children.length))
       o = { ...o, [o.rows.length ? "children" : "rows"]: undefined };
     o = liftTreeAttrs(o, type, registry);
     const kind = kindOf(type);
     const here = path || type;
-    if (type === "table" && inserting && o.header !== false && (o.rows ?? o.children)?.length === 1) warnings.push(`${here}: bảng mới chỉ có hàng tiêu đề, chưa có dòng nào để điền; thêm dòng bằng table.add_row`);
-    if (parent === "column" && type === "paragraph" && Object.keys(o).every((key) => key === "type" || key === "text")
+    if (role === "table" && inserting && o.header !== false && (o.rows ?? o.children)?.length === 1) warnings.push(`${here}: bảng mới chỉ có hàng tiêu đề, chưa có dòng nào để điền; thêm dòng bằng table.add_row`);
+    if (parent === "column" && role === "paragraph" && Object.keys(o).every((key) => key === "type" || key === "text")
         && typeof o.text === "string" && /^\s*(?:[-*•]|\d+[.)])\s+/.test(o.text)) {
       const parsed = markdownSpecs(o.text);
       if (parsed.length === 1 && parsed[0].type !== "paragraph") return spec(parsed[0], warnings, here, parent, inserting);
     }
     const attrs = isObjLike(o.attrs) ? { ...o.attrs } : {};
     if (o.attrs !== undefined && !isObjLike(o.attrs)) err(`${here}.attrs: cần đối tượng`);
-    if (line && registry.get("spacer")?.attributes?.line) attrs.line = true;
+    if (line && role === "spacer" && registry.get("spacer")?.attributes?.line) attrs.line = true;
     const used = new Set(["type", "attrs"]);
     const attributes = registry.get(type)?.attributes ?? {};
     const childKeys = ["children", ...(
-      type === "columns" ? ["columns"] : type === "tabs" ? ["tabs"] : type === "table" ? ["rows"]
-        : type === "buttons" ? ["buttons", "items"]
-        : ["accordion", "bulletList", "orderedList"].includes(type) ? ["items"] : []
+      role === "columns" ? ["columns"] : role === "tabs" ? ["tabs"] : role === "table" ? ["rows"]
+        : role === "buttons" ? ["buttons", "items"]
+        : ["accordion", "bulletList", "orderedList"].includes(role) ? ["items"] : []
     )];
     for (const key of Object.keys(attributes)) {
       if (o[key] === undefined || key === "text" || childKeys.includes(key)) continue;
@@ -388,14 +391,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (kind !== "container") err(`${here}: khối này không chứa khối con; điền chữ vào attrs: ${attrNames(registry, type)}`);
       if (!Array.isArray(o.children)) err(`${here}.children: cần danh sách khối con của khối chứa`);
       // Chữ trần trong khối chỉ nhận một loại con: chữ của chính loại con đó
-      const only = type === "tableRow" ? "tableCell" : type === "columns" || type === "table" ? undefined : ONLY_CHILD[type];
+      const only = role === "tableRow" ? "tableCell" : role === "columns" || role === "table" ? undefined : ONLY_CHILD[role];
       children = only ? o.children.map((x: any) => typeof x === "string" && !store.block(x) || typeof x === "number" ? single(x, only, only === "tab" || only === "details") : x) : o.children;
       // Bảng dựng bằng từng ô: dòng đầu là hàng tiêu đề như khi gửi rows, trừ khi nói rõ là không
-      const top = type === "table" && o.header !== false && o.children.length > 1 ? o.children[0] : null;
+      const top = role === "table" && o.header !== false && o.children.length > 1 ? o.children[0] : null;
       if (top && Array.isArray(top.children) && top.children.every((c: any) => isObjLike(c) && typeName(c.type, "tableRow") === "tableCell"))
         children = [{ ...top, children: top.children.map((c: any) => ({ ...c, type: "tableHeader" })) }, ...o.children.slice(1)];
-      if (type === "table") used.add("header");
-    } else if (type === "columns" && (field === "columns" || !field)) {
+      if (role === "table") used.add("header");
+    } else if (role === "columns" && (field === "columns" || !field)) {
       if (Array.isArray(o.columns)) children = o.columns.map((x: any) => isObjLike(x) && x.type === "column" ? x : { type: "column", children: Array.isArray(x) ? x : [x] });
       else {
         const count = o.count ?? o.columns ?? attrs.columns ?? (widthValues(o.widths)?.length ?? 2);
@@ -404,15 +407,15 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         used.add("count");
         delete attrs.columns;
       }
-    } else if ((type === "tabs" && field === "tabs") || (type === "accordion" && field === "items")) {
+    } else if ((role === "tabs" && field === "tabs") || (role === "accordion" && field === "items")) {
       if (!Array.isArray(o[field])) err(`${here}.${field}: cần danh sách`);
-      children = o[field].map((x: any) => single(x, type === "tabs" ? "tab" : "details", true));
-    } else if ((type === "bulletList" || type === "orderedList") && (!field || field === "items")) {
+      children = o[field].map((x: any) => single(x, role === "tabs" ? "tab" : "details", true));
+    } else if ((role === "bulletList" || role === "orderedList") && (!field || field === "items")) {
       if (field && !Array.isArray(o.items)) err(`${here}.items: cần danh sách`);
       const items = o.items ?? (text ? text.split(/\n+/).map((x) => x.replace(/^\s*([-*•]|\d+[.)])\s*/, "")).filter(Boolean) : [""]);
       children = items.map((x: any) => single(x, "listItem"));
       if (!field && text !== undefined) used.add("text");
-    } else if (type === "table" && (!field || field === "rows")) {
+    } else if (role === "table" && (!field || field === "rows")) {
       if (field && !Array.isArray(o.rows)) err(`${here}.rows: cần danh sách`);
       const rows: unknown[][] = (o.rows ?? [["", ""], ["", ""]]).map((r: unknown) => Array.isArray(r) ? r : [r]);
       const width = Math.max(...rows.map((r) => r.length));
@@ -420,7 +423,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       used.add("header");
       children = rows.map((r, ri) => ({ type: "tableRow", children: Array.from({ length: width }, (_, ci) =>
         single(r[ci] ?? "", header && ri === 0 ? "tableHeader" : "tableCell")) }));
-    } else if (type === "buttons" && (!field || field === "buttons" || field === "items")) {
+    } else if (role === "buttons" && (!field || field === "buttons" || field === "items")) {
       if (field && !Array.isArray(o[field])) err(`${here}.${field}: cần danh sách`);
       children = (field ? o[field] : [{ text: text ?? "", href: o.href }]).map((x: any) => single(x, "button"));
       if (!field) { used.add("text"); used.add("href"); }
@@ -437,12 +440,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const key = mainTextKey(registry, type);
       if (key && attrs[key] === undefined) { attrs[key] = text; used.add("text"); }
     }
-    if (type === "column" && attrs.width != null) attrs.width = columnWidth(attrs.width) ?? err(`${here}.attrs.width: cần phần trăm từ 0 đến 100`);
-    if (type === "columns" && field === "children" && o.widths !== undefined && children?.length) {
+    if (role === "column" && attrs.width != null) attrs.width = columnWidth(attrs.width) ?? err(`${here}.attrs.width: cần phần trăm từ 0 đến 100`);
+    if (role === "columns" && field === "children" && o.widths !== undefined && children?.length) {
       const isType = (child: unknown, want: string) => {
         if (typeof child !== "object" || child === null || !("type" in child)) return false;
         const name = fold(str(child.type));
-        return name === want || !!name && name === fold(registry.get(want)?.title ?? "");
+        return name === want || !!name && typeName(child.type, role) === registry.typeFor(want);
       };
       const explicit = children.filter((child) => isType(child, "column")).length;
       if (explicit !== children.length) {
@@ -466,13 +469,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       }
     }
     let kids = children?.map((child, i) => {
-      const parsed = spec(child, warnings, `${here}.children[${i}]`, type, inserting);
+      const parsed = spec(child, warnings, `${here}.children[${i}]`, role, inserting);
       // Nút đứng riêng được bọc bằng vỏ của chính loại khối, giống thao tác chèn trên canvas.
-      if ("type" in parsed && parsed.type === "button" && !canContain(type, parsed.type) && canContain(type, "buttons"))
+      if (parsed.type && registry.roleOf(parsed.type) === "button" && !canContain(type, parsed.type) && canContain(type, "buttons"))
         return { type: "buttons", children: [parsed] };
       return parsed;
     });
-    if (type === "columns" && o.widths !== undefined) {
+    if (role === "columns" && o.widths !== undefined) {
       const count = kids?.length ?? 0;
       const ratios = widthValues(o.widths);
       const mismatch = inserting && count > 0 && ratios !== undefined && ratios.length !== count;
@@ -482,7 +485,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const widths = widthsOf(mismatch ? Array.from({ length: count }, () => 1) : ratios, count);
       if (widths.some((width) => columnWidth(width) === undefined)) err(`${here}.widths: mỗi cột cần từ 1% đến 100%`);
       kids = kids!.map((child, i) => {
-        if (child.type !== "column") return err(`${here}.widths: chỉ đặt bề rộng cho column mới`);
+        if (!child.type || registry.roleOf(child.type) !== "column") return err(`${here}.widths: chỉ đặt bề rộng cho column mới`);
         if (child.attrs?.width !== undefined) warnings.push(`${here}.children[${i}].attrs.width: bị widths ghi đè`);
         return { ...child, attrs: { ...child.attrs, width: widths[i] } };
       });
@@ -498,6 +501,18 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return { type, attrs, ...(kind === "text" && text !== undefined ? { text } : {}), ...(kids ? { children: kids } : {}) };
   };
 
+  /** Thẻ thông tin còn trong tài liệu, viết bằng chữ. */
+  const tokensIn = (nodes: BNode[]): string[] => flatten(nodes).flatMap((b) => (b.inline ?? []).filter((n) => registry.isToken(n.type)).map((n) => inlineNodeText(n)));
+  /** Viết lại chữ mà rơi mất thẻ thông tin (mã đơn, tên khách…): báo để AI thêm lại hoặc nói cho người dùng. */
+  const keepTokens = (run: () => CommandApplied): CommandApplied => {
+    const all = () => tokensIn(store.getState().docs[store.activeDocId].blocks);
+    const before = all(), r = run(), after = new Set(all());
+    const lost = [...new Set(before)].filter((token) => !after.has(token));
+    return lost.length ? { ...r, warnings: [...(r.warnings ?? []), say(
+      `nội dung mới không còn thẻ ${lost.join(", ")}; nếu người dùng không nhờ bỏ thì viết lại kèm đúng thẻ đó`,
+      `the new text no longer has ${lost.join(", ")}; unless the user asked to drop it, write it again with that exact tag`)] } : r;
+  };
+
   // ---------------- chữ
   const setInline = (b: BNode, inline: RichNode[], label: string, i: number, key = "text") => {
     const loc = k.editable(b.id, false);
@@ -511,7 +526,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return null;
   };
   const writeText = (b: BNode, text: string, label: string, i: number): string => {
-    if (kindOf(b.type) === "text") { setInline(b, inlineNodes(text.replace(/\s*\n+\s*/g, " ").trim()), label, i); return b.id; }
+    if (kindOf(b.type) === "text") { setInline(b, registry.inlineNodes(text.replace(/\s*\n+\s*/g, " ").trim()), label, i); return b.id; }
     const key = kindOf(b.type) === "atom" ? mainTextKey(registry, b.type) : undefined;
     if (key) { k.ops.set({ id: b.id, attrs: { [key]: text } }, i, label); return b.id; }
     const t = firstText(b);
@@ -521,12 +536,25 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
 
   const textSpans = (doc: ProseMirrorNode, find: string, range: any, all: boolean, ignoreCase = false): Array<[number, number]> => {
+    // Thẻ thông tin trong cụm cần tìm: so như một ký tự, rồi đối chiếu đúng thẻ đó
+    const tokens: RichNode[] = [];
+    find = registry.tokenText(find).map((n) => n.type === "text" ? n.text ?? "" : (tokens.push(n), "\ufffc")).join("");
+    const sameTokens = (from: number, to: number) => {
+      let at = 0;
+      doc.nodesBetween(from, to, (node) => {
+        if (node.type.name !== "inlineAtom") return;
+        const want = tokens[at], got = node.attrs.json as RichNode | null;
+        if (want && got?.type === want.type && Object.entries(want.attrs ?? {}).every(([key, value]) => got.attrs?.[key] === value)) at++;
+        else at = NaN;
+      });
+      return at === tokens.length;
+    };
     const text = doc.textBetween(0, doc.content.size, "", node => node.type.name === "hardBreak" ? "\n" : "\ufffc");
     const equal = (part: string) => ignoreCase ? part.toLowerCase() === find.toLowerCase() : part === find;
     if (range !== undefined) {
       const { from, to } = range ?? {};
       if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from) err("phạm vi chữ không hợp lệ");
-      if (to <= text.length && (!find || equal(text.slice(from, to)))) return [[from, to]];
+      if (to <= text.length && (!find || equal(text.slice(from, to)) && (!tokens.length || sameTokens(from, to)))) return [[from, to]];
       if (!find) err("đoạn chữ nằm ngoài khối");
     } else if (!find) return [[0, text.length]];
 
@@ -534,7 +562,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     for (let at = 0; at + find.length <= text.length;) {
       if (!ignoreCase) at = text.indexOf(find, at);
       if (at < 0) break;
-      if (!ignoreCase || equal(text.slice(at, at + find.length))) {
+      if ((!ignoreCase || equal(text.slice(at, at + find.length))) && (!tokens.length || sameTokens(at, at + find.length))) {
         spans.push([at, at + find.length]);
         if (range === undefined && !all) break;
         at += range === undefined ? find.length : 1;
@@ -548,7 +576,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const spans = textSpans(doc, find, range, all, range === undefined);
     const tr = new Transform(doc);
     // Cùng cách viết với text.set (**đậm**, ~~gạch~~, [chữ](link)); định dạng sẵn có của chỗ được thay vẫn giữ
-    const words = by ? inlineToDoc(inlineNodes(by)).content : undefined;
+    const words = by ? inlineToDoc(registry.inlineNodes(by)).content : undefined;
     const literal = !words || words.content.every((node) => node.isText && !node.marks.length);
     for (const [from, to] of spans.reverse()) {
       const kept = doc.nodeAt(from)?.marks ?? [];
@@ -633,7 +661,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     cells.forEach((cell, n) => {
       if (n >= texts.length) return;
       const p = (store.block(cell.id)?.content ?? [])[0];
-      const inline = inlineNodes(str(texts[n]).trim());
+      const inline = registry.inlineNodes(str(texts[n]).trim());
       blocks = p && kindOf(p.type) === "text" ? mapBlock(blocks, p.id, (x) => ({ ...x, inline }))
         : mapBlock(blocks, cell.id, (x) => ({ ...x, content: [makeBlock("paragraph", {}, inline), ...(x.content ?? [])] }));
     });
@@ -1114,7 +1142,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const spans = textSpans(doc, typeof o.find === "string" ? o.find : "", o.range, o.all !== false);
         for (const [from, to] of spans) {
           doc.nodesBetween(from, to, (node, pos) => {
-            if (!node.isText) return;
+            if (!node.isText && !registry.isToken(node.attrs.json?.type)) return;
             const start = Math.max(from, pos), end = Math.min(to, pos + node.nodeSize);
             if (Object.keys(style).length) {
               const type = doc.type.schema.marks.textStyle;
@@ -1236,14 +1264,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         || (b.content ?? []).some(filled);
       const empty = made && kindOf(made.type) === "container" && !filled(made);
       // Nói rõ từng cột đang chứa gì: AI thấy "3 đoạn văn" thì không báo nhầm là đã có danh sách
-      const inside = made?.type === "columns" ? ": " + (made.content ?? []).map((column, at) => `cột ${at + 1} = ${(column.content ?? []).map((child) => child.type + (filled(child) ? "" : " (trống)")).join(" + ") || "trống"}`).join("; ") : "";
-      const row = made?.type === "column" && at.parent ? store.block(at.parent) : undefined;
+      const inside = made && roleOf(made) === "columns" ? ": " + (made.content ?? []).map((column, at) => `cột ${at + 1} = ${(column.content ?? []).map((child) => child.type + (filled(child) ? "" : " (trống)")).join(" + ") || "trống"}`).join("; ") : "";
+      const row = roleOf(made) === "column" && at.parent ? store.block(at.parent) : undefined;
       // Đứng ở đâu: AI tự thấy khi khối rơi nhầm chỗ
       const beside = at.parent ? [] : store.getState().docs[store.activeDocId].blocks;
       const spot = beside.findIndex((b) => b.id === r.ids[0]);
       const where = spot < 0 || beside.length < 2 ? "" : spot === beside.length - 1 ? ", ở cuối bài" : spot === 0 ? ", ở đầu bài" : `, ngay trước ${beside[spot + 1].id}`;
-      const rowCount = row?.type === "columns" ? `; hàng ${row.id} giờ có ${row.content?.length ?? 0} cột` : "";
-      return { ...r, ...(made?.type === "columns" ? { columnCount: made.content?.length } : {}), note: `đã thêm ${s.type} (id ${r.ids[0]})${where}${inside}${rowCount}${empty ? " — còn trống" : ""}`, ...(empty ? { warnings: [...(r.warnings ?? []), "khối mới còn trống: chưa có chữ hay ảnh nào bên trong"] } : {}) };
+      const rowCount = row && roleOf(row) === "columns" ? `; hàng ${row.id} giờ có ${row.content?.length ?? 0} cột` : "";
+      return { ...r, ...(made && roleOf(made) === "columns" ? { columnCount: made.content?.length } : {}), note: `đã thêm ${s.type} (id ${r.ids[0]})${where}${inside}${rowCount}${empty ? " — còn trống" : ""}`, ...(empty ? { warnings: [...(r.warnings ?? []), "khối mới còn trống: chưa có chữ hay ảnh nào bên trong"] } : {}) };
     },
     // "chèn hết tất cả các khối": mọi loại trong hộp Thêm khối, mỗi loại một khối có nội dung mẫu
     "block.insert_all"(o, i, label) {
@@ -1378,7 +1406,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return r;
     },
     "block.set"(o, i, label) {
-      const list = blockSetTargets(o, store.getState().docs[store.activeDocId].blocks);
+      const list = blockSetTargets(o, store.getState().docs[store.activeDocId].blocks, registry);
       if (!list.length) err("block.set found no matching blocks");
       // Tên khối không phải ô thiết lập nhưng cùng một việc với block.rename
       if (list.length === 1 && str(o.control ?? o.key ?? o.field) === "customName") return this["block.rename"]({ id: list[0], name: o.value }, i, label);
@@ -1528,7 +1556,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
           err("block.wrap: dùng ids hoặc đặt {id} trong cây children");
         const order = flatten(store.getState().docs[store.activeDocId].blocks).map((b) => b.id);
         refs.sort((a: { id: string }, b: { id: string }) => order.indexOf(a.id) - order.indexOf(b.id));
-        tree.children = kind === "columns"
+        tree.children = registry.roleOf(kind) === "columns"
           ? refs.slice(0, 6).map((entry: { id: string }, i: number) => ({ type: "column", children: i === 5 ? refs.slice(i) : [entry] }))
           : refs;
       }
@@ -1664,8 +1692,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         const r = k.ops.set({ id: target.id, attrs: { [nameKey]: o.text } }, i, label);
         return { ...r, keys: [nameKey], note: `tên mới: “${short(o.text)}” (nội dung bên trong giữ nguyên)` };
       }
-      const id = writeText(target, o.text, label, i);
-      return { ids: [id], kind: "attrs", keys: ["text"], typeText: true, note: `chữ mới: “${short(o.text)}”` };
+      return keepTokens(() => ({ ids: [writeText(target, o.text, label, i)], kind: "attrs", keys: ["text"], typeText: true, note: `chữ mới: “${short(o.text)}”` }));
     },
     "text.replace"(o, i, label) {
       const find = str(o.find), by = str(o.with ?? o.replace ?? o.by);
@@ -1691,15 +1718,15 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return { ids: done, kind: "attrs", keys: ["text"], typeText: true, note: `đã thay ở ${done.length} khối` };
     },
     // ---- viết dài (plan 78 mục 8): luôn trên tài liệu đang mở, không thay cả khung soạn từ bản đã lưu
-    "doc.write"(o, i, label) {
+    "doc.write": (o, i, label) => keepTokens(() => {
       const specs = markdownSpecs(str(o.markdown ?? o.text));
       if (!specs.length) err("thiếu markdown");
       const blocks = store.getState().docs[store.activeDocId].blocks;
-      let old = blocks.filter((b) => PROSE.has(b.type));
+      let old = blocks.filter((b) => PROSE.has(roleOf(b)!));
       // Bài mới chỉ có khung (tiêu đề, chưa có đoạn chữ): viết TIẾP dưới khung, không xoá tiêu đề người dùng đã đặt
-      const shell = old.length > 0 && old.every((b) => b.type === "heading");
+      const shell = old.length > 0 && old.every((b) => roleOf(b) === "heading");
       // Tiêu đề đầu bài giữ nguyên khi bản mới không mở bằng chính tiêu đề đó
-      const lead = old[0]?.type === "heading" && blocks.indexOf(old[0]) === 0 && specs[0]?.type !== "heading" ? old[0] : null;
+      const lead = roleOf(old[0]) === "heading" && blocks.indexOf(old[0]) === 0 && specs[0]?.type !== "heading" ? old[0] : null;
       if (shell) old = [];
       else if (lead) old = old.slice(1);
       const first = shell ? blocks.length : old.length ? blocks.indexOf(old[0]) : lead ? 1 : blocks.length;
@@ -1707,24 +1734,24 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const ids = specs.map((sp, n) => k.ops.insert({ parent: null, index: first + n, block: spec(sp) }, i, label).ids[0]);
       const kept = blocks.length - old.length;
       return { ids, kind: "insert", typeText: true, note: shell ? `đã viết ${ids.length} khối dưới tiêu đề có sẵn` : `đã viết lại thân bài: ${ids.length} khối (giữ ${kept} khối${lead ? " gồm tiêu đề đầu bài" : ""})` };
-    },
-    "section.write"(o, i, label) {
+    }),
+    "section.write": (o, i, label) => keepTokens(() => {
       const specs = markdownSpecs(str(o.markdown ?? o.text));
       if (!specs.length) err("thiếu markdown");
       const blocks = store.getState().docs[store.activeDocId].blocks;
       const want = fold(str(o.heading).replace(/^#+\s*/, ""));
-      const at = want ? blocks.findIndex((b) => b.type === "heading" && fold(textOfBlock(b)) === want) : -1;
+      const at = want ? blocks.findIndex((b) => roleOf(b) === "heading" && fold(textOfBlock(b)) === want) : -1;
       let start = blocks.length, end = blocks.length;
       if (at >= 0) {
         const level = Number(blocks[at].attrs.level) || 2;
         start = at; end = at + 1;
-        while (end < blocks.length && !(blocks[end].type === "heading" && (Number(blocks[end].attrs.level) || 2) <= level)) end++;
+        while (end < blocks.length && !(roleOf(blocks[end]) === "heading" && (Number(blocks[end].attrs.level) || 2) <= level)) end++;
       }
-      const old = blocks.slice(start, end).filter((b) => PROSE.has(b.type));
+      const old = blocks.slice(start, end).filter((b) => PROSE.has(roleOf(b)!));
       if (old.length) k.ops.remove({ ids: old.map((b) => b.id) }, i, label);
       const ids = specs.map((sp, n) => k.ops.insert({ parent: null, index: start + n, block: spec(sp) }, i, label).ids[0]);
       return { ids, kind: "insert", typeText: true, note: at >= 0 ? `đã viết lại phần “${short(textOfBlock(blocks[at]), 40)}”: ${ids.length} khối` : `đã thêm phần mới cuối bài: ${ids.length} khối` };
-    },
+    }),
     // ---- bảng (đúng lệnh của thanh công cụ bảng)
     "table.add_row"(o, i, label) {
       const texts: unknown[] = Array.isArray(o.cells) ? o.cells : [];

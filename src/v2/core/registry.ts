@@ -1,7 +1,8 @@
-import type { BlockAttrSpec, BlockDefinition } from "@ecomcx/ecomweb-content";
+import type { BlockAttrSpec, BlockDefinition, RichNode } from "@ecomcx/ecomweb-content";
 import { blockDefaults } from "@ecomcx/ecomweb-content";
 import type { ComponentType, HTMLAttributes, ReactNode, Ref } from "react";
-import { kindOf, makeBlock, setBlockKind, type BlockKind, type BNode } from "./model";
+import { inlineNodes } from "./markdown";
+import { kindOf, makeBlock, setBlockKind, setInlineType, type BlockKind, type BNode } from "./model";
 import { setStructureRule, type StructureRule } from "./structure";
 import type { V2Labels } from "../labels";
 
@@ -55,8 +56,19 @@ export interface BlockTransform {
   multiple?: boolean;
 }
 
+/** Thẻ thông tin nằm trong chữ (mã đơn hàng trong mẫu thư…): trên khung soạn là nút, AI đọc và viết bằng chữ, ví dụ `{{order.number}}`. */
+export interface InlineToken {
+  type: string;
+  /** Cách viết thẻ bằng chữ; biểu thức có cờ `g`. */
+  pattern: RegExp;
+  text(node: RichNode): string;
+  parse(match: RegExpMatchArray): RichNode;
+}
+
 export interface BlockType {
   name: string;
+  /** Khối quen thuộc mà khối này đóng vai (vd khối tiêu đề của mẫu thư: "heading"), để lệnh nói tên chung vẫn ra đúng khối của tài liệu. */
+  like?: string;
   title: string;
   description?: string;
   icon?: ComponentType<{ className?: string }>;
@@ -131,6 +143,7 @@ export interface BlockLayout { id: string; label: string; attrs: Record<string, 
 
 export class BlockTypeRegistry {
   private types = new Map<string, BlockType>();
+  private tokens = new Map<string, InlineToken>();
   private listeners = new Set<() => void>();
   private version = 0;
 
@@ -142,6 +155,32 @@ export class BlockTypeRegistry {
   }
   unregister(name: string) { if (this.types.delete(name)) this.changed(); }
   get(name: string): BlockType | undefined { return this.types.get(name); }
+  /** Tên khối quen thuộc → loại khối tài liệu này thật sự dùng. */
+  typeFor(name: string): string {
+    const own = this.types.get(name);
+    return own && !own.hidden ? name : this.all().find((t) => t.like === name)?.name ?? name;
+  }
+  /** Vai của khối: khối quen thuộc mà nó tương đương, không khai thì là chính nó. */
+  roleOf(name: string): string { return this.types.get(name)?.like ?? name; }
+
+  setInlineToken(token: InlineToken) { setInlineType(token.type, token.text); this.tokens.set(token.type, token); this.changed(); }
+  isToken(type: string): boolean { return this.tokens.has(type); }
+  /** Chữ có định dạng (cách viết Markdown) → nội dung khối, thẻ thông tin thành nút. */
+  inlineNodes(src: string): RichNode[] { return this.tokenText(inlineNodes(src)); }
+  /** Chỉ tách thẻ thông tin, không đọc định dạng. */
+  tokenText(from: string | RichNode[]): RichNode[] {
+    return [...this.tokens.values()].reduce<RichNode[]>((nodes, token) => nodes.flatMap((node) => {
+      if (node.type !== "text" || !node.text) return [node];
+      const out: RichNode[] = [];
+      let last = 0;
+      for (const m of node.text.matchAll(token.pattern)) {
+        if (m.index > last) out.push({ ...node, text: node.text.slice(last, m.index) });
+        out.push({ ...token.parse(m), ...(node.marks && { marks: node.marks }) });
+        last = m.index + m[0].length;
+      }
+      return last ? [...out, ...(last < node.text.length ? [{ ...node, text: node.text.slice(last) }] : [])] : [node];
+    }), typeof from === "string" ? [{ type: "text", text: from }] : from);
+  }
   all(): BlockType[] { return [...this.types.values()]; }
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   getVersion = () => this.version;
@@ -153,7 +192,7 @@ export class BlockTypeRegistry {
     if (t?.create) return t.create(attrs);
     const defaults = t?.attributes ? Object.fromEntries(Object.entries(t.attributes).filter(([, s]) => s.default !== undefined).map(([k, s]) => [k, s.default])) : {};
     const kind = t?.kind ?? kindOf(name);
-    return makeBlock(name, { ...defaults, ...attrs }, kind === "container" ? [makeBlock("paragraph")] : undefined);
+    return makeBlock(name, { ...defaults, ...attrs }, kind === "container" ? [makeBlock(this.typeFor("paragraph"))] : undefined);
   }
 
   /** Khối mẫu để xem trước (example của khối, không có thì create). */

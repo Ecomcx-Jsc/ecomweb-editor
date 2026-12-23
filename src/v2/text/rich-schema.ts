@@ -90,7 +90,10 @@ export function inlineToDoc(inline: RichNode[] | undefined, kind: SchemaKind = "
   for (const n of inline ?? []) {
     if (n.type === "text") pushText(n.text ?? "", kind === "code" ? [] : (n.marks ?? []).map((m) => markFromRich(schema, m)));
     else if (n.type === "hardBreak") { if (kind === "code") pushText("\n", []); else nodes.push(schema.nodes.hardBreak.create()); }
-    else if (kind !== "code") nodes.push(schema.nodes.inlineAtom.create({ json: n }));
+    else if (kind !== "code") {
+      const { marks: around, ...json } = n;
+      nodes.push(schema.nodes.inlineAtom.create({ json }, null, (around ?? []).map((m) => markFromRich(schema, m))));
+    }
   }
   // Mã nguồn: gộp các đoạn chữ liền nhau (schema "text*" không cho nút khác)
   return schema.nodes.doc.create(null, Fragment.fromArray(nodes));
@@ -106,7 +109,7 @@ export function docToInline(doc: PMNode): RichNode[] {
       if (last && last.type === "text" && JSON.stringify(last.marks ?? []) === JSON.stringify(marks)) last.text += n.text!;
       else out.push(marks.length ? { type: "text", text: n.text!, marks } : { type: "text", text: n.text! });
     } else if (n.type.name === "hardBreak") out.push({ type: "hardBreak" });
-    else if (n.type.name === "inlineAtom") out.push(n.attrs.json as RichNode);
+    else if (n.type.name === "inlineAtom") out.push(n.marks.length ? { ...(n.attrs.json as RichNode), marks: n.marks.map(markToRich) } : n.attrs.json as RichNode);
   });
   return out;
 }

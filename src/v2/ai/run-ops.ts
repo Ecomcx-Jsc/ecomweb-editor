@@ -3,7 +3,6 @@ import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { cloneBlock, inlineText, kindOf, makeBlock, type BNode } from "../core/model";
 import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, topLevelOrdered } from "../core/ops";
 import { canContain, leavesItem, ruleOf } from "../core/structure";
-import { inlineNodes } from "../core/markdown";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
@@ -175,10 +174,9 @@ export function checkAttr(spec: BlockAttrSpec, v: unknown): { value: unknown } |
   }
 }
 
-const inlineOf = (md: string): RichNode[] => inlineNodes(md.replace(/\s*\n+\s*/g, " ").trim());
-
 export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   const { store, registry } = ctx;
+  const inlineOf = (md: string): RichNode[] => registry.inlineNodes(md.replace(/\s*\n+\s*/g, " ").trim());
   let seq = 0;
   const err = (reason: string, code?: string): never => { throw Object.assign(new Error(reason), code ? { code } : {}); };
 
@@ -517,19 +515,20 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const ordered = topLevelOrdered(doc.blocks, ids);
       const first = docOf(ordered[0]);
       const parentType = first.parent?.type ?? null;
-      if (!canContain(parentType, o.block)) err("không bọc được ở đây");
+      if (!canContain(parentType, registry.typeFor(o.block))) err("không bọc được ở đây");
       for (const id of ordered) { if (!store.canMove(id) || !store.canRemove(id)) err("khối đang khoá: không cho chuyển hay xoá"); if (store.modeOf(id) === "disabled") err("khối không sửa được"); }
       if (!store.canInsertInto(first.parent?.id ?? null)) err("khối chứa đang khoá: không cho thêm khối vào");
       const warnings: string[] = [];
-      const attrs = cleanAttrs(o.block, o.attrs ?? {}, warnings);
+      const shell = registry.typeFor(o.block);
+      const attrs = cleanAttrs(shell, o.attrs ?? {}, warnings);
       const nodes = ordered.map((id) => docOf(id).block);
       let wrapper: BNode;
       if (o.block === "columns") {
         const n = Math.min(nodes.length, 6);
-        const cols: BNode[] = Array.from({ length: n }, () => makeBlock("column", {}, []));
+        const cols: BNode[] = Array.from({ length: n }, () => makeBlock(registry.typeFor("column"), {}, []));
         nodes.forEach((nd, k) => { const c = cols[Math.min(k, n - 1)]; cols[Math.min(k, n - 1)] = { ...c, content: [...(c.content ?? []), nd] }; });
-        wrapper = makeBlock("columns", attrs, cols);
-      } else wrapper = makeBlock("group", attrs, nodes);
+        wrapper = makeBlock(shell, attrs, cols);
+      } else wrapper = makeBlock(shell, attrs, nodes);
       commit(loc.docId, insertBlocks(removeBlocks(doc.blocks, ordered), first.parent?.id ?? null, first.index, [wrapper]));
       record({ kind: "insert", blockId: wrapper.id, docId: loc.docId, label, opIndex: i }, i);
       return { ids: [wrapper.id], kind: "insert", parentId: first.parent?.id ?? null, index: first.index, warnings };
@@ -562,16 +561,22 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     },
     transform(o, i, label) {
       const wrapper = needBlock(o.id);
-      const inside = o.to === "heading" && wrapper.content?.length === 1 && kindOf(wrapper.content[0].type) === "text"
+      const heading = registry.roleOf(o.to) === "heading";
+      const inside = heading && wrapper.content?.length === 1 && kindOf(wrapper.content[0].type) === "text"
         ? wrapper.content[0] : undefined;
       const b = inside ?? wrapper;
       editable(b.id, true);
       const t = typeOf(b);
       // Tiêu đề: đúng cấp được nhờ; không nói cấp = H2 (H1 là tiêu đề trang)
-      const level = o.to === "heading" ? Number((o as { level?: number }).level) || 2 : 0;
+      const level = heading ? Number((o as { level?: number }).level) || 2 : 0;
       if (b.type === o.to && !(o as { level?: number }).level) err("khối đã là loại này", "no_change");
       const options = t?.transforms?.filter((x) => x.to === o.to) ?? [];
-      const tr = options.find((x) => level && x.title === `H${level}`) ?? options[0];
+      const words = (type: string) => kindOf(type) === "text" && ["paragraph", "heading"].includes(registry.roleOf(type));
+      // Đoạn văn ↔ tiêu đề của tài liệu có bộ khối riêng: giữ chữ và kiểu dáng, không cần khối tự khai cách đổi
+      const tr = options.find((x) => level && x.title === `H${level}`) ?? options[0] ?? (words(b.type) && words(o.to) ? { to: o.to, convert: ([from]: BNode[]) => {
+        const made = registry.create(o.to, level ? { level } : {});
+        return [{ ...made, attrs: { ...made.attrs, ...(from.attrs.style ? { style: from.attrs.style } : {}) }, inline: from.inline }];
+      } } : undefined);
       if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được — thêm khối ${o.to} mới ngay sau nó bằng block.insert, rồi bỏ khối này nếu trống`);
       const out = tr!.convert([b]);
       // Một khối đổi thành một khối: vẫn là chỗ đó, giữ id để lệnh và tin nhắn sau còn trỏ đúng
@@ -911,7 +916,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
       }
       if (blockSet) {
         try {
-          const ids = blockSetTargets(command, store.getState().docs[store.activeDocId].blocks);
+          const ids = blockSetTargets(command, store.getState().docs[store.activeDocId].blocks, ctx.registry);
           const { id, range, all, ...fields } = command;
           op = { ...fields, ids } as unknown as AiOp;
         } catch (error) { skip((error as Error).message); continue; }

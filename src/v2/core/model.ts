@@ -41,9 +41,11 @@ const kindOverrides = new Map<string, BlockKind>();
 export function setBlockKind(type: string, kind: BlockKind) { kindOverrides.set(type, kind); }
 
 const INLINE_TYPES = new Set(["text", "hardBreak"]);
-const inlineOverrides = new Set<string>();
-/** Đăng ký loại nút inline (plugin): luôn nằm trong chữ, không thành khối. */
-export function setInlineType(type: string) { inlineOverrides.add(type); }
+const inlineOverrides = new Map<string, ((node: RichNode) => string) | undefined>();
+/** Đăng ký loại nút inline (plugin): luôn nằm trong chữ, không thành khối. `text`: cách viết nó bằng chữ thường. */
+export function setInlineType(type: string, text?: (node: RichNode) => string) { inlineOverrides.set(type, text ?? inlineOverrides.get(type)); }
+/** Một nút trong dòng viết thành chữ; nút không có dạng chữ (ảnh…) là chuỗi rỗng. */
+export const inlineNodeText = (n: RichNode, br = "\n"): string => n.type === "text" ? n.text ?? "" : n.type === "hardBreak" ? br : inlineOverrides.get(n.type)?.(n) ?? "";
 export const isInlineType = (type: string) => INLINE_TYPES.has(type) || inlineOverrides.has(type);
 
 export function kindOf(type: string, sample?: RichNode): BlockKind {
@@ -123,7 +125,7 @@ export function inlineLength(inline: RichNode[] | undefined): number {
   for (const c of inline ?? []) n += c.type === "text" ? (c.text ?? "").length : 1;
   return n;
 }
-export const inlineText = (inline: RichNode[] | undefined) => (inline ?? []).map((c) => (c.type === "text" ? c.text ?? "" : c.type === "hardBreak" ? "\n" : "")).join("");
+export const inlineText = (inline: RichNode[] | undefined) => (inline ?? []).map((c) => inlineNodeText(c)).join("");
 
 /** Cắt chữ tại vị trí `at` → [trước, sau], giữ định dạng. */
 export function splitInline(inline: RichNode[], at: number): [RichNode[], RichNode[]] {
