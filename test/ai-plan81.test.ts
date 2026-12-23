@@ -1057,3 +1057,19 @@ test("only blocks the AI added and nobody retyped count as AI-written", async ()
   mine = aiWritten(store);
   assert.ok(mine.has(a.id) && !mine.has(b.id));
 });
+
+test("the reason quoted with a command is not reported as an unused setting", async () => {
+  const { run } = setup();
+  const r = await run({ op: "block.insert", type: "columns", children: [{ type: "column", children: ["A"] }, { type: "column", children: ["B"] }], because: "tạo 2 cột" });
+  const holder = r.results[0].ids![0];
+  const next = await run({ op: "block.content", id: r.results[0].ids!.length > 1 ? r.results[0].ids![1] : holder, children: [{ type: "image" }], because: "Cột trái là ảnh" });
+  for (const x of [r, next]) assert.deepEqual(x.results[0].warnings ?? [], []);
+});
+
+test("a new table with only its header row is reported, a table with rows is not", async () => {
+  const { run } = setup();
+  const one = await run({ op: "block.insert", type: "table", rows: [["Hạng mục", "Nội dung"]] });
+  assert.match(one.results[0].warnings?.join() ?? "", /chỉ có hàng tiêu đề/);
+  const two = await run({ op: "block.insert", type: "table", rows: [["Hạng mục", "Nội dung"], ["a", "b"]] });
+  assert.deepEqual(two.results[0].warnings ?? [], []);
+});

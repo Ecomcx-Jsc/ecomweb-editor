@@ -324,6 +324,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     o = liftTreeAttrs(o, type, registry);
     const kind = kindOf(type);
     const here = path || type;
+    if (type === "table" && inserting && o.header !== false && (o.rows ?? o.children)?.length === 1) warnings.push(`${here}: bảng mới chỉ có hàng tiêu đề, chưa có dòng nào để điền; thêm dòng bằng table.add_row`);
     if (parent === "column" && type === "paragraph" && Object.keys(o).every((key) => key === "type" || key === "text")
         && typeof o.text === "string" && /^\s*(?:[-*•]|\d+[.)])\s+/.test(o.text)) {
       const parsed = markdownSpecs(o.text);
@@ -468,7 +469,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       });
       used.add("widths");
     }
-    if (path === "") used.add("label");
+    if (path === "") for (const key of ["label", "because", "requiresAliases"]) used.add(key); // lời dẫn của lệnh, không phải nội dung
     for (const key of Object.keys(o)) if (!used.has(key) && o[key] !== undefined) {
       // Có chữ mà không biết đặt vào đâu: dừng cả lệnh, không chèn khối thiếu nội dung rồi coi như xong
       if ((typeof o[key] === "object" || ["text", "content", "html", "markdown"].includes(key)) && hasWords(o[key]))
