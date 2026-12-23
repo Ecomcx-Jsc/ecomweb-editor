@@ -212,7 +212,13 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   /** Vị trí chèn: after / before (id khối), parent + index, to: "start" | "end". */
   const place = (o1: any): { parent: string | null; index: number } => {
-    const o0 = o1;
+    // Chỗ chèn gộp trong position ({position:{to:"start"}}) đọc như viết thẳng; chỗ không hiểu thì báo, không tự rơi xuống cuối
+    let o0 = isObjLike(o1.position) ? { ...o1, position: undefined, ...o1.position } : o1;
+    if (isObjLike(o1.position) && !["after", "before", "parent", "inside", "to", "index", "at", "position"].some((key) => o1.position[key] !== undefined)) err("không hiểu chỗ chèn: dùng after, before, inside hoặc to:start / end");
+    const EDGE: Record<string, string> = { top: "start", first: "start", beginning: "start", bottom: "end", last: "end" };
+    for (const key of ["position", "to"]) if (typeof o0[key] === "string" && EDGE[o0[key]]) o0 = { ...o0, [key]: EDGE[o0[key]] };
+    for (const key of ["position", "to"]) if (o0[key] != null && !["start", "end", "after", "before"].includes(o0[key]) && !["after", "before", "parent", "inside", "index", "target", "anchor"].some((x) => o0[x] != null))
+      err(`${key}: không hiểu chỗ chèn “${str(o0[key])}”, dùng after, before, inside hoặc to:start / end`);
     // Cách nói khác của mô hình: {position:"after", id|target|anchor} / {position:"end"}
     // …hoặc {to:"before", anchor}
     const anchor = o0.target ?? o0.anchor ?? o0.id;
@@ -315,7 +321,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return { type: registry.typeFor("paragraph"), text: o };
     }
     if (!isObjLike(o)) return err(`${path}: cần mô tả khối`);
-    if (typeof o.id === "string" && o.type === undefined && Object.keys(o).length === 1) return { ref: o.id };
+    if (typeof o.id === "string" && (Object.keys(o).length === 1 || isRefTo(o, store.block(o.id)?.type))) return { ref: o.id };
     const line = /^(divider|separator|hr|line|horizontal rule|duong ke|duong phan cach|duong ngan cach|ke ngang)$/.test(fold(str(o.type)));
     const type = line && !registry.get(registry.typeFor("divider")) ? "spacer" : typeName(line ? "divider" : o.type, parent);
     const role = registry.roleOf(type);
@@ -773,7 +779,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
   };
 
   /** Ghi một giá trị (đã chuẩn hoá) vào kiểu dáng theo khổ; trả attrs mới + cảnh báo. */
-  const writeStyle = (attrs: Record<string, unknown>, l: Loc, value: unknown, device: string, label: string, warns: string[]) => {
+  const writeStyle = (attrs: Record<string, unknown>, l: Loc, value: unknown, device: string, label: string, warns: string[], ownDevices?: Set<string>) => {
     const o = styleOwner(attrs, l);
     const current = pathGet(o.style, o.root);
     let base = o.style as Record<string, unknown>;
@@ -796,6 +802,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }
     let next: unknown = clean;
     if (device === "tablet" || device === "mobile") next = withDevice(current as never, device as Device, clean as never);
+    // Cùng lượt đã đặt riêng cho khổ này rồi mới đặt giá trị chung ("điện thoại 18, còn lại 16"): giữ giá trị riêng
+    else if (device === "all" && clean !== undefined && deviceKeys(current) && ownDevices?.size) {
+      const kept = Object.fromEntries(Object.entries(current as object).filter(([d]) => ownDevices.has(d)));
+      if (Object.keys(kept).length) next = { base: clean, ...kept };
+    }
     else if (device === "desktop") {
       const map: Record<string, unknown> = deviceKeys(current) ? { ...(current as object) } : current === undefined ? {} : { base: current };
       const keep = map.base ?? (l.slot === "style" ? NEUTRAL[l.path] : undefined);
@@ -859,6 +870,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     store.commit(loc.docId, mapBlock(store.getState().docs[loc.docId].blocks, next.id, () => next), { structural: structural ? undefined : false, select: undefined });
   };
 
+  /** Khổ đã đặt riêng trong lượt này, theo khối + chỗ lưu. */
+  const deviceSets = new Map<string, Set<string>>();
   /** Ghi một thuộc tính nhìn thấy: đúng chỗ lưu, gỡ chỗ che, trả ghi chú. */
   const apply = (b: BNode, l: Loc, value: unknown, device: string, label: string, i: number, tab: "settings" | "style" | "advanced", note: string): CommandApplied => {
     const before = b;
@@ -869,7 +882,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const group = homeOf(b.type, locKey(l));
     const drop = (x: Loc, why?: string) => { if (readLoc(attrs, x) !== undefined) { attrs = clearLoc(attrs, x); if (why && !gone.includes(why)) gone.push(why); } };
     if (l.attr) attrs = { ...attrs, [l.attr]: value };
-    else attrs = writeStyle(attrs, l, value, device, label, warns);
+    else {
+      const place = `${b.id}|${locKey(l)}`;
+      if (device === "tablet" || device === "mobile") deviceSets.set(place, (deviceSets.get(place) ?? new Set()).add(device));
+      attrs = writeStyle(attrs, l, value, device, label, warns, deviceSets.get(place));
+    }
     // Các chỗ lưu khác của cùng một thứ: xoá để không che nhau (đặt về mặc định = xoá hết)
     for (const x of group ?? []) if (x !== locKey(l)) drop(parseLoc(x));
     let next: BNode = { ...b, attrs };
@@ -1224,6 +1241,14 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (["type", "block", "blocks", "into", "columns", "widths", "count", "items"].every((key) => o[key] === undefined) && Array.isArray(o.children) && o.children.length === 1 && isObjLike(o.children[0])) {
         const { children, ...rest } = o;
         o = { ...rest, ...children[0] };
+      }
+      // Nhiều khối trong children mà không nêu khối bọc: chèn lần lượt từng khối ở chỗ đó
+      if (["type", "block", "blocks", "into", "columns", "widths", "count", "items", "as"].every((key) => o[key] === undefined) && Array.isArray(o.children) && o.children.length > 1
+        && o.children.every((child: unknown) => isObjLike(child) && str((child as any).type))) {
+        const { children, after, before, to, index, position, inside, at: _edge, parent, ...rest } = o;
+        const done: CommandApplied[] = [];
+        for (const child of children) done.push(this["block.insert"]({ ...rest, ...child, ...(done.length ? { after: done.at(-1)!.ids.at(-1) } : { after, before, to, index, position, inside, at: _edge, parent }) }, i, label));
+        return { ids: done.flatMap((r) => r.ids), kind: "insert", warnings: done.flatMap((r) => r.warnings ?? []), note: `đã thêm ${done.length} khối: ${done.flatMap((r) => r.ids).join(", ")}` };
       }
       // Có số cột / tỉ lệ cột mà quên tên khối: chỉ có thể là hàng cột
       if (!["type", "block", "into"].some((key) => o[key] !== undefined) && (o.columns !== undefined || o.widths !== undefined || o.count !== undefined)) o = { ...o, type: "columns" };
@@ -2399,7 +2424,7 @@ function treeRefs(o: Record<string, unknown>, resolve?: (id: string) => string):
       });
     } else if (node && typeof node === "object") {
       const spec = node as Record<string, unknown>;
-      if (typeof spec.id === "string" && Object.keys(spec).length === 1) {
+      if (typeof spec.id === "string" && Object.keys(spec).every((key) => key === "id" || key === "type")) {
         ids.push(spec.id);
         if (resolve) spec.id = resolve(spec.id);
       }
@@ -2410,6 +2435,9 @@ function treeRefs(o: Record<string, unknown>, resolve?: (id: string) => string):
   if (isObjLike(o.block)) visit(o.block, o.op === "block.wrap");
   return ids;
 }
+
+/** {id, type} không kèm nội dung, đúng loại của khối đang có = chính khối đó (không phải khối mới trống). */
+const isRefTo = (o: Record<string, unknown>, type?: string) => !!type && o.type === type && Object.keys(o).every((key) => key === "id" || key === "type");
 
 const REF_FIELDS = ["id", "after", "before", "parent", "inside", "target", "anchor", "table", "list", "cell"];
 export const validCommandAlias = (value: unknown): value is string => typeof value === "string"

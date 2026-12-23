@@ -1,4 +1,4 @@
-import { registeredPatterns, patternNodes } from "../../../shared/patterns";
+import { registeredPatterns, patternNodes, patternOutline } from "../../../shared/patterns";
 import type { useEditor } from "../../context";
 import type { EditorHost, Choice } from "../../core/host";
 import { fromRich, inlineText, type BNode } from "../../core/model";
@@ -182,6 +182,7 @@ export async function preparePostOps(
   }
   const patternTypes = (nodes: BNode[]): string[] => nodes.flatMap(node => [node.type, ...patternTypes(node.content ?? [])]);
   const patterns = registeredPatterns().map(pattern => ({ name: pattern.name, title: pattern.title,
+    category: pattern.category, description: pattern.description, keywords: pattern.keywords, synced: pattern.synced || undefined, outline: patternOutline(pattern),
     blocks: pattern.synced && pattern.ref ? ["syncedPattern"] : [...new Set(patternTypes(patternNodes(pattern).map(node => fromRich(node as unknown as Parameters<typeof fromRich>[0]))))] }));
   const [blocks, sources] = await Promise.all([
     Promise.all(root.blocks.map((block, index) => compact(block, [index]))).then((lists) => lists.flat()),

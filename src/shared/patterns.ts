@@ -38,6 +38,18 @@ export function patternNodes(p: Pattern): Array<Record<string, unknown>> {
   return ((main?.data as { content?: Array<Record<string, unknown>> } | undefined)?.content ?? []);
 }
 
+/** Bên trong mẫu có gì, một dòng ngắn (loại khối + chữ): để AI chọn mẫu theo việc cần làm, không chỉ theo tên. */
+export function patternOutline(p: Pattern, limit = 400): string {
+  const text = (n: Record<string, unknown>): string => n.type === "text" ? String(n.text ?? "") : ((n.content ?? []) as Array<Record<string, unknown>>).map(text).join("");
+  const walk = (nodes: Array<Record<string, unknown>>): string => nodes.map((n) => {
+    const kids = ((n.content ?? []) as Array<Record<string, unknown>>).filter((c) => c.type !== "text");
+    const attrs = (n.attrs ?? {}) as Record<string, unknown>;
+    const words = kids.length ? "" : (text(n) || [attrs.heading, attrs.title, attrs.text].find((x) => typeof x === "string") as string || "").trim();
+    return `${n.type}${words ? ` "${words.length > 40 ? words.slice(0, 39) + "…" : words}"` : ""}${kids.length ? ` [${walk(kids)}]` : ""}`;
+  }).join(", ");
+  try { const s = walk(patternNodes(p)); return s.length > limit ? s.slice(0, limit - 1) + "…" : s; } catch { return ""; }
+}
+
 // Lõi không còn mẫu dựng sẵn (xoá 16/11 để thiết kế lại từng mẫu có nghiên cứu); mẫu của theme / plugin vẫn đăng ký bằng registerPattern.
 /** Giữ API cũ: ứng dụng vẫn gọi, hiện không có mẫu lõi nào để đăng ký. */
 export function registerCorePatterns(locale = "vi") {
