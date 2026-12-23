@@ -14,7 +14,7 @@ test("trước lệnh đầu: đoán việc từ câu hỏi", () => {
   assert.equal(say(guessActivity("Viết đoạn mở đầu hấp dẫn hơn")), "Đang viết đoạn mở đầu…");
   assert.equal(say(guessActivity("tìm nguồn cho số liệu này")), "Đang tìm nguồn…");
   assert.equal(say(guessActivity("đổi màu chữ tiêu đề cho đẹp")), "Đang thiết kế…");
-  assert.equal(say(guessActivity("bài này ổn chưa?")), "Đang đọc bài…");
+  assert.equal(say(guessActivity("bài này ổn chưa?")), "Đang đọc nội dung…");
   assert.equal(guessActivity("ảnh gia đình").key, "aiChat.stage_reading");
 });
 
