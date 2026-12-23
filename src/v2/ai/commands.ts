@@ -354,6 +354,20 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         used.add(key);
       }
     }
+    // Mục có tên (câu hỏi, tab) mà tên nằm ở "text" hoặc ở tiêu đề đầu phần con: đó chính là tên mục, không để tên trống
+    const nameKey = kind !== "container" ? undefined
+      : ["summary", ...(ruleOf(type)?.parents ? ["title"] : [])].find((k) => attributes[k] && attrs[k] === undefined);
+    const kidsKey = ["children", "content", "blocks"].find((k) => Array.isArray(o[k]) && o[k].length);
+    if (nameKey && kidsKey) {
+      const first = o[kidsKey][0];
+      if (typeof o.text === "string" && o.text.trim()) {
+        attrs[nameKey] = o.text.replace(/^\s*#{1,6}\s+/, "").trim();
+        o = { ...o, text: undefined };
+      } else if (o[kidsKey].length > 1 && isObjLike(first) && first.type === "heading" && typeof first.text === "string" && first.text.trim()) {
+        attrs[nameKey] = first.text.trim();
+        o = { ...o, [kidsKey]: o[kidsKey].slice(1) };
+      }
+    }
     const text: string | undefined = typeof o.text === "string" ? o.text : undefined;
     // Danh sách con mang tên lạ (cells, blocks, content, questions…): chỉ có một danh sách thì đó chính là phần con
     if (kind === "container" && !TREE_KEYS.some((key) => o[key] !== undefined && !used.has(key))) {

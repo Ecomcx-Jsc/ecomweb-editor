@@ -1122,3 +1122,18 @@ test("colours sent to the text control never replace the words", async () => {
   assert.equal(B("bt").attrs.text, "Đặt bàn");
   assert.match(r.results[0].reason ?? "", /không phải màu/); // nút không có chữ chuyển màu: báo lý do, không ghi đè chữ
 });
+
+test("a question list keeps its questions as the titles, however they are written", async () => {
+  const forms = [
+    { type: "details", text: "Mấy giờ mở?", children: [{ type: "paragraph", text: "7h" }, { type: "bulletList", children: [{ type: "listItem", text: "Wifi" }] }] },
+    { type: "details", text: "## Mấy giờ mở?", children: [{ type: "paragraph", text: "7h" }] },
+    { type: "details", children: [{ type: "heading", level: 3, text: "Mấy giờ mở?" }, { type: "paragraph", text: "7h" }] },
+  ];
+  for (const child of forms) {
+    const { run, store } = setup();
+    ok(await run({ op: "block.insert", type: "accordion", to: "end", children: [child] }));
+    const d = JSON.stringify(store.getState().docs[store.activeDocId].blocks.at(-1));
+    assert.match(d, /"summary":"Mấy giờ mở\?"/, JSON.stringify(child));
+    assert.equal(d.split("Mấy giờ mở").length, 2);
+  }
+});

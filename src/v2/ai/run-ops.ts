@@ -559,6 +559,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const t = typeOf(b);
       // Tiêu đề: đúng cấp được nhờ; không nói cấp = H2 (H1 là tiêu đề trang)
       const level = o.to === "heading" ? Number((o as { level?: number }).level) || 2 : 0;
+      if (b.type === o.to && !(o as { level?: number }).level) err("khối đã là loại này", "no_change");
       const options = t?.transforms?.filter((x) => x.to === o.to) ?? [];
       const tr = options.find((x) => level && x.title === `H${level}`) ?? options[0];
       if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được — thêm khối ${o.to} mới ngay sau nó bằng block.insert, rồi bỏ khối này nếu trống`);
