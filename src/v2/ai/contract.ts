@@ -164,9 +164,11 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["block.remove", { op: "block.remove", id: "p" }, "paragraph"],
   ["block.move", { op: "block.move", id: "p", to: "end" }, "paragraph"],
   ["block.duplicate", { op: "block.duplicate", id: "p" }, "paragraph"],
+  ["block.duplicate/place", { op: "block.duplicate", id: "p", to: "end" }, "paragraph"],
   ["block.transform", { op: "block.transform", id: "p", to: "heading" }, "paragraph"],
   ["block.rename", { op: "block.rename", id: "p", name: "Mở đầu" }, "paragraph"],
   ["block.lock", { op: "block.lock", id: "p", move: true }, "paragraph"],
+  ["block.lock/unlock", { op: "block.lock", id: "p", unlock: true }, "paragraph"],
   ["block.wrap", { op: "block.wrap", ids: ["l", "img"], block: "columns" }, "bulletList"],
   ["block.unwrap", { op: "block.unwrap", id: "g" }, "group"],
   ["text.set", { op: "text.set", id: "p", text: "Chữ mới" }, "paragraph"],
@@ -195,10 +197,12 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["list.set_item/color", { op: "list.set_item", list: "l", item: 1, textColor: "#112233" }, "bulletList"],
   ["table.paint/cells", { op: "table.paint", table: "tb", cells: ["c11", "c12"], background: ["#ffffff"] }, "table"],
   ["table.paint", { op: "table.paint", table: "tb", by: "cell", background: "auto" }, "table"],
+  ["table.paint/rules", { op: "table.paint", table: "tb", columns: ["Giá"], rules: [{ op: "gte", value: 35000, background: "#43a047" }] }, "table"],
   ["table.row_height", { op: "table.row_height", table: "tb", row: 2 }, "table"],
   ["table.fill_empty", { op: "table.fill_empty", table: "tb", text: "Mẫu" }, "table"],
   ["table.insert", { op: "table.insert", table: "tb", type: "bulletList", items: ["Một"] }, "table"],
   ["list.add_item", { op: "list.add_item", list: "l", text: "Bốn" }, "bulletList"],
+  ["list.add_item/under", { op: "list.add_item", list: "l", under: "Hai", text: "Con của Hai" }, "bulletList"],
   ["list.remove_item", { op: "list.remove_item", list: "l", item: 1 }, "bulletList"],
   ["list.set_item", { op: "list.set_item", list: "l", item: 1, text: "Số một" }, "bulletList"],
   ["list.paint", { op: "list.paint", list: "l", colors: "auto" }, "bulletList"],
@@ -229,6 +233,7 @@ export function contractCommands(registry: BlockTypeRegistry = contractRegistry(
       const make = () => {
         const blocks = mount(registry, t.name, style);
         const target = find(blocks, "t")!;
+        if (c.part === "highlight" && target.inline) target.inline = [...target.inline, { type: "text", text: " mới", marks: [{ type: "highlight" }] }] as typeof target.inline;
         if (needsOptionalIcon(t.name, c, target.attrs)) target.attrs = { ...target.attrs, icon: "heart" };
         return blocks;
       };
@@ -270,6 +275,7 @@ export function contractFile(): string {
 /** Lệnh cần bài đã được sửa trước (mới có gì để tách / trả lại / thụt ra). */
 const PREPARE: Record<string, Array<Record<string, unknown>>> = {
   "table.split": [{ op: "table.merge", table: "tb", columns: [2, 3] }],
+  "block.lock/unlock": [{ op: "block.lock", id: "p", move: true }],
   "list.outdent": [{ op: "list.indent", list: "l", item: 2 }],
   "change.undo/turn": [{ op: "text.set", id: "p", text: "Đổi" }],
   "change.undo/block": [{ op: "table.add_row", table: "tb" }],

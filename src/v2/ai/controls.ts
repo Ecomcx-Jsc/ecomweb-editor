@@ -73,6 +73,36 @@ function groupOk(group: FieldGroup, type: string, groups: Set<string>, kind: str
   }
 }
 
+const SECRET_WORDS = /^(?:pass|passwd|password|passphrase|pwd|secret|secrets|token|tokens|credential|credentials|otp|cvv|cvc)$/;
+const SECRET_KEYS = /(?:api|private|access|secret|license|licence|signing|encryption|service|account|checksum|merchant|hash|webhook|partner|master|consumer|activation|purchase|bot|server)(?:key|keys)$/;
+/** Tên gọi cho biết giá trị là bí mật (apiKey, access_token, clientSecret…), kể cả khi plugin quên khai. */
+export function secretName(key: string): boolean {
+  const words = key.replace(/([a-z\d])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
+  return words.some((word) => SECRET_WORDS.test(word)) || SECRET_KEYS.test(words.join(""));
+}
+type Spec = { role?: string; [key: string]: unknown };
+/** Thuộc tính không bao giờ gửi cho AI: plugin khai role "secret", hoặc tên là bí mật mà không khai rõ đó là chữ hiện trên trang. */
+const secretAttr = (key: string, spec?: Spec) => spec?.role === "secret" || spec?.role !== "text" && spec?.role !== "label" && secretName(key);
+
+/** Bật / tắt và con số ("showToken", "maxTokens") không phải bí mật, trừ khi plugin khai rõ. */
+const hiddenValue = (key: string, value: unknown, spec?: Spec) => secretAttr(key, spec) && (spec?.role === "secret" || typeof value === "string" || typeof value === "object");
+
+/** Giá trị bất kỳ của plugin, đã bỏ phần bí mật nằm trong mảng / object lồng nhau. */
+export function aiSafeValue(value: unknown, spec?: Spec): unknown {
+  if (spec?.itemRole === "secret") return undefined;
+  if (Array.isArray(value)) return value.map((x) => aiSafeValue(x, spec));
+  if (!value || typeof value !== "object") return value;
+  const inner = spec?.fields as Record<string, Spec> | undefined;
+  return Object.fromEntries(Object.entries(value).filter(([key, x]) => !hiddenValue(key, x, inner?.[key])).map(([key, x]) => [key, aiSafeValue(x, inner?.[key])]));
+}
+
+/** Thuộc tính của khối, đã bỏ mọi giá trị bí mật. Mọi chỗ gửi khối cho AI đi qua đây. */
+export function aiSafeAttrs(registry: BlockTypeRegistry, type: string, attrs: Record<string, unknown>): Record<string, unknown> {
+  const specs: Record<string, unknown> = { ...panelAttrs(type), ...registry.get(type)?.attributes };
+  return Object.fromEntries(Object.entries(attrs).filter(([key, value]) => key === "style" || !hiddenValue(key, value, specs[key] as Spec | undefined))
+    .map(([key, value]) => [key, key === "style" ? value : aiSafeValue(value, specs[key] as Spec | undefined)]));
+}
+
 /**
  * Ô plugin thêm vào khối có sẵn (registerBlockPanel), dạng lược đồ thuộc tính. Panel tự vẽ giao diện có thể chỉ khai giá trị mặc định:
  * đoán kiểu từ đó — người chỉnh được trong bảng bên phải thì AI cũng chỉnh được.
@@ -84,7 +114,7 @@ export function panelAttrs(type: string): Record<string, Partial<BlockAttrSpec> 
     for (const [key, spec] of Object.entries(panel.attributes ?? {})) {
       const c = "type" in spec && spec.type ? spec as ControlSpec : undefined;
       const kind = c ? (c.type === "number" || c.type === "boolean" ? c.type : "string") : spec.default == null ? "string" : typeof spec.default;
-      out[key] = { type: (["string", "number", "boolean"].includes(kind) ? kind : "json") as BlockAttrSpec["type"], ...(spec.label ? { label: spec.label } : {}),
+      out[key] = { type: (["string", "number", "boolean"].includes(kind) ? kind : "json") as BlockAttrSpec["type"], ...(spec.label ? { label: spec.label } : {}), ...((spec as Spec).role ? { role: (spec as Spec).role as BlockAttrSpec["role"] } : {}),
         ...(c?.type === "enum" ? { enum: c.options?.map((o) => (typeof o === "string" ? o : o.value)) } : {}),
         ...(c?.type === "number" ? { min: c.min, max: c.max } : {}), ...(c?.responsive ? { responsive: true } : {}) };
     }
@@ -112,6 +142,7 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
   const out: AiControl[] = [];
   for (const [key, spec] of Object.entries(attributes)) {
     const c = core[key];
+    if (secretAttr(key, spec as Spec) && ((spec as Spec).role === "secret" || spec.type !== "number" && spec.type !== "boolean")) continue;
     if (SKIP_ATTRS.has(key) || (type !== "column" || key !== "width") && (!c && (spec.type === "json" || spec.control === "hidden"))) continue;
     const hint = hintOf(type, key);
     const label = hintText(hint, "label", lang) || (c && styleLabels[key]) || [spec.label, c?.label].find((x) => x && !x.startsWith("%")) || str(attrLabels[key]) || key;
@@ -205,6 +236,9 @@ export function findControl(controls: AiControl[], name: string, state?: string)
   const found = findIn(list, name, state, main);
   if ("error" in found) return found;
   const owner = main.get(found);
+  // Gọi đúng khoá ô thường của một phần mà nói "khi rê chuột": là ô rê chuột của phần đó, không phải đổi màu lúc bình thường
+  if (state === "hover" && !owner && found.target === "part" && found.state !== "hover")
+    return ONE_HOME_HOVER(controls, found) ?? { error: `“${found.label}” không có kiểu riêng khi rê chuột` };
   if (!owner) return found;
   if (state !== "hover" || owner.state === "hover") return owner;
   // Ô cũ + "khi rê chuột": sang ô rê chuột tương ứng nếu nó cũng được gộp
@@ -234,6 +268,9 @@ function findIn(list: AiControl[], name: string, state: string | undefined, main
     // "layout.justify" trên hàng nút: khối có ô căn riêng của nó
     const own = /^(layout\.)?(justify(content)?|align(items)?)$/i.test(name) ? list.find((c) => c.target === "attr" && !c.state && c.key === "align") : undefined;
     if (own) return own;
+    // "maxWidth" trên khối có ô rộng tối đa của riêng nó (textMaxWidth, rowMaxWidth…): cùng một việc
+    const kin = /^[a-z]+[A-Z]?[A-Za-z]*$/.test(name) ? list.filter((c) => c.target === "attr" && !c.state && c.key.toLowerCase().endsWith(name.toLowerCase())) : [];
+    if (kin.length === 1 && name.length > 4) return kin[0];
     // Kể các ô khối thật sự có để AI chọn lại, khỏi kết luận nhầm là "không làm được"
     const keys = list.filter((c) => c.target !== "part" && !c.state).sort((a, b) => Number(b.target === "attr") - Number(a.target === "attr")).map((c) => c.key);
     return { error: `khối này không có ô “${name}”${keys.length ? `; các ô có: ${keys.slice(0, 40).join(", ")}` : ""}` };

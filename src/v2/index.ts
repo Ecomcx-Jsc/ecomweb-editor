@@ -46,6 +46,7 @@ export { ChangePreview, type ChangePreviewProps } from "./canvas/change-preview"
 export { mergeDecisions, restoreSections, type ChangeMarks, type ChangeDecisions } from "./canvas/change-decisions";
 export { aiWritten, resetAiHistory } from "./ai/history";
 export { runAiOps, AiSession, AI_OP_NAMES, AI_MAX_OPS, type AiOp, type AiBlockSpec, type AiChange, type AiRunOptions, type AiRunResult, type AiStepEvent } from "./ai/run-ops";
+export { aiSafeAttrs, aiSafeValue, secretName } from "./ai/controls";
 export { AI_COMMAND_NAMES, aiControls, aiStyleFields, normalizeValue, type AiControl } from "./ai/commands";
 export { aiOutline, type OutlineOptions } from "./ai/outline";
 export type { AiOpResult } from "./ai/run-ops";

@@ -13,14 +13,16 @@ const text = (b: BNode) => (b.inline ?? []).map((n) => n.text ?? "\n").join("");
 const marks = (b: BNode, kind: string) => marksAt(b.inline).map((m) => m[kind] ?? null);
 /** Giá trị hiện tại của một chỗ trong khối. */
 const read = (b: BNode, leaf: string): string => JSON.stringify((leaf === "#text" ? text(b) : leaf.startsWith("#") ? marks(b, leaf.slice(1))
-  : leaf.startsWith("style.") ? get(b.attrs.style, leaf.slice(6)) : b.attrs[leaf]) ?? null);
+  : leaf.startsWith("style.") ? get(b.attrs.style, leaf.slice(6)) : b.attrs[leaf] ?? get(b.attrs, leaf)) ?? null);
 
 /** Những chỗ lệnh này đã đổi ở khối vốn có (thêm / xoá / chuyển khối không tính). */
 function changedLeaves(a: BNode, b: BNode): string[] {
   if (a.type !== b.type) return []; // đổi loại khối: kết quả là loại mới, không phải từng ô
   const kinds = new Set([...marksAt(a.inline), ...marksAt(b.inline)].flatMap(Object.keys));
   const leaves = [...styleLeaves(a.attrs.style, b.attrs.style).map((l) => `style.${l}`),
-    ...[...new Set([...Object.keys(a.attrs), ...Object.keys(b.attrs)])].filter((k) => k !== "style"), "#text", ...(text(a) === text(b) ? [...kinds].map((k) => `#${k}`) : [])];
+    ...[...new Set([...Object.keys(a.attrs), ...Object.keys(b.attrs)])].filter((k) => k !== "style")
+      // Kiểu của từng phần nằm lồng nhau: so tới tận ô, màu chữ không phải là đè lên màu nền
+      .flatMap((k) => (k === "parts" ? styleLeaves(a.attrs[k], b.attrs[k]).map((l) => `${k}.${l}`) : [k])), "#text", ...(text(a) === text(b) ? [...kinds].map((k) => `#${k}`) : [])];
   return leaves.filter((l) => read(a, l) !== read(b, l));
 }
 

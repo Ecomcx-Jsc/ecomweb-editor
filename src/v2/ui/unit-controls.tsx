@@ -133,7 +133,7 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
     onChange(!vals.length ? undefined : vals.length === 4 && vals.every((x) => x === vals[0]) ? vals[0] : next);
   };
   const target = (side: Side) => (linked ? SIDES : [side]);
-  const shown = (v?: string) => (v === undefined ? "–" : steps.includes(v) ? sizeName(v) : v);
+  const shown = (v?: string) => (v === undefined ? "–" : v === "auto" ? t.autoSide : steps.includes(v) ? sizeName(v) : v);
   const cur = open ? sides[open] : undefined;
   return (
     <div className="ecx-box4" ref={ref} onMouseLeave={() => { hover.current = null; if (!open) viz(null); }}>
@@ -160,7 +160,11 @@ export function SpacingControl({ label, value, onChange, steps, inherited, label
               <button key={st} type="button" role="radio" aria-checked={cur === st} tabIndex={tab0(cur === st, i, steps.includes(cur as never))} className={cx("ek-chip", cur === st && "is-active")} onClick={() => set(target(open), st)}>{sizeName(st)}</button>
             ))}
           </div>
-          <UnitInput label={`${label}: ${t.customValue}`} value={cur && !steps.includes(cur) ? cur : undefined} max={160} min={kind === "margin" ? -10000 : 0} onChange={(v) => set(target(open), v)} />
+          <UnitInput label={`${label}: ${t.customValue}`} value={cur && cur !== "auto" && !steps.includes(cur) ? cur : undefined} max={160} min={kind === "margin" ? -10000 : 0} onChange={(v) => set(target(open), v)} />
+          {kind === "margin" && (
+            <button type="button" className={cx("ek-chip", "ecx-box4-center", sides.left === "auto" && sides.right === "auto" && "is-active")} aria-pressed={sides.left === "auto" && sides.right === "auto"}
+              onClick={() => { const { left, right, ...rest } = sides; setLinked(false); const next = left === "auto" && right === "auto" ? rest : { ...rest, left: "auto", right: "auto" }; onChange(Object.keys(next).length ? next : undefined); }}>{t.centerBlock}</button>
+          )}
           <div className="ecx-pop-foot"><button type="button" className="ecx-link-btn" onClick={() => set(target(open), undefined)}>{t.reset}</button><button type="button" className="ecx-link-btn" onClick={() => { setOpen(null); viz(null); }}>OK</button></div>
         </div>
       )}

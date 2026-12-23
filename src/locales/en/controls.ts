@@ -24,7 +24,7 @@ export const controls = {
   unit: "unit",
   slider: "slider",
   usePresets: "Use presets",
-  customValue: "Custom value",
+  autoSide: "Auto", centerBlock: "Centre the block", customValue: "Custom value",
   usePresets2: "use presets",
   customValue2: "custom value",
   vertical: "vertical",

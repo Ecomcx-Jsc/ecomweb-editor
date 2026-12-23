@@ -3,6 +3,7 @@ import { kindOf } from "../core/model";
 import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { aiControls, aiStyleFields, mainTextKey } from "./commands";
+import { aiSafeAttrs } from "./controls";
 import { marksAt } from "./groups";
 import { pluginAnimations } from "../../shared/animation-store";
 import { blockActionsFor } from "../../shared/panel-store";
@@ -21,6 +22,9 @@ const plain = (b: BNode): string => {
 };
 const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 const q = (s: string) => JSON.stringify(s);
+/** Chữ kèm định dạng, viết như Markdown mà lệnh sửa chữ nhận. */
+const marked = (inline: NonNullable<BNode["inline"]>): string => inline.map((n) => (n.marks ?? []).reduce((text, m) =>
+  m.type === "link" ? `[${text}](${m.attrs?.href ?? ""})` : m.type === "bold" ? `**${text}**` : m.type === "italic" ? `*${text}*` : m.type === "strike" ? `~~${text}~~` : text, n.type === "text" ? n.text ?? "" : " ")).join("");
 const LISTS = new Set(["bulletList", "orderedList"]);
 /** Màu đang có ở từng ô của dòng ("{text #e53935 | -; bg #000000}"): AI đối chiếu bài thật, không dựa vào lời của lệnh cũ. */
 function rowLook(row: BNode): string {
@@ -99,6 +103,8 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     // Khối được gọi bằng chữ của nó ("nút Đặt bàn", "đoạn Hẹn gặp lại")
     const own = fold(kindOf(b.type) === "text" ? plain(b) : String(b.attrs.text ?? b.attrs.heading ?? b.attrs.title ?? "")).trim();
     if (own.length >= 4 && own.length <= 80 && msg.includes(own.slice(0, 40))) { detail.unshift(b); return; }
+    // Khối chứa đúng cụm chữ người dùng trích
+    if (kindOf(b.type) === "text" && quoted.some((x) => plain(b).toLowerCase().includes(x))) { detail.push(b); return; }
     if (wantType(b)) { const n = typeCount.get(b.type) ?? 0; if (n < 2) { typeCount.set(b.type, n + 1); detail.push(b); } }
   };
   const flags = (b: BNode) => {
@@ -191,7 +197,7 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     const t = registry.get(b.type);
     const controls = aiControls(registry, b.type, lang).filter((c) => c.target === "attr");
     const set: string[] = [];
-    for (const [k, v] of Object.entries(b.attrs)) {
+    for (const [k, v] of Object.entries(aiSafeAttrs(registry, b.type, b.attrs))) {
       if (["style", "bindings", "metadata", "items", "text", "lock", "templateLock"].includes(k) || v === undefined || v === "") continue;
       const spec = t?.attributes?.[k];
       if (spec && JSON.stringify(spec.default) === JSON.stringify(v)) continue;
@@ -200,6 +206,14 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
     }
     for (const [k, v] of flatStyle(b.attrs.style)) set.push(`${k}=${cut(valueText(v), 60)}`);
     out.push(`DETAIL ${b.id} (${t?.title ?? b.type}):`);
+    // Dòng dàn bài cắt chữ dài và không nói chỗ nào có link / định dạng: khối đang nhắm tới thì cho thấy đủ
+    if (b.inline?.some((n) => n.marks?.length) || plain(b).length > 60) out.push(`  full text: ${q(cut(marked(b.inline ?? []), 1200))}`);
+    const looks = (b.inline ?? []).flatMap((n) => {
+      const look = Object.assign({}, ...(n.marks ?? []).map((m) => (m.type === "textStyle" ? m.attrs : m.type === "highlight" ? { highlight: m.attrs?.color } : {}))) as Record<string, unknown>;
+      const said = Object.entries(look).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
+      return n.type === "text" && said.length ? [`${q(cut(n.text ?? "", 60))} ${said.join(" ")}`] : [];
+    });
+    if (looks.length) out.push(`  words with their own look: ${looks.slice(0, 12).join("; ")}`);
     out.push(`  set now: ${set.length ? set.join("; ") : "(defaults)"}`);
     const parts = new Map<string, string[]>();
     for (const c of aiControls(registry, b.type, lang)) if (c.target === "part" && !c.state) parts.set(c.part!, [...(parts.get(c.part!) ?? []), c.path!]);

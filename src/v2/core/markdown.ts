@@ -6,7 +6,7 @@ const text = (t: string, marks?: RichMark[]): RichNode => ({ type: "text", text:
 /** Đọc định dạng trong dòng, giữ nguyên dấu gạch dưới trong tên_có_gạch_dưới. */
 export function inlineNodes(src: string): RichNode[] {
   const out: RichNode[] = [];
-  const re = /(`+)([^\n]+?)\1|\[([^\[\]\n]+)\]\(([^\s()]*)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)([^*]*?\S)\*|(?<![\p{L}\p{N}_])__(?=\S)([^_]*?\S)__(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_])_(?=\S)([^_]*?\S)_(?![\p{L}\p{N}_])/gu;
+  const re = /(`+)([^\n]+?)\1|\[([^\[\]\n]+)\]\(([^\s()]*)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)([^*]*?\S)\*|(?<![\p{L}\p{N}_])__(?=\S)([^_]*?\S)__(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_])_(?=\S)([^_]*?\S)_(?![\p{L}\p{N}_])|~~(?=\S)([^~]*?\S)~~/gu;
   let last = 0;
   for (let m = re.exec(src); m; m = re.exec(src)) {
     if (m.index > last) out.push(text(src.slice(last, m.index)));
@@ -14,7 +14,8 @@ export function inlineNodes(src: string): RichNode[] {
     else if (m[3] != null) {
       const href = m[4];
       for (const label of inlineNodes(m[3])) out.push(isSafeUrl(href) ? { ...label, marks: [...(label.marks ?? []), { type: "link", attrs: { href } }] } : label);
-    } else {
+    } else if (m[9] != null) out.push(text(m[9], [{ type: "strike" }]));
+    else {
       const bold = m[5] ?? m[7];
       out.push(bold != null ? text(bold, [{ type: "bold" }]) : text(m[6] ?? m[8], [{ type: "italic" }]));
     }

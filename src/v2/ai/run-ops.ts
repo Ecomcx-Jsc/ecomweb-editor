@@ -391,6 +391,15 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (!ids.length) err("thiếu ids");
       const first = docOf(ids[0]);
       const parentId: string | null = o.parent ?? null;
+      // Khối chỉ sống trong khung của nó (nút, mục danh sách, tab…) được đưa tới nơi chỉ nhận cái khung: mang khung theo, cả khung nếu nó chỉ chứa các khối này
+      const target = parentId ? docOf(parentId).block.type : null;
+      const shell = first.parent;
+      const fits = (type: string) => (parentId ? acceptsChild(target, type) : canContain(null, type));
+      if (shell && shell.id !== parentId && !ids.every((id) => fits(docOf(id).block.type)) && fits(shell.type) && ids.every((id) => docOf(id).parent?.id === shell.id)) {
+        if (shell.content!.every((child) => ids.includes(child.id))) return handlers.move({ ...o, ids: [shell.id] }, i, label);
+        const { lock: _lock, templateLock: _template, anchor: _anchor, ...attrs } = shell.attrs;
+        return insert({ parent: parentId, index: o.index, allowRefs: true, block: { type: shell.type, attrs, children: ids.map((ref) => ({ ref })) } }, i, label);
+      }
       let docId = first.docId;
       if (parentId) {
         const p = docOf(parentId);
@@ -532,7 +541,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const outer = parent?.type ?? null;
       // Lớp con chỉ sống trong vỏ này (cột, mục…) thì mở luôn, đưa nội dung bên trong ra đúng thứ tự
       const open = (list: BNode[]): BNode[] => list.flatMap((child) => canContain(outer, child.type) ? [child]
-        : !child.content || Object.keys(child.attrs).some((key) => ["title", "summary"].includes(key) && child.attrs[key]) ? err("phần bên trong có tiêu đề riêng, bỏ vỏ sẽ mất chữ") : open(child.content));
+        : !child.content || Object.keys(child.attrs).some((key) => ["title", "summary"].includes(key) && child.attrs[key]) ? err("phần bên trong có tiêu đề riêng, bỏ vỏ sẽ mất chữ", "explained") : open(child.content));
       const inner = open(b.content!);
       if (!store.canRemove(b.id) || !store.canInsertInto(parent?.id ?? null) || !inner.every((child) => store.canMove(child.id))) err("nhóm hoặc khối bên trong đang khoá");
       const from = siblingsInfo(b.id);
@@ -565,7 +574,8 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       const tr = options.find((x) => level && x.title === `H${level}`) ?? options[0];
       if (!tr) err(`không đổi "${b.type}" thành "${o.to}" được — thêm khối ${o.to} mới ngay sau nó bằng block.insert, rồi bỏ khối này nếu trống`);
       const out = tr!.convert([b]);
-      if (inside && out?.length === 1) out[0] = { ...out[0], id: b.id, attrs: { ...b.attrs, ...out[0].attrs } };
+      // Một khối đổi thành một khối: vẫn là chỗ đó, giữ id để lệnh và tin nhắn sau còn trỏ đúng
+      if (out?.length === 1) out[0] = { ...out[0], id: b.id, attrs: inside ? { ...b.attrs, ...out[0].attrs } : out[0].attrs };
       if (!out?.length) return err("không đổi được");
       const text = (nodes: BNode[]) => flatten(nodes)
         .flatMap((node) => [inlineText(node.inline), ...["text", "title", "heading", "summary", "caption", "label", "content"]
@@ -745,6 +755,7 @@ function placeFrom(blocks: BNode[], from: NonNullable<AiChange["from"]>): { pare
 
 /** Lệnh chỉ đổi dữ liệu không hiện trên trang (tên khối, khoá) — vẫn là đã làm. */
 const HIDDEN_EFFECT = new Set(["block.rename", "block.lock"]);
+const hiddenEffect = (op: string, keys?: string[]) => HIDDEN_EFFECT.has(op) || !!keys?.length && keys.every((key) => key === "customName");
 /** Lệnh làm việc ngoài bài (mở hộp tạo mẫu, hành động của plugin chạy nền): không đo được ở đây. */
 const TRUSTED = new Set(["pattern.create", "block.action"]);
 
@@ -936,7 +947,7 @@ export async function runAiOps(ctx: AiRunContext, ops: unknown[], opts: AiRunOpt
           const done = edit as AiEdit | null;
           const dataChanged = !!done && JSON.stringify(done.after) !== JSON.stringify(done.before);
           let theme: string | null = null; // đọc khi kiểu mới còn trên trang, trước khi gỡ
-          let changed = TRUSTED.has(name) || seen || (HIDDEN_EFFECT.has(name) && dataChanged), unseen = false;
+          let changed = TRUSTED.has(name) || seen || (hiddenEffect(name, res.keys) && dataChanged), unseen = false;
           if (pictureBefore !== null && dataChanged && (!changed || mustShow(act, targets))) {
             let same = await picture(targets, true, layout) === pictureBefore;
             // Theme đè: ép đúng thuộc tính đó ở đúng khối đó rồi xem lại

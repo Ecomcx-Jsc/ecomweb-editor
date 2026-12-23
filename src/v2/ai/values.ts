@@ -134,17 +134,17 @@ export function normalizeValue(c: AiControl, raw: unknown, brand: Record<string,
       // Từng cạnh ({ bottom: "16px" }): chỉ đổi cạnh được nhắc
       if ((c.key === "padding" || c.key === "margin") && isObjLike(raw)) {
         const sides = Object.entries(raw as Record<string, unknown>).map(([side, v]) => [side, typeof v === "number" ? (v ? `${v}px` : "0") : toPx(str(v).trim().toLowerCase())] as const);
-        if (sides.length && sides.every(([side, v]) => ["top", "right", "bottom", "left"].includes(side) && LENGTH_RE.test(v))) return { value: Object.fromEntries(sides) };
+        if (sides.length && sides.every(([side, v]) => ["top", "right", "bottom", "left"].includes(side) && (LENGTH_RE.test(v) || v === "auto" && c.key === "margin" && (side === "left" || side === "right")))) return { value: Object.fromEntries(sides) };
       }
       if (typeof s !== "string") return { error: "cần một cỡ (vd 16px)" };
       // Viết tắt kiểu CSS cho đệm / lề ("0 0 16px 0", "8px 16px"): trên phải dưới trái, như ô 4 cạnh của Inspector
       const parts = s.trim().toLowerCase().split(/\s+/);
+      const fits = (side: string, v: string) => LENGTH_RE.test(v) || v === "auto" && c.key === "margin" && (side === "left" || side === "right");
+      if (c.key === "margin" && parts.length === 1 && parts[0] === "auto") return { value: { left: "auto", right: "auto" } };
       if ((c.key === "padding" || c.key === "margin") && parts.length >= 2 && parts.length <= 4) {
         const len = parts.map(toPx).map((p) => (/^-?\d{1,4}(\.\d{1,3})?$/.test(p) ? (p === "0" ? "0" : `${p}px`) : p));
-        if (len.every((p) => LENGTH_RE.test(p))) {
-          const [top, right = top, bottom = top, left = right] = len;
-          return { value: { top, right, bottom, left } };
-        }
+        const [top, right = top, bottom = top, left = right] = len;
+        if (Object.entries({ top, right, bottom, left }).every(([side, v]) => fits(side, v))) return { value: { top, right, bottom, left } };
       }
       const t = toPx(s.replace(/\s+/g, "").toLowerCase().replace(",", "."));
       if (LENGTH_RE.test(t) || SIZE_PRESET.test(t)) return { value: t };

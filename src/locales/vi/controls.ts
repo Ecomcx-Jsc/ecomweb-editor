@@ -24,7 +24,7 @@ export const controls = {
   unit: "đơn vị",
   slider: "thanh kéo",
   usePresets: "Dùng cỡ có sẵn",
-  customValue: "Giá trị tuỳ chỉnh",
+  autoSide: "Tự động", centerBlock: "Căn giữa khối", customValue: "Giá trị tuỳ chỉnh",
   usePresets2: "dùng cỡ có sẵn",
   customValue2: "giá trị tuỳ chỉnh",
   vertical: "dọc",
