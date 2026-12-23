@@ -38,7 +38,7 @@ export const attrNames = (registry: BlockTypeRegistry, type: string) =>
   Object.entries(registry.get(type)?.attributes ?? {}).filter(([, s]) => s.control !== "hidden").map(([k]) => k).slice(0, 40).join(", ") || "—";
 
 export const AI_COMMAND_NAMES = [
-  "pattern.insert", "pattern.create", "block.action", "block.insert", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
+  "pattern.insert", "pattern.create", "block.action", "block.insert", "block.content", "block.remove", "block.move", "block.duplicate", "block.transform", "block.set", "block.rename", "block.copy_style", "block.lock", "block.unwrap",
   "block.wrap", "block.insert_all", "change.undo", "view", "text.set", "text.replace", "text.image", "mark.apply", "table.mark", "doc.write", "section.write",
   "table.add_row", "table.remove_row", "table.sort", "table.add_column", "table.rename_column", "table.remove_column", "table.set_cell", "table.clear_cells", "table.merge", "table.split", "table.header_row", "table.paint", "table.row_height", "table.fill_empty", "table.insert",
   "list.add_item", "list.remove_item", "list.set_item", "list.paint", "list.indent", "list.outdent",
@@ -261,6 +261,28 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return weights.map((x) => 100 * (x / total));
   };
 
+  /**
+   * Một dòng bảng viết kiểu nào cũng ra danh sách ô: ["a","b"], {cells:[…]}, {type:"row",children:["a","b"]}, {"Tên":"a","Giá":"b"}.
+   * null = không phải một dòng.
+   */
+  const rowCells = (row: any, names?: string[]): unknown[] | null => {
+    if (Array.isArray(row)) return row;
+    if (!isObjLike(row)) return null;
+    const cells = ["cells", "children", "columns", "items", "values"].map((key) => row[key]).find((x) => Array.isArray(x));
+    if (cells) return cells.length === 1 && isObjLike(cells[0]) && Array.isArray((cells[0] as any).cells) ? (cells[0] as any).cells : cells;
+    if (["type", "text", "id", "attrs"].some((key) => key in row)) return null;
+    const values = Object.values(row);
+    if (!values.length || values.some((x) => typeof x !== "string" && typeof x !== "number")) return null;
+    return names?.every((name) => name in row) ? names.map((name) => row[name]) : values;
+  };
+  const isRow = (row: any): boolean => isObjLike(row) && Array.isArray(row.children) && row.cells === undefined
+    && row.children.every((cell: any) => isObjLike(cell) && typeof cell.type === "string" && cell.cells === undefined);
+  /** Phần thân / đầu bảng bọc nhiều dòng (tableBody, thead…) thì lấy các dòng bên trong. */
+  const tableRows = (list: any[]): any[] => list.flatMap((row) => isObjLike(row) && /^(table)?(head|body|foot|header|t(head|body|foot))$/.test(fold(str(row.type)))
+    ? tableRows([row.rows, row.children, row.cells].find(Array.isArray) ?? [row]) : [row]);
+  const hasWords = (value: unknown): boolean => typeof value === "string" ? !!value.trim()
+    : Array.isArray(value) ? value.some((x) => hasWords(x) || typeof x === "number") : isObjLike(value) && Object.values(value as object).some(hasWords);
+
   /** Chuẩn hóa mọi cách viết tắt thành cùng một cây trước khi kiểm cấu trúc. */
   const spec = (o: any, warnings: string[] = [], path = "", parent?: string, inserting = true): AiTreeSpec => {
     if (typeof o === "string") {
@@ -290,6 +312,15 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const same = Array.isArray(o.rows?.[0]) && o.rows[0].length === names.length && names.every((x: string, at: number) => fold(str(o.rows[0][at])) === fold(x));
       o = { ...rest, rows: same ? o.rows : [names, ...(o.rows ?? [names.map(() => "")])] };
     }
+    // Dòng bảng viết theo cách khác: đưa hết về rows, không để rơi chữ trong ô
+    if (type === "table") for (const key of ["rows", "children"]) if (Array.isArray(o[key])) {
+      const rows = tableRows(o[key]);
+      o = key === "children" && !rows.every(isRow) && o.rows === undefined
+        ? { ...o, children: undefined, rows: rows.map((row) => rowCells(row, names) ?? [row]) }
+        : { ...o, [key]: key === "rows" ? rows.map((row) => rowCells(row, names) ?? row) : rows };
+    }
+    if (type === "table" && Array.isArray(o.rows) && Array.isArray(o.children) && !(o.rows.length && o.children.length))
+      o = { ...o, [o.rows.length ? "children" : "rows"]: undefined };
     o = liftTreeAttrs(o, type, registry);
     const kind = kindOf(type);
     const here = path || type;
@@ -321,6 +352,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       }
     }
     const text: string | undefined = typeof o.text === "string" ? o.text : undefined;
+    // Danh sách con mang tên lạ (cells, blocks, content, questions…): chỉ có một danh sách thì đó chính là phần con
+    if (kind === "container" && !TREE_KEYS.some((key) => o[key] !== undefined && !used.has(key))) {
+      const lists = Object.keys(o).filter((key) => !used.has(key) && Array.isArray(o[key]) && o[key].length && key !== "widths");
+      if (lists.length === 1) { const { [lists[0]]: list, ...rest } = o; o = { ...rest, [childKeys[1] ?? "children"]: list }; }
+    }
     const childFields = TREE_KEYS.filter((key) => o[key] !== undefined && !used.has(key));
     if (childFields.length > 1) err(`${here}: chỉ gửi một trong ${childFields.join(", ")}`);
     const field = childFields[0];
@@ -331,7 +367,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (field === "children") {
       if (kind !== "container") err(`${here}: khối này không chứa khối con; điền chữ vào attrs: ${attrNames(registry, type)}`);
       if (!Array.isArray(o.children)) err(`${here}.children: cần danh sách khối con của khối chứa`);
-      children = o.children;
+      // Chữ trần trong khối chỉ nhận một loại con: chữ của chính loại con đó
+      const only = type === "tableRow" ? "tableCell" : type === "columns" || type === "table" ? undefined : ONLY_CHILD[type];
+      children = only ? o.children.map((x: any) => typeof x === "string" && !store.block(x) || typeof x === "number" ? single(x, only, only === "tab" || only === "details") : x) : o.children;
       // Bảng dựng bằng từng ô: dòng đầu là hàng tiêu đề như khi gửi rows, trừ khi nói rõ là không
       const top = type === "table" && o.header !== false && o.children.length > 1 ? o.children[0] : null;
       if (top && Array.isArray(top.children) && top.children.every((c: any) => isObjLike(c) && typeName(c.type, "tableRow") === "tableCell"))
@@ -431,7 +469,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       used.add("widths");
     }
     if (path === "") used.add("label");
-    for (const key of Object.keys(o)) if (!used.has(key) && o[key] !== undefined) warnings.push(`${here}.${key}: trường không dùng được`);
+    for (const key of Object.keys(o)) if (!used.has(key) && o[key] !== undefined) {
+      // Có chữ mà không biết đặt vào đâu: dừng cả lệnh, không chèn khối thiếu nội dung rồi coi như xong
+      if ((typeof o[key] === "object" || ["text", "content", "html", "markdown"].includes(key)) && hasWords(o[key]))
+        err(`${here}.${key}: chưa đặt được nội dung này nên chưa chèn gì; ${kind === "container" ? `dùng ${childKeys.join(" hoặc ")}` : kind === "text" ? "dùng text" : `điền vào attrs: ${attrNames(registry, type)}`}`);
+      warnings.push(`${here}.${key}: trường không dùng được`);
+    }
     return { type, attrs, ...(kind === "text" && text !== undefined ? { text } : {}), ...(kids ? { children: kids } : {}) };
   };
 
@@ -1168,6 +1211,30 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const done = action!.run({ blocks: targets.map((b) => ({ id: b.id, type: b.type, attrs: b.attrs })), setAttrs });
       if (done && typeof (done as Promise<void>).then === "function") (done as Promise<void>).catch((e) => console.warn("[ecomweb-editor] AI block.action", action!.id, e));
       return { ids: targets.map((b) => b.id), kind: "attrs", note: `đã chạy “${action!.label}”` };
+    },
+    // "Cột trái là ảnh, cột phải là danh sách": đặt trọn nội dung của một khối chứa trong một lệnh, không để sót chữ mẫu cũ
+    "block.content"(o, i, label) {
+      const holder = block(ids(o)[0]);
+      if (kindOf(holder.type) !== "container" || holder.type === "table") err("khối này không chứa khối con; sửa chữ bằng text.set, sửa bảng bằng lệnh table.*");
+      const { op: _op, label: _label, id: _id, ids: _ids, as: _as, type: _type, ...rest } = o;
+      const warnings: string[] = [];
+      const alone = typeof o.type === "string" && fold(o.type) !== fold(holder.type);
+      const bare = !Object.keys(rest).length || (Object.keys(rest).length === 1 && Array.isArray(rest.children) && !rest.children.length);
+      const tree = bare ? { children: [] } : spec(alone ? { type: holder.type, children: [{ ...rest, type: o.type }] } : { ...rest, type: holder.type }, warnings);
+      if (!tree.children) err("thiếu children: danh sách khối mới của khối chứa");
+      if (bare && !rest.children) err("thiếu children: danh sách khối mới của khối chứa");
+      const keep = new Set<string>();
+      const made: string[] = [];
+      for (const child of tree.children!) {
+        const index = store.block(holder.id)!.content?.length ?? 0;
+        if (child.ref) { keep.add(child.ref); k.ops.move({ ids: [child.ref], parent: holder.id, index }, i, label); made.push(child.ref); continue; }
+        const r = k.ops.insert({ parent: holder.id, index, block: child, allowRefs: true }, i, label);
+        made.push(...r.ids); warnings.push(...(r.warnings ?? []));
+      }
+      const old = (holder.content ?? []).map((child) => child.id).filter((id) => !keep.has(id) && store.block(id));
+      if (old.length) k.ops.remove({ ids: old }, i, label);
+      const now = (store.block(holder.id)!.content ?? []).map((child) => child.type).join(" + ") || "trống";
+      return { ids: made.length ? made : [holder.id], kind: "insert", warnings, note: `${holder.type} ${holder.id} giờ có: ${now}` };
     },
     "block.remove"(o, i, label) { return k.ops.remove({ ids: ids(o) }, i, label); },
     "block.duplicate"(o, i, label) { const r = k.ops.duplicate({ id: ids(o)[0] }, i, label); return { ...r, note: `bản sao id ${r.ids[0]}` }; },

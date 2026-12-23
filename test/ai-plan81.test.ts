@@ -16,6 +16,7 @@ import { AiSession, revertChange, runAiOps } from "../src/v2/ai/run-ops";
 import { aiOutline } from "../src/v2/ai/outline";
 import { changeRows } from "../src/v2/ai/describe";
 import { buildSection } from "../src/v2/ai/build";
+import { aiWritten } from "../src/v2/ai/history";
 import { layoutSignature } from "../src/v2/ai/effective";
 
 /**
@@ -972,4 +973,87 @@ test("đặt cỡ chữ đúng bằng cỡ trang đang hiện: vẫn làm đư�
   const ui = { canvas: el, blockEl(this: any) { return this.canvas; } };
   const r = await runAiOps({ store: t.store, registry, ui, picture: async () => "không đổi" }, [{ op: "block.set", id: "a", control: "fontSize", value: "16px" }], { fx: false });
   assert.equal(r.results![0].ok, true, r.results![0].reason);
+});
+
+// Replay 2026-12-23: bảng gửi kèm đủ chữ mà trình soạn chèn bảng trống một cột
+const shown = (b: BNode): string => b.type === "table" || b.type === "tableRow" ? (b.content ?? []).map(shown).join(b.type === "table" ? " / " : " | ") : inlineText(b.inline ?? []) + (b.content ?? []).map(shown).join("");
+test("a table keeps every cell whichever way its rows are written", async () => {
+  const want = "Tên | Giá / Trà | 30 / Sữa | 40";
+  const row = (a: string, b: string) => [a, b];
+  const shapes: Record<string, unknown>[] = [
+    { rows: [row("Tên", "Giá"), row("Trà", "30"), row("Sữa", "40")] },
+    { children: [{ cells: row("Tên", "Giá") }, { cells: row("Trà", "30") }, { cells: row("Sữa", "40") }] },
+    { rows: [{ cells: row("Tên", "Giá") }, { cells: row("Trà", "30") }, { cells: row("Sữa", "40") }] },
+    { children: [{ type: "tableRow", children: [{ cells: row("Tên", "Giá") }] }, { type: "tableRow", children: [{ cells: row("Trà", "30") }] }, { type: "tableRow", children: [{ cells: row("Sữa", "40") }] }] },
+    { children: [{ type: "tableRow", children: row("Tên", "Giá") }, { type: "tableRow", children: row("Trà", "30") }, { type: "tableRow", children: row("Sữa", "40") }] },
+    { children: [row("Tên", "Giá"), row("Trà", "30"), row("Sữa", "40")] },
+    { children: [{ type: "tableHead", children: [{ cells: row("Tên", "Giá") }] }, { type: "tableBody", children: [{ cells: row("Trà", "30") }, { cells: row("Sữa", "40") }] }] },
+    { columns: ["Tên", "Giá"], rows: [{ "Tên": "Trà", "Giá": 30 }, { "Giá": 40, "Tên": "Sữa" }] },
+    { children: [], rows: [row("Tên", "Giá"), row("Trà", "30"), row("Sữa", "40")] },
+    { rows: [{ cells: [{ text: "Tên" }, { text: "Giá" }] }, { cells: [{ text: "Trà" }, { text: "30" }] }, { cells: [{ text: "Sữa" }, { text: "40" }] }] },
+    { data: [row("Tên", "Giá"), row("Trà", "30"), row("Sữa", "40")] },
+  ];
+  for (const shape of shapes) {
+    const { run, B } = setup();
+    const r = await run({ op: "block.insert", type: "table", ...shape });
+    ok(r);
+    const table = B(r.results[0].ids![0]);
+    assert.equal(shown(table), want, JSON.stringify(shape));
+    assert.ok(table.content![0].content!.every((c) => c.type === "tableHeader"), JSON.stringify(shape));
+  }
+});
+
+test("text that has no place stops the command instead of vanishing; an unknown child list is the content", async () => {
+  const { run, B, top } = setup();
+  const size = top().length;
+  const lost = await run(
+    { op: "block.insert", type: "paragraph", text: "Một", lines: ["Hai", "Ba"] },
+    { op: "block.insert", type: "bulletList", items: ["A"], content: "Chữ mở đầu" },
+  );
+  assert.ok(lost.results.every((x) => !x.ok), JSON.stringify(lost.results));
+  assert.equal(top().length, size);
+  const kept = await run(
+    { op: "block.insert", type: "group", blocks: [{ type: "paragraph", text: "Trong nhóm" }] },
+    { op: "block.insert", type: "bulletList", children: ["A", "B"] },
+    { op: "block.insert", type: "accordion", questions: [{ title: "Mở cửa mấy giờ?", text: "8 giờ" }] },
+  );
+  ok(kept);
+  assert.equal(shown(B(kept.results[0].ids![0])), "Trong nhóm");
+  assert.equal(B(kept.results[1].ids![0]).content!.length, 2);
+  assert.match(shown(B(kept.results[2].ids![0])), /8 giờ/);
+});
+
+test("block.content replaces everything in a container and leaves no sample text", async () => {
+  const { run, B, store } = setup([wrap("cs", "columns", {}, [
+    wrap("cl", "column", {}, [P("s1", "Chữ mẫu trái")]), wrap("cr", "column", {}, [P("s2", "Chữ mẫu phải"), P("s3", "Giữ đoạn này")]),
+  ])]);
+  const r = await run(
+    { op: "block.content", id: "cl", children: [{ type: "image" }] },
+    { op: "block.content", id: "cr", children: [{ type: "bulletList", items: ["Trà", "Sữa"] }, { id: "s3" }] },
+  );
+  ok(r);
+  assert.deepEqual(B("cl").content!.map((b) => b.type), ["image"]);
+  assert.deepEqual(B("cr").content!.map((b) => b.type), ["bulletList", "paragraph"]);
+  assert.equal(B("cr").content![1].id, "s3");
+  assert.equal(store.block("s1"), null);
+  ok(await run({ op: "block.content", id: "cl", type: "bulletList", items: ["Một"] }));
+  assert.deepEqual(B("cl").content!.map((b) => b.type), ["bulletList"]);
+  ok(await run({ op: "block.content", id: "cl", text: "Một đoạn" }));
+  assert.equal(shown(B("cl")), "Một đoạn");
+  const bad = await run({ op: "block.content", id: "cr", children: [{ type: "column", text: "sai" }] }, { op: "block.content", id: "p1", children: [{ type: "image" }] }, { op: "block.content", id: "cr" });
+  assert.ok(bad.results.every((x) => !x.ok));
+  assert.deepEqual(B("cr").content!.map((b) => b.type), ["bulletList", "paragraph"]);
+});
+
+test("only blocks the AI added and nobody retyped count as AI-written", async () => {
+  const { run, store } = setup();
+  const r = await run({ op: "block.insert", type: "group", children: [{ type: "paragraph", text: "Mẫu một" }, { type: "paragraph", text: "Mẫu hai" }] }, { op: "text.set", id: "p1", text: "AI viết lại đoạn của chủ bài" });
+  ok(r);
+  const group = store.block(r.results[0].ids![0])!, [a, b] = group.content!;
+  let mine = aiWritten(store);
+  assert.ok([group.id, a.id, b.id].every((id) => mine.has(id)));
+  assert.ok(!mine.has("p1") && !mine.has("p2"));
+  store.commit(store.activeDocId, store.getState().docs[store.activeDocId].blocks.map((x) => x.id !== group.id ? x : { ...x, content: x.content!.map((c) => c.id === b.id ? { ...c, inline: [{ type: "text", text: "Tôi tự gõ" }] } : c) }), { structural: false, select: undefined } as never);
+  mine = aiWritten(store);
+  assert.ok(mine.has(a.id) && !mine.has(b.id));
 });

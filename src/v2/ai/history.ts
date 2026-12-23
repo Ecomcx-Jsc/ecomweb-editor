@@ -26,6 +26,23 @@ export function aiHistory(store: EditorStore, conversation?: string): AiHistory 
 }
 export const resetAiHistory = (store: EditorStore) => { histories.delete(store); };
 
+/** Khối do AI thêm trong cuộc chat này và chữ chưa ai sửa lại: AI được tự dọn, không cần chủ bài gõ đúng chữ "xoá". */
+export function aiWritten(store: EditorStore): Set<string> {
+  const edits = histories.get(store)?.turns.flatMap((turn) => turn.edits) ?? [];
+  const words = (b: BNode) => JSON.stringify(b.inline ?? []);
+  const written = new Map<string, string>();
+  const old = new Set<string>();
+  const all = (list: BNode[], visit: (b: BNode) => void): void => list.forEach((b) => { visit(b); all(b.content ?? [], visit); });
+  edits.forEach(({ before, after }, i) => {
+    const was = new Map<string, BNode>();
+    for (const list of Object.values(before)) all(list, (b) => { was.set(b.id, b); if (!i) old.add(b.id); });
+    for (const list of Object.values(after)) all(list, (b) => { const w = was.get(b.id); if (!old.has(b.id) && (!w || words(w) !== words(b))) written.set(b.id, words(b)); });
+  });
+  const now = new Set<string>();
+  for (const list of Object.values(snapshot(store))) all(list, (b) => { if (written.get(b.id) === words(b)) now.add(b.id); });
+  return now;
+}
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);

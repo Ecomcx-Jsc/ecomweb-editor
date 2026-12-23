@@ -139,7 +139,7 @@ function catalogFor(registry: BlockTypeRegistry, blocks: BNode[], extraTypes: st
 }
 
 const DESTRUCTIVE: Record<string, string> = {
-  "block.remove": "Remove this block", remove: "Remove this block", "block.unwrap": "Unwrap this group",
+  "block.content": "This group is a photo", "block.remove": "Remove this block", remove: "Remove this block", "block.unwrap": "Unwrap this group",
   "block.lock": "Lock this block", "doc.write": "Rewrite the article", "section.write": "Rewrite this section",
   "table.merge": "Merge these cells", "table.split": "Split these cells", "table.remove_row": "Remove this row",
   "table.remove_column": "Remove this column", "table.clear_cells": "Clear these cells", "list.remove_item": "Remove this item",
@@ -160,6 +160,7 @@ const COMMANDS: Array<[string, Record<string, unknown>, string]> = [
   ["block.move/inside", { op: "block.move", id: "p", inside: "g", after: "g1" }, "paragraph"],
   ["block.wrap/tree-as", { op: "block.wrap", as: "frame", block: { type: "group", children: [{ type: "group", children: [{ id: "p" }] }] } }, "group"],
   ["block.insert/columns", { op: "block.insert", type: "columns", count: 3, to: "end" }, "columns"],
+  ["block.content", { op: "block.content", id: "g", children: [{ type: "image" }] }, "group"],
   ["block.remove", { op: "block.remove", id: "p" }, "paragraph"],
   ["block.move", { op: "block.move", id: "p", to: "end" }, "paragraph"],
   ["block.duplicate", { op: "block.duplicate", id: "p" }, "paragraph"],
