@@ -90,7 +90,6 @@ for (const [key, type, pick, expected] of INSPECTOR_ONLY) {
 }
 
 test("ô chọn bố cục dùng được bằng bàn phím: thẻ đầu có focus, mũi tên đổi thẻ, Enter chọn, Esc bỏ qua", async ({ page , browserName }) => {
-  test.fixme(browserName === "firefox", 'Firefox của Playwright: phím mũi tên / Esc không tới phần tử trong iframe sau focus() — chưa kiểm bằng Firefox thật');
   const c = await open(page, "?doc=post");
   await insert(page, "tabs");
   const radios = c.locator(".ecx-variation-chooser").getByRole("radio");
@@ -105,7 +104,6 @@ test("ô chọn bố cục dùng được bằng bàn phím: thẻ đầu có fo
 });
 
 test("ô chọn bố cục: Esc bỏ qua", async ({ page , browserName }) => {
-  test.fixme(browserName === "firefox", 'Firefox của Playwright: phím Esc không tới phần tử trong iframe sau focus() — chưa kiểm bằng Firefox thật');
   const c = await open(page, "?doc=post");
   await insert(page, "accordion");
   await expect(c.locator(".ecx-variation-chooser")).toBeVisible();

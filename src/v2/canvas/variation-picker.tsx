@@ -1,3 +1,4 @@
+import { focusFrame } from "../text/rich-text";
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { BlockType, BlockLayout } from "../core/registry";
 import { useMsgs } from "../i18n";
@@ -51,7 +52,10 @@ export function VariationChooser({ type, attrs, onPick, onSkip, blockProps }: { 
   const t = useMsgs("blocks") as Record<string, string>;
   const box = useRef<HTMLDivElement | null>(null);
   // Bàn phím: thẻ đầu nhận focus ngay khi ô chọn hiện (Enter / Space chọn, Esc bỏ qua)
-  useEffect(() => { box.current?.querySelector<HTMLButtonElement>("button[role=radio]")?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    if (box.current) focusFrame(box.current.ownerDocument);
+    box.current?.querySelector<HTMLButtonElement>("button[role=radio]")?.focus({ preventScroll: true });
+  }, []);
   const ref = (el: HTMLDivElement | null) => { box.current = el; const r = (blockProps as { ref?: unknown }).ref; if (typeof r === "function") (r as (n: HTMLDivElement | null) => void)(el); else if (r && typeof r === "object") (r as { current: unknown }).current = el; };
   return (
     <div {...blockProps} ref={ref} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onSkip(); } }} className={cx((blockProps as { className?: string }).className, "ecx-variation-chooser")} contentEditable={false}>

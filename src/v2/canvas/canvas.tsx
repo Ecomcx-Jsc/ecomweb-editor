@@ -18,7 +18,7 @@ import { useTableRangeSelect } from "./table-select";
 import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
 import { clearCells, deleteRow, cellsInRect, selectedCellRect, tableContext } from "../core/tables";
-import { insertSibling, now, richViews } from "../text/rich-text";
+import { focusFrame, insertSibling, now, richViews } from "../text/rich-text";
 
 export type Device = "desktop" | "tablet" | "mobile";
 export const DEVICE_WIDTH: Record<Device, number | null> = { desktop: FRAME_WIDTH.desktop, tablet: FRAME_WIDTH.tablet, mobile: FRAME_WIDTH.mobile };
@@ -443,6 +443,9 @@ function useCanvasEvents(doc: Document, readOnly?: boolean) {
     // Chuột phải làm ô chữ bên dưới nhận tiêu điểm → vùng chọn nhiều khối (vd các ô bảng bôi đen) bị thu về một khối: nhớ lại lúc nhấn
     let selAtDown: ReturnType<typeof store.getState>["selection"] | null = null;
     const rememberSel = (e: MouseEvent) => { if (e.button === 2) selAtDown = store.getState().selection; };
+    // Firefox: đang ở bảng bên phải mà bấm vào chữ trong khung thì ô chữ không nhận focus → khối cũ vẫn được chọn
+    const takeFocus = () => focusFrame(doc);
+    doc.addEventListener("mousedown", takeFocus, true);
     doc.addEventListener("mousedown", rememberSel, true);
     const menu = (e: MouseEvent) => {
       const el = (e.target as Element | null)?.closest?.<HTMLElement>("[data-ecx-block]");
@@ -466,7 +469,7 @@ function useCanvasEvents(doc: Document, readOnly?: boolean) {
     return () => {
       win.removeEventListener("scroll", bump); win.removeEventListener("resize", bump); ro.disconnect(); win.cancelAnimationFrame(raf); unsub();
       doc.removeEventListener("mousemove", moved); document.removeEventListener("mousemove", moved);
-      doc.removeEventListener("contextmenu", menu); doc.removeEventListener("mousedown", rememberSel, true);
+      doc.removeEventListener("contextmenu", menu); doc.removeEventListener("mousedown", rememberSel, true); doc.removeEventListener("mousedown", takeFocus, true);
     };
   }, [doc, ui, store, readOnly]);
 }

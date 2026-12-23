@@ -98,7 +98,6 @@ test("đoạn trống: bấm giữa chữ gợi ý thì con trỏ về đầu ô
 
 test("chèn widget (Icon Box, Đếm số, Lời chứng thực…): gõ ngay vào ô chữ đầu tiên, chữ mẫu được thay", async ({ page, browserName }) => {
   // Giới hạn đã biết: Firefox của Playwright không chuyển phím vào ô sửa chữ (ProseMirror) trong iframe ngay sau focus() — ô nhập thường (ca trên) vẫn đúng; chưa kiểm bằng Firefox thật
-  test.fixme(browserName === "firefox", "phím gõ không vào ô contenteditable trong iframe ở Firefox của Playwright");
   for (const [key, type] of [["iconBox", "iconBox"], ["counter", "counter"], ["testimonial", "testimonial"], ["progressBar", "progressBar"]] as const) {
     const c = await open(page, "?doc=post");
     await insertViaInserter(page, key);

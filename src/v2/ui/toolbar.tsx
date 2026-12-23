@@ -17,7 +17,7 @@ import { startDrag } from "../canvas/dnd";
 import { docFromBlocks, makeBlock, type BNode } from "../core/model";
 import { topLevelOrdered } from "../core/ops";
 import type { BlockTransform } from "../core/registry";
-import { insertSibling, richViews } from "../text/rich-text";
+import { focusFrame, focusView, insertSibling, richViews } from "../text/rich-text";
 import { canContain } from "../core/structure";
 import { blockActionsFor } from "../../shared/panel-store";
 import { copyStyle, hasCopiedStyle, isHidden, menuPosition, pastedStyle, toggleHidden } from "./block-menu";
@@ -217,7 +217,7 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
           if (e.key === "Escape" && !(e.target as HTMLElement).closest(".ecx-menu")) {
             e.preventDefault();
             if (editingText && sel.editing) store.focusText(sel.editing, -1);
-            else ui.blockEl(first.id)?.focus();
+            else { const el = ui.blockEl(first.id); if (el) { focusFrame(el.ownerDocument); el.focus(); } }
           }
         }}>
         <div className="ecx-tool-group">
@@ -330,7 +330,7 @@ function InlineImageTools({ view, img }: { view: EditorView; img: InlineImg }) {
     tr.setSelection(NodeSelection.create(tr.doc, img.pos));
     view.dispatch(tr);
   };
-  const remove = () => { view.dispatch(view.state.tr.deleteSelection()); view.focus(); };
+  const remove = () => { view.dispatch(view.state.tr.deleteSelection()); focusView(view); };
   const SIZE = /^\d{1,4}(\.\d{1,2})?(em|px|rem)$/;
   return (
     <div className="ecx-tool-group ecx-inline-image-tools" role="group" aria-label={labels.inlineImage}>
@@ -367,7 +367,7 @@ function MarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
     const node = view.state.schema.nodes.inlineAtom.create({ json: { type: "inlineImage", attrs: { src: item.url, ...(item.alt ? { alt: item.alt } : {}), height: "1.2em" } } });
     const tr = view.state.tr.replaceSelectionWith(node, false);
     view.dispatch(tr);
-    view.focus();
+    focusView(view);
   };
   const isActive = (name: string) => {
     const type = state.schema.marks[name];
@@ -388,7 +388,7 @@ function MarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
     else if (isActive(name)) tr.removeMark(from, to, type);
     else tr.addMark(from, to, type.create());
     view.dispatch(tr);
-    view.focus();
+    focusView(view);
   };
   /** Màu hiện tại của đoạn chữ đang chọn (đầu vùng chọn / vị trí con trỏ). */
   const colorOf = (name: "textStyle" | "highlight"): string | null => {
@@ -411,7 +411,7 @@ function MarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
       tr.setStoredMarks(keep ? [...rest, type.create(attrs)] : rest);
     } else { tr.removeMark(from, to, type); if (keep) tr.addMark(from, to, type.create(attrs)); }
     view.dispatch(tr);
-    view.focus();
+    focusView(view);
   };
   const applyColor = (name: "textStyle" | "highlight", color: string | null) => {
     if (name === "textStyle") return setTextStyle("color", color);
@@ -423,16 +423,16 @@ function MarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
       tr.setStoredMarks(color ? [...rest, type.create({ color })] : rest);
     } else { tr.removeMark(from, to, type); if (color) tr.addMark(from, to, type.create({ color })); }
     view.dispatch(tr);
-    view.focus();
+    focusView(view);
   };
   /** Xoá mọi định dạng chữ (đậm, màu, nền, cỡ…) của đoạn bôi đen; giữ liên kết. */
   const clearFormats = () => {
     const { from, to, empty } = view.state.selection;
-    if (empty) { view.dispatch(view.state.tr.setStoredMarks([])); view.focus(); return; }
+    if (empty) { view.dispatch(view.state.tr.setStoredMarks([])); focusView(view); return; }
     const tr = view.state.tr;
     for (const t of Object.values(view.state.schema.marks)) if (t.name !== "link" && t.name !== "unknownMark") tr.removeMark(from, to, t);
     view.dispatch(tr);
-    view.focus();
+    focusView(view);
   };
   const textStyleAttr = (key: "size" | "transform"): string | null => ((state.selection.empty ? state.storedMarks ?? state.selection.$from.marks() : state.selection.$from.marks()).find((m) => m.type === state.schema.marks.textStyle)?.attrs[key] as string | null) ?? null;
   const colorMenu = (name: "textStyle" | "highlight", palette: string[]) => (close: () => void) => {
@@ -680,16 +680,16 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
     let { from, to } = range;
     const tr = view.state.tr;
     const ok = !!url && /^(https?:|mailto:|tel:|\/|#)/i.test(url);
-    if (from === to) { if (!ok) { onClose(); view.focus(); return; } tr.insertText(url, from); to = from + url.length; }
+    if (from === to) { if (!ok) { onClose(); focusView(view); return; } tr.insertText(url, from); to = from + url.length; }
     tr.removeMark(from, to, view.state.schema.marks.link);
     if (ok) tr.addMark(from, to, view.state.schema.marks.link.create({ href: url, target: blank ? "_blank" : null, rel: blank ? "noopener" : null }));
     tr.setSelection(TextSelection.create(tr.doc, to));
     view.dispatch(tr);
-    view.focus();
+    focusView(view);
     onClose();
   };
   return (
-    <form className="ecx-popover ecx-link-popover" data-ecx-link-popover style={{ top: at.top, left: at.left }} onSubmit={(e) => { e.preventDefault(); apply(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); view.focus(); } }}>
+    <form className="ecx-popover ecx-link-popover" data-ecx-link-popover style={{ top: at.top, left: at.left }} onSubmit={(e) => { e.preventDefault(); apply(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); focusView(view); } }}>
       <input ref={input} className="ecx-search" type="text" inputMode="url" placeholder={host.searchLinks ? labels.linkSearchPlaceholder : "https://…"} value={href} onChange={(e) => setHref(e.target.value)} aria-label={labels.linkUrl}
         role={host.searchLinks ? "combobox" : undefined} aria-expanded={host.searchLinks ? hits.length > 0 : undefined} aria-autocomplete={host.searchLinks ? "list" : undefined}
         onKeyDown={(e) => {
@@ -713,7 +713,7 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
       )}
       <Checkbox checked={blank} onChange={(e) => setBlank(e.target.checked)} label={labels.openNewTab} />
       <div className="ecx-popover-actions">
-        {current && <Button onClick={() => { view.dispatch(view.state.tr.removeMark(range.from, range.to, view.state.schema.marks.link)); view.focus(); onClose(); }}><Link2Off className="ecx-icon" /> {labels.unlink}</Button>}
+        {current && <Button onClick={() => { view.dispatch(view.state.tr.removeMark(range.from, range.to, view.state.schema.marks.link)); focusView(view); onClose(); }}><Link2Off className="ecx-icon" /> {labels.unlink}</Button>}
         <Button variant="primary" type="submit">{labels.apply}</Button>
       </div>
     </form>

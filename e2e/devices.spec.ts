@@ -28,12 +28,14 @@ test("vỏ trình soạn: không tràn ngang, nút chính trong màn hình, canv
 });
 
 test("gõ chữ, chèn khối từ thanh chèn, mở bảng cài đặt ở mọi khổ", async ({ page , browserName }) => {
-  test.fixme(browserName === "webkit" || browserName === "firefox", 'Firefox / WebKit của Playwright: phím gõ không vào ô ProseMirror trong iframe; WebKit còn tính sai toạ độ bấm khi iframe khung soạn bị thu phóng (không có mousedown nào tới iframe) — cũng hỏng trên bản gốc');
+  test.fixme(browserName === "webkit", 'WebKit của Playwright: phím gõ không vào ô ProseMirror trong iframe; còn tính sai toạ độ bấm khi iframe khung soạn bị thu phóng (không có mousedown nào tới iframe) — cũng hỏng trên bản gốc');
   const c = await open(page, "?doc=post");
   const { width } = vp(page);
   const touch = !!test.info().project.use.hasTouch;
   const target = c.locator("p", { hasText: "Đoạn thứ hai." });
-  if (touch) await target.tap(); else await target.click();
+  // Khung bị thu nhỏ thì Playwright tính sai điểm bấm trong iframe → bấm bằng toạ độ màn hình
+  const press = async (el: typeof target) => { if (touch) return el.tap(); const b = (await el.boundingBox())!; await page.mouse.click(b.x + b.width - 4, b.y + b.height / 2); };
+  await press(target);
   await page.waitForTimeout(200); // WebKit: chờ ô chữ nhận focus sau cú bấm (người thật không gõ cùng mili giây)
   await page.keyboard.press("End");
   await page.keyboard.type(" Thêm chữ");
@@ -44,7 +46,7 @@ test("gõ chữ, chèn khối từ thanh chèn, mở bảng cài đặt ở mọ
   expect((await state(page)).docs.root.blocks.some((b: { type: string }) => b.type === "spacer")).toBe(true);
   // Bảng cài đặt: mở được và nằm trong màn hình
   const first = c.locator("p", { hasText: "Nội dung bài viết." });
-  if (touch) await first.tap(); else await first.click();
+  await press(first);
   const settings = page.getByRole("button", { name: "Cài đặt", exact: true });
   const open0 = await page.locator(".ecx-inspector").count();
   if (!open0) await settings.click();

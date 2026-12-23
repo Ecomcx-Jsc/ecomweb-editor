@@ -202,10 +202,7 @@ function RichTextEditor(props: RichTextProps) {
     const from = charToPos(doc, caret.offset);
     const to = caret.to != null ? charToPos(doc, caret.to) : from;
     view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, from, to)).setMeta("external", true));
-    // Firefox: đưa focus vào ô trong iframe từ trang ngoài (thanh công cụ, cây khối) phải focus cửa sổ iframe trước
-    const win = view.dom.ownerDocument.defaultView;
-    if (win && win !== window && !view.dom.ownerDocument.hasFocus()) win.focus();
-    view.focus();
+    focusView(view);
   }, [caret, props.blockId, store]);
 
   const bp = props.blockProps;
@@ -282,6 +279,13 @@ export function neighborRich(ui: EditorUi, el: HTMLElement, dir: -1 | 1): HTMLEl
   void ui;
   return i < 0 ? null : all[i + dir] ?? null;
 }
+
+/** Firefox: đưa focus vào ô trong iframe từ trang ngoài (thanh công cụ, cây khối) phải focus cửa sổ iframe trước. */
+export function focusFrame(doc: Document) {
+  const win = doc.defaultView;
+  if (win && win !== window && !doc.hasFocus()) win.focus();
+}
+export function focusView(view: EditorView) { focusFrame(view.dom.ownerDocument); view.focus(); }
 
 function focusNeighbor(store: EditorStore, ui: EditorUi, view: EditorView, dir: -1 | 1): boolean {
   const next = neighborRich(ui, view.dom as HTMLElement, dir);

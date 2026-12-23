@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { clickEnd, open } from "./helpers";
 
-test("dán Markdown thuần vào khung soạn tạo khối và chữ có định dạng", async ({ page }) => {
+test("dán Markdown thuần vào khung soạn tạo khối và chữ có định dạng", async ({ page, browserName }) => {
+  test.skip(browserName === "firefox", "Firefox không cho đọc dữ liệu của sự kiện dán do script tạo");
   const canvas = await open(page, "?doc=post");
   const rich = await clickEnd(canvas, "Đoạn thứ hai.");
   await rich.evaluate((el) => {

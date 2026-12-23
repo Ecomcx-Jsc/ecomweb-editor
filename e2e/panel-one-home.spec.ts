@@ -48,6 +48,8 @@ test("bảng và aiControls khớp nhau, không trùng tên trong một mục, m
         for (const el of panel().querySelectorAll(".ecx-form > [data-ecx-key]")) {
           const key = el.getAttribute("data-ecx-key")!;
           if (main.has(key)) continue; // cỡ gốc của ảnh (attr width) là ô riêng, dù "width" cũng là tên gọi khác của ô bề rộng
+          // Ô khai "secret" (email nhận thông báo của form): người chỉnh được, AI không được thấy
+          if (registry.get(type)?.attributes?.[key]?.role === "secret") { if (controls.some((c: any) => c.key === key)) out.push(`${type}: lộ ô kín ${key}`); continue; }
           if (old.has(key)) out.push(`${type}: còn hiện ô đã gộp ${key}`);
           else out.push(`${type}: ô ${key} không có trong aiControls`);
         }

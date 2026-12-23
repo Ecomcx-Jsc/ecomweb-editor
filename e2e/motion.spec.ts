@@ -69,7 +69,10 @@ test.describe("chuyển động", () => {
     expect(g.attrs.style.motion).toEqual({ hover: "lift" });
     const el = c.locator(`[data-ecx-block="${g.id}"]`);
     await expect.poll(() => el.evaluate((n) => getComputedStyle(n).transitionProperty)).toContain("transform");
-    await el.hover();
+    // Đi chuột từng bước: Firefox chỉ cập nhật :hover trong iframe khi chuột di chuyển thật
+    const box = (await el.boundingBox())!;
+    await page.mouse.move(box.x + 80, box.y + box.height + 60, { steps: 3 });
+    await page.mouse.move(box.x + 200, box.y + box.height / 2, { steps: 12 });
     await expect.poll(() => el.evaluate((n) => getComputedStyle(n).transform)).not.toBe("none");
     await insp.getByRole("button", { name: "Đặt lại" }).last().click();
     expect((await groupOf(page)).attrs.style?.motion).toBeUndefined();
