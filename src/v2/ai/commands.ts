@@ -238,6 +238,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return { parent, index: Number.isInteger(o.index) ? Math.min(o.index, list.length) : list.length };
   };
 
+  /** Vỏ tự bọc trong đợt lệnh này. */
+  const shells = new Set<string>();
   const ONLY_CHILD: Record<string, string> = { accordion: "details", tabs: "tab", columns: "column", bulletList: "listItem", orderedList: "listItem", buttons: "button", table: "tableRow" };
   const typeName = (raw: unknown, parent?: string): string => {
     const s = str(raw).trim();
@@ -887,6 +889,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }
     if (b.type === "column" && c.target === "attr" && c.key === "width" && !isClear(raw))
       raw = columnWidth(raw) ?? err("width cần số phần trăm từ 1 đến 100, ví dụ 30 hoặc 30%", "invalid_value");
+    // Ngược lại: một màu đơn gửi vào ô chuyển màu là ô màu thường ("đổi thành tím" sau khi đang chuyển màu)
+    if (c.kind === "gradient" && isColorValue(raw, k.brand)) {
+      const plain = c.path === "textGradient" ? "color.text" : "color.background";
+      c = list.find((x) => x.path === plain && x.part === c.part && x.state === c.state) ?? c;
+    }
     const norm = normalizeValue(c, raw, k.brand);
     if ("error" in norm) err(`${c.label}: ${norm.error}`, "invalid_value");
     let value = (norm as { value: unknown }).value;
@@ -1134,13 +1141,23 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const { op, label: _label, as, after, before, parent, inside: _inside, at: _at, to, index, position, target, anchor, id, ...tree } = o;
       const warnings: string[] = [];
       let s = spec(tree, warnings);
-      if (s.type === "button" && !canContain(parentType, s.type) && canContain(parentType, "buttons"))
-        s = { type: "buttons", children: [s] };
+      // Khối chỉ sống trong một vỏ (nút, cột…) mà chỗ nhận không phải vỏ đó: tự bọc vỏ; vỏ vừa thêm trong cùng đợt thì vào chung
+      const shell = !s.type || canContain(parentType, s.type) ? undefined : ruleOf(s.type)?.wrapSelfWith;
+      if (shell && canContain(parentType, shell)) {
+        const list = at.parent ? block(at.parent).content ?? [] : store.getState().docs[store.activeDocId].blocks;
+        const near = list[at.index - 1];
+        if (near?.type === shell && shells.has(near.id)) {
+          const added = k.ops.insert({ parent: near.id, index: near.content?.length ?? 0, block: s, allowRefs: true }, i, label);
+          return { ...added, warnings: [...warnings, ...(added.warnings ?? [])], note: `đã thêm vào ${shell} ${near.id}` };
+        }
+        s = { type: shell, children: [s] };
+      }
       if (s.type === "buttons" && parentType === "buttons" && s.children?.length && (after !== undefined || before !== undefined) && !as && !Object.keys(s.attrs ?? {}).length) {
         const results = s.children.map((child, n) => k.ops.insert({ parent: at.parent, index: at.index + n, block: child }, i, label));
         return { ids: results.flatMap((result) => result.ids), kind: "insert", warnings: [...warnings, ...results.flatMap((result) => result.warnings ?? [])] };
       }
       const r = k.ops.insert({ ...at, block: s, allowRefs: true }, i, label);
+      if (shell && s.type === shell && r.ids[0]) shells.add(r.ids[0]);
       r.warnings = [...warnings, ...(r.warnings ?? [])];
       // Khối chứa (cột, nhóm, bảng, danh sách…) vừa thêm mà không có chữ / ảnh nào: báo lại, để câu trả lời không nói là đã có nội dung
       const made = r.ids[0] ? store.block(r.ids[0]) : null;

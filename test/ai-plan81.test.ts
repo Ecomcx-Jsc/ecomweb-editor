@@ -590,7 +590,8 @@ test("giá trị AI hay gửi: tên hiệu ứng khác, bật trống, một mà
   await run({ op: "block.set", id: "p", control: "motion.in", value: true });
   assert.match(JSON.stringify(B("p").attrs.style), /"fade"/);
   const g = await run({ op: "block.set", id: "p", control: "textGradient", value: "purple" });
-  assert.match(g.results[0].reason ?? "", /color\.text/);
+  ok(g);
+  assert.ok((B("p").attrs.style as any).color.text && !(B("p").attrs.style as any).textGradient);
   const gap = await run({ op: "block.set", id: "p", control: "gap", value: "16px" });
   assert.match(gap.results[0].reason ?? "", /margin/);
   await run({ op: "block.insert", type: "columns", after: "p", columns: [["Trái"], ['{"type":"image"}']] } as any);
@@ -1072,4 +1073,35 @@ test("a new table with only its header row is reported, a table with rows is not
   assert.match(one.results[0].warnings?.join() ?? "", /chỉ có hàng tiêu đề/);
   const two = await run({ op: "block.insert", type: "table", rows: [["Hạng mục", "Nội dung"], ["a", "b"]] });
   assert.deepEqual(two.results[0].warnings ?? [], []);
+});
+
+test("columns put inside a column become one nested row", async () => {
+  const cols = () => wrap("cols", "columns", {}, [wrap("col1", "column", {}, [P("l", "Sáng")]), wrap("col2", "column", {}, [P("r", "Tối")])]);
+  const { run, store } = setup([cols()]);
+  const add = (text: string) => ({ op: "block.insert", type: "column", inside: "col2", at: "end", children: [{ type: "button", text }] });
+  ok(await run(add("Đặt bàn"), add("Gọi ngay")));
+  const right = store.block("col2")!;
+  assert.deepEqual(right.content!.map((x) => x.type), ["paragraph", "columns"]);
+  assert.deepEqual(right.content![1].content!.map((x) => x.content!.map((y) => y.type)), [["buttons"], ["buttons"]]);
+  assert.equal(store.block("cols")!.content!.length, 2);
+});
+
+test("ungrouping a column row keeps every block, in order, and can be undone", async () => {
+  const { run, store } = setup([wrap("cols", "columns", {}, [wrap("col1", "column", {}, [P("l", "Sáng"), P("l2", "Trưa")]), wrap("col2", "column", {}, [P("r", "Tối")])])]);
+  const ids = () => store.getState().docs[store.activeDocId].blocks.map((x) => x.id), before = ids();
+  const done = await run({ op: "block.unwrap", id: "cols" });
+  ok(done);
+  assert.deepEqual(ids().slice(-3), ["l", "l2", "r"]);
+  assert.ok(revertChange({ store, registry }, done.changes[0]));
+  assert.deepEqual(ids(), before);
+  assert.deepEqual(store.block("cols")!.content!.map((x) => x.content!.map((y) => y.id)), [["l", "l2"], ["r"]]);
+});
+
+test("a single colour sent to the text gradient becomes the plain text colour", async () => {
+  const { run, store } = setup();
+  ok(await run({ op: "block.set", id: "q", control: "textGradient", value: "xanh vàng" }));
+  ok(await run({ op: "block.set", id: "q", control: "textGradient", value: "#8e44ad" }));
+  const style = store.block("q")!.attrs.style as any;
+  assert.equal(style.textGradient, undefined);
+  assert.equal(style.color.text, "#8e44ad");
 });

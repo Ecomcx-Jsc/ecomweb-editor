@@ -527,14 +527,18 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     unwrap(o, i, label) {
       const b = needBlock(o.id);
       const { docId, parent } = editable(b.id, true);
-      if (b.type !== "group" || !b.content) err("chỉ bỏ nhóm được với khối nhóm");
-      if (!store.canRemove(b.id) || !store.canInsertInto(parent?.id ?? null)
-        || !b.content!.every((child) => store.canMove(child.id) && canContain(parent?.type ?? null, child.type))) err("nhóm hoặc khối bên trong đang khoá");
+      if (!b.content || b.type === "table") err("chỉ bỏ vỏ được với khối chứa khối khác (nhóm, hàng cột…)");
+      const outer = parent?.type ?? null;
+      // Lớp con chỉ sống trong vỏ này (cột, mục…) thì mở luôn, đưa nội dung bên trong ra đúng thứ tự
+      const open = (list: BNode[]): BNode[] => list.flatMap((child) => canContain(outer, child.type) ? [child]
+        : !child.content || Object.keys(child.attrs).some((key) => ["title", "summary"].includes(key) && child.attrs[key]) ? err("phần bên trong có tiêu đề riêng, bỏ vỏ sẽ mất chữ") : open(child.content));
+      const inner = open(b.content!);
+      if (!store.canRemove(b.id) || !store.canInsertInto(parent?.id ?? null) || !inner.every((child) => store.canMove(child.id))) err("nhóm hoặc khối bên trong đang khoá");
       const from = siblingsInfo(b.id);
-      store.unwrap(b.id);
+      commit(docId, mapBlock(store.getState().docs[docId].blocks, b.id, () => inner));
       if (store.block(b.id)) err("không bỏ nhóm được");
       record({ kind: "remove", blockId: b.id, docId, label, opIndex: i, from, before: b, keys: ["unwrap"] }, i);
-      return { ids: b.content!.map((child) => child.id), kind: "remove", removed: [b], parentId: from.parentId, index: from.index };
+      return { ids: inner.map((child) => child.id), kind: "remove", removed: [b], parentId: from.parentId, index: from.index };
     },
     duplicate(o, i, label) {
       const b = needBlock(o.id);
@@ -697,13 +701,20 @@ export function revertChange(ctx: AiRunContext, ch: AiChange): boolean {
     if (findBlock(blocks, ch.blockId)) return true;
     const dest = placeFrom(blocks, ch.from);
     if (ch.keys.includes("unwrap")) {
-      const children = (ch.before.content ?? []).map((child) => findBlock(blocks, child.id));
+      const children: ReturnType<typeof findBlock>[] = [];
+      // Khối còn đứng ngoài thì lấy bản đang có (giữ sửa đổi sau đó); lớp vỏ con đã mở thì dựng lại quanh chúng
+      const restore = (child: BNode): BNode => {
+        const live = findBlock(blocks, child.id);
+        if (live || !child.content?.length || canContain(ch.from!.parentId ? findBlock(blocks, ch.from!.parentId)?.block.type ?? null : null, child.type)) { children.push(live); return live?.block ?? child; }
+        return { ...child, content: child.content.map(restore) };
+      };
+      const content = (ch.before.content ?? []).map(restore);
       const parentId = ch.from.parentId;
       if (children.some((child) => !child || (child.parent?.id ?? null) !== parentId)) return false;
       const index = children[0]?.index ?? dest.index;
       if (children.some((child, offset) => child?.index !== index + offset)) return false;
       blocks = removeBlocks(blocks, children.map((child) => child!.block.id));
-      blocks = insertBlocks(blocks, parentId, index, [{ ...ch.before, content: children.map((child) => child!.block) }]);
+      blocks = insertBlocks(blocks, parentId, index, [{ ...ch.before, content }]);
     } else blocks = insertBlocks(blocks, dest.parentId, dest.index, [ch.before]);
   } else if (ch.kind === "attrs" && ch.before) {
     if (!findBlock(blocks, ch.blockId)) return false;
