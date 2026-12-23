@@ -1105,3 +1105,13 @@ test("a single colour sent to the text gradient becomes the plain text colour", 
   assert.equal(style.textGradient, undefined);
   assert.equal(style.color.text, "#8e44ad");
 });
+
+test("wrapping works when the wrapper is written inside children, with or without ids", async () => {
+  const box = { type: "group", attrs: { padding: "16px" }, children: [{ id: "p1" }, { id: "p2" }] };
+  for (const cmd of [{ ids: ["p1", "p2"], children: box }, { children: [box] }, { ids: ["p1", "p2"], block: box }]) {
+    const { run, store } = setup();
+    ok(await run({ op: "block.wrap", ...cmd }));
+    const group = store.getState().docs[store.activeDocId].blocks.find((x) => x.type === "group")!;
+    assert.deepEqual(group.content!.map((x) => x.id), ["p1", "p2"]);
+  }
+});

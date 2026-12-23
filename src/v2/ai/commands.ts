@@ -1413,6 +1413,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     },
     // Gom các khối đang có vào một nhóm / khối cột (như chọn nhiều khối → Nhóm): giữ nguyên các khối, không chép lại
     "block.wrap"(o, i, label) {
+      // Vỏ viết ngay trong children thay vì block: vẫn là cái vỏ đó
+      const only = Array.isArray(o.children) ? o.children.length === 1 ? o.children[0] : undefined : o.children;
+      if (o.block === undefined && isObjLike(only) && Array.isArray((only as any).children) && !store.block(str((only as any).id))) o = { ...o, block: only, children: undefined };
       const { op, label: _label, as, ids: explicitIds, id, block: wrapper, type, into, after, before, parent, inside, at, to, index, name, title, ...fields } = o;
       const input = isObjLike(wrapper) ? wrapper : {};
       const kind = typeName(input.type ?? wrapper ?? type ?? into ?? "group");
@@ -1422,7 +1425,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         ...(typeof (name ?? title) === "string" ? { customName: str(name ?? title).trim().slice(0, 80) } : {}) } };
       if (Array.isArray(tree.columns)) tree.columns = tree.columns.map((column: unknown) =>
         (Array.isArray(column) ? column : [column]).map((entry) => typeof entry === "string" ? { id: entry } : entry));
-      if (refs.length) {
+      // Vừa gửi ids vừa đặt đúng các khối đó trong cây: cây đã nói đủ
+      const placed = new Set<string>();
+      const note = (node: any): void => { if (Array.isArray(node)) node.forEach(note); else if (typeof node === "string") placed.add(node); else if (isObjLike(node)) { placed.add(str((node as any).id)); note((node as any).children); } };
+      for (const key of ["children", "columns", "items", "tabs"]) note((tree as any)[key]);
+      if (refs.length && !refs.every((ref: { id: string }) => placed.has(ref.id))) {
         if (tree.children !== undefined || tree.columns !== undefined || tree.items !== undefined || tree.tabs !== undefined)
           err("block.wrap: dùng ids hoặc đặt {id} trong cây children");
         const order = flatten(store.getState().docs[store.activeDocId].blocks).map((b) => b.id);
