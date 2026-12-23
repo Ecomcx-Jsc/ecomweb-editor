@@ -6,6 +6,7 @@
  */
 import { v2 } from "./v2";
 import { legacy } from "./legacy";
+import { aiChat } from "./ai-chat";
 import { attrs } from "./attrs";
 import { bindings } from "./bindings";
 import { blockDesc } from "./block-desc";
@@ -29,4 +30,4 @@ import { library } from "./library";
 import { palette } from "./palette";
 import { patternOverrides } from "./pattern-overrides";
 
-export const vi = { patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette };
+export const vi = { aiChat, patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette };

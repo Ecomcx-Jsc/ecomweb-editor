@@ -54,3 +54,12 @@ export { buildSection, type AiBuildSpec, type AiBuildOptions } from "./ai/build"
 export { useAiReview } from "./ai/review-ui";
 export type { ReviewGroup, ReviewItem } from "./ai/groups";
 export { keepAll as aiKeepAll, undoAll as aiUndoAll, discardChange as aiDiscardChange, keepChange as aiKeepChange } from "./ai/review";
+
+export { useAiChat, type UseAiChatOptions } from "./ai/chat/use-ai-chat";
+export type { AiChatPort, AiChatRequest, AiChatEvent, AiChatMessage, AiChatTurnInput, AiChatFields, AiChatExtraRun, AiChatRewind, AiChatFeedback } from "./ai/chat/port";
+export { aiUi, preparePostOps, editorOutline, editorSelection, type AiOp as ChatCommand, type OpResult as ChatOpResult, type DraftEdit } from "./ai/chat/ops";
+export { designCatalog, type BindingValues } from "./ai/chat/catalog";
+export { batchReceiptResults } from "./ai/chat/safety";
+export type { DraftFields } from "./ai/chat/checkpoints";
+export { splitDots } from "./ai/chat/activity";
+export { chatText } from "./ai/chat/text";
