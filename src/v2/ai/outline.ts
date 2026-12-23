@@ -4,6 +4,7 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { aiControls, aiStyleFields, mainTextKey } from "./commands";
 import { marksAt } from "./groups";
+import { pluginAnimations } from "../../shared/animation-store";
 import { blockActionsFor } from "../../shared/panel-store";
 
 /**
@@ -212,6 +213,8 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
   const types = new Set<string>();
   const seen = (l: BNode[]) => l.forEach((b) => { types.add(b.type); if (b.content) seen(b.content); });
   seen(doc?.blocks ?? []);
+  const motion = pluginAnimations();
+  if (motion.length) out.push(`MORE ENTRANCE EFFECTS (motion.in): ${motion.slice(0, 40).map((x) => `${x.label}=${x.id}`).join(", ")}`);
   const actions = [...types].flatMap((type) => blockActionsFor([type]).map((a) => ({ a, type })));
   const byId = new Map<string, { label: string; types: string[] }>();
   for (const { a, type } of actions) { const e = byId.get(a.id) ?? { label: a.label, types: [] }; e.types.push(type); byId.set(a.id, e); }

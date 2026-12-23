@@ -10,7 +10,7 @@ import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 import { AI_COMMAND_NAMES, attrNames, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, textOfBlock } from "./commands";
 import { normalizeValue } from "./values";
-import { aiControls, findControl, showsAtOnce } from "./controls";
+import { aiControls, findControl, panelAttrs, showsAtOnce } from "./controls";
 import { overwritten, whatChanged, type RanCommand } from "./overwritten";
 import { showOnPage } from "./view";
 import { coveredBy, layoutSignature, visibleSignature } from "./effective";
@@ -270,7 +270,8 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
 
   /** Lọc thuộc tính theo lược đồ của loại khối; khoá sai bỏ + cảnh báo. */
   const cleanAttrs = (type: string, input: Record<string, unknown>, warnings: string[], priorStyle?: unknown) => {
-    const specs = registry.get(type)?.attributes;
+    const added = panelAttrs(type);
+    const specs = { ...added, ...registry.get(type)?.attributes } as Record<string, BlockAttrSpec>;
     const out: Record<string, unknown> = {};
     if (!isObj(input)) return out;
     for (const [k, v] of Object.entries(input)) {
@@ -299,7 +300,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
         warnings.push(`${type}.${k}: thuộc tính không có; khối nhận: ${attrNames(registry, type)}`); continue;
       }
       // Ô theo khổ của khối (resp): { base, tablet, mobile } — mỗi khổ kiểm như giá trị thường
-      if (isObj(v) && coreControlsFor(type)[k]?.responsive && Object.keys(v).length > 0 && Object.keys(v).every((d) => d === "base" || d === "tablet" || d === "mobile")) {
+      if (isObj(v) && (coreControlsFor(type)[k]?.responsive || added[k]?.responsive) && Object.keys(v).length > 0 && Object.keys(v).every((d) => d === "base" || d === "tablet" || d === "mobile")) {
         const perDevice: Record<string, unknown> = {};
         let bad = "";
         for (const [d, x] of Object.entries(v)) {

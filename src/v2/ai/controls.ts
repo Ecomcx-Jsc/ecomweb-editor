@@ -1,11 +1,12 @@
 import { coreControlsFor, partsFor, type BlockAttrSpec, type ControlSpec, type PartSpec } from "@ecomcx/ecomweb-content";
 import { messages } from "../../i18n";
-import { blockControls } from "../../shared/panel-store";
+import { blockControls, blockPanels } from "../../shared/panel-store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { hintOf, hintText, optionLabel } from "../ui/attr-hints";
 import { CONTAINERS } from "../ui/layout-panel";
 import { controlFilter, styleGroups } from "../ui/style-supports";
 import { locOfControl } from "../core/one-home";
+import { pluginAnimations } from "../../shared/animation-store";
 import { HOMES, ONE_HOME, PART_HOVER, PART_PATHS, STYLE_FIELDS, isResponsivePath, type AiControlKind, type FieldGroup, type FieldSpec } from "./fields";
 import { fold, str } from "./values";
 
@@ -73,6 +74,25 @@ function groupOk(group: FieldGroup, type: string, groups: Set<string>, kind: str
 }
 
 /**
+ * Ô plugin thêm vào khối có sẵn (registerBlockPanel), dạng lược đồ thuộc tính. Panel tự vẽ giao diện có thể chỉ khai giá trị mặc định:
+ * đoán kiểu từ đó — người chỉnh được trong bảng bên phải thì AI cũng chỉnh được.
+ */
+export function panelAttrs(type: string): Record<string, Partial<BlockAttrSpec> & { responsive?: boolean }> {
+  const out: Record<string, Partial<BlockAttrSpec> & { responsive?: boolean }> = {};
+  for (const panel of blockPanels()) {
+    if (panel.blocks !== undefined && panel.blocks !== "*" && !panel.blocks.includes(type)) continue;
+    for (const [key, spec] of Object.entries(panel.attributes ?? {})) {
+      const c = "type" in spec && spec.type ? spec as ControlSpec : undefined;
+      const kind = c ? (c.type === "number" || c.type === "boolean" ? c.type : "string") : spec.default == null ? "string" : typeof spec.default;
+      out[key] = { type: (["string", "number", "boolean"].includes(kind) ? kind : "json") as BlockAttrSpec["type"], ...(spec.label ? { label: spec.label } : {}),
+        ...(c?.type === "enum" ? { enum: c.options?.map((o) => (typeof o === "string" ? o : o.value)) } : {}),
+        ...(c?.type === "number" ? { min: c.min, max: c.max } : {}), ...(c?.responsive ? { responsive: true } : {}) };
+    }
+  }
+  return out;
+}
+
+/**
  * Ô dùng được của một loại khối, từ đúng nguồn của Inspector: thuộc tính block.json + ô riêng (core + plugin),
  * mọi ô Kiểu dáng khối đó hỗ trợ (ai/fields.ts) và từng PHẦN có tên của khối.
  */
@@ -86,6 +106,7 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
   const core: Record<string, ControlSpec & { label?: string }> = Object.assign({}, coreControlsFor(type), ...registered.map((c) => c.attributes));
   const attributes: Record<string, Partial<BlockAttrSpec>> = { ...(t.attributes ?? {}) };
   for (const key of Object.keys(core)) attributes[key] ??= {};
+  for (const [key, spec] of Object.entries(panelAttrs(type))) attributes[key] ??= spec;
   if (t.supports?.anchor !== false) attributes.anchor ??= { type: "string", label: en ? "Anchor" : "Liên kết neo" };
   if (t.supports?.className !== false) attributes.className ??= { type: "string", label: en ? "Extra CSS class" : "Lớp CSS thêm" };
   const out: AiControl[] = [];
@@ -93,7 +114,7 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
     const c = core[key];
     if (SKIP_ATTRS.has(key) || (type !== "column" || key !== "width") && (!c && (spec.type === "json" || spec.control === "hidden"))) continue;
     const hint = hintOf(type, key);
-    const label = hintText(hint, "label", lang) || (c && styleLabels[key]) || (spec.label && !spec.label.startsWith("%") ? spec.label : undefined) || str(attrLabels[key]) || key;
+    const label = hintText(hint, "label", lang) || (c && styleLabels[key]) || [spec.label, c?.label].find((x) => x && !x.startsWith("%")) || str(attrLabels[key]) || key;
     const kind = attrKind(spec, c, key);
     const options = c?.type === "enum" ? c.options?.map((o) => (typeof o === "string" ? o : o.value)) : spec.enum?.map(String);
     const optionLabels = c?.type === "enum"
@@ -124,7 +145,8 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
       if (hidden(s.path) || !(homed.has(s.path) || groupOk(s.group, type, groups, t.kind))) continue;
       // Trùng khoá với ô riêng của khối (vd "width" của ảnh): ô Kiểu dáng gọi bằng "style.<khoá>"
       const key = (type === "image" && s.path === "width") || out.some((c) => c.target === "attr" && c.key === s.path) ? `style.${s.path}` : s.path;
-      out.push({ key, path: s.path, label: en ? s.en : s.vi, kind: s.kind, ...(s.options ? { options: [...s.options] } : {}), ...(isResponsivePath(s.path) ? { perDevice: true } : {}), tab: tabOf(s), target: "style", section: s.group });
+      out.push({ key, path: s.path, label: en ? s.en : s.vi, kind: s.kind, ...(s.options ? { options: [...s.options, ...(s.path === "motion.in" ? pluginAnimations().map((x) => x.id) : [])] } : {}),
+        ...(s.path === "motion.in" && pluginAnimations().length ? { optionLabels: Object.fromEntries(pluginAnimations().map((x) => [x.id, x.label])) } : {}), ...(isResponsivePath(s.path) ? { perDevice: true } : {}), tab: tabOf(s), target: "style", section: s.group });
     }
     for (const [name, spec] of partsFor(blockControls(), type)) out.push(...partControls(name, spec, lang));
   }

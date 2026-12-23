@@ -508,3 +508,32 @@ test("block.set supports filtered inclusive ranges, stepped ramps and repeating 
   assert.equal(partial.results[0].appliedCount, 2);
   assert.deepEqual(partial.results[0].ids, ["a", "c"]);
 });
+
+// Plugin chưa ai biết trước ("acme"): mọi thứ nó cắm vào trình soạn, AI phải thấy và dùng được mà không cần sửa lõi
+test("một plugin lạ cắm vào mọi chỗ của trình soạn: AI thấy và dùng được hết", async () => {
+  const { store, ctx, registry } = setup();
+  const panel = await import("../src/shared/panel-store"), motion = await import("../src/shared/animation-store"), bind = await import("../src/v2/core/bindings");
+  panel.registerBlockPanel({ id: "acme/tracking", title: "Theo dõi", blocks: ["paragraph"], component: () => null,
+    attributes: { acmeCampaign: { type: "string", label: "Mã chiến dịch" }, acmeMode: { type: "enum", label: "Chế độ", options: ["a", "b"] }, acmeSilent: { default: false, label: "Im lặng" } } } as never);
+  panel.registerBlockAction({ id: "acme/tag", label: "Gắn nhãn Acme", blocks: ["paragraph"], run: ({ setAttrs }) => setAttrs({ acmeCampaign: "tet" }) });
+  motion.storeAnimation({ id: "acme-bounce", label: "Nảy tưng" });
+  bind.registerBindingSource({ name: "acme/stock", label: "Kho Acme", fields: [{ value: "left", label: "Còn lại" }] } as never);
+  try {
+    const outline = aiOutline(store, registry, { lang: "vi", message: "cho đoạn này nảy tưng", selection: ["p1"] });
+    assert.match(outline, /acmeCampaign/); assert.match(outline, /acme\/tag/); assert.match(outline, /acme-bounce/);
+    const all = await runAiOps(ctx, [
+      { op: "block.set", id: "p1", control: "Mã chiến dịch", value: "he" },
+      { op: "block.set", id: "p1", control: "acmeMode", value: "b" },
+      { op: "block.set", id: "p1", control: "Im lặng", value: true },
+      { op: "block.set", id: "p1", control: "motion.in", value: "Nảy tưng" },
+      { op: "bind", id: "p1", attr: "content", source: "acme/stock", args: { field: "left" } },
+    ]);
+    assert.deepEqual(all.results!.filter((x) => !x.ok).map((x) => x.reason), []);
+    const p = B(store, "p1");
+    assert.equal(p.attrs.acmeCampaign, "he"); assert.equal(p.attrs.acmeMode, "b"); assert.equal(p.attrs.acmeSilent, true);
+    assert.equal((p.attrs.style as any).motion.in, "acme-bounce");
+    assert.equal((p.attrs.bindings as any).content.source, "acme/stock");
+    ok(await runAiOps(ctx, [{ op: "block.action", id: "p1", action: "Gắn nhãn Acme" }]));
+    assert.equal(B(store, "p1").attrs.acmeCampaign, "tet");
+  } finally { panel.unregisterBlockPanel("acme/tracking"); panel.unregisterBlockAction("acme/tag"); motion.dropAnimation("acme-bounce"); bind.unregisterBindingSource?.("acme/stock"); }
+});
