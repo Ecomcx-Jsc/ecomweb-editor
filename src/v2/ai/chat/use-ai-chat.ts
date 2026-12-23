@@ -10,7 +10,7 @@ import { currentBlocks } from "./ops";
 import type { AiChatMessage, AiChatPort } from "./port";
 import { chatText } from "./text";
 import {
-  createChatMemory, retryReceipts, rewindTurn, sendTurn, type AiChatContext, type AiChatFailure, type AiChatSet, type AiChatState,
+  createChatMemory, regenerateTurn, retryReceipts, rewindTurn, sendTurn, type AiChatContext, type AiChatFailure, type AiChatSet, type AiChatState,
 } from "./turn";
 
 const conversationKey = (key: string) => `${key}-conv`;
@@ -49,7 +49,12 @@ export function useAiChat<Extra extends object = object>(options: UseAiChatOptio
     ...(storageKey ? load(storageKey) : { messages: [], conversationId: null }),
     text: "", busy: false, live: "", stage: "", progressLabel: "", estimate: null, step: "", guess: null, failed: null, asking: null, consent: null, researchCount: null, plan: null,
   }));
-  const set: AiChatSet = useCallback((patch) => setState((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) })), []);
+  // Bản mới nhất, đọc được ngay trong cùng một lượt bấm (quay lại rồi gửi tiếp không được dùng lịch sử của lần vẽ trước)
+  const latest = useRef(state);
+  const set: AiChatSet = useCallback((patch) => {
+    latest.current = { ...latest.current, ...(typeof patch === "function" ? patch(latest.current) : patch) };
+    setState(latest.current);
+  }, []);
   const { messages, conversationId, text, busy, live, stage, progressLabel, step, guess, failed, asking } = state;
   const context = (): AiChatContext => ({
     editor, port: () => enabledRef.current ? portRef.current : undefined, docId: options.docId, lang, blockValues: options.blockValues, blockStyles: options.blockStyles,
@@ -154,8 +159,8 @@ export function useAiChat<Extra extends object = object>(options: UseAiChatOptio
     return chatText("aiChat.stage_reading", undefined, lang);
   }
 
-  const send = (message: string, research?: boolean) => sendTurn(context(), state, message, research);
-  const rewind = (i: number) => rewindTurn(context(), state, i);
+  const send = (message: string, research?: boolean) => sendTurn(context(), latest.current, message, research);
+  const rewind = (i: number) => rewindTurn(context(), latest.current, i);
 
   return {
     ...state,
@@ -170,7 +175,7 @@ export function useAiChat<Extra extends object = object>(options: UseAiChatOptio
     rewind,
     /** Quay lại tin người dùng rồi đưa chữ cũ vào ô soạn. */
     edit: async (i: number) => { const original = messages[i].text; if (await rewind(i)) set({ text: original }); },
-    regenerate: async (i: number) => { const original = messages[i - 1]?.text; if (original && await rewind(i - 1)) await send(original); },
+    regenerate: (i: number) => regenerateTurn(context(), () => latest.current, i),
     clear: () => { memory.session = null; set({ messages: [], conversationId: null, failed: null }); },
     /** Lượt của tin này có đổi bản nháp (để hiện nút Hoàn tác). */
     changedDraft: (id?: number) => turnChangedDraft(memory.checkpoints, id),

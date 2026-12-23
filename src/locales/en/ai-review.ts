@@ -1,0 +1,22 @@
+/** Thanh duyệt thay đổi của khung chat AI. */
+export const aiReview = {
+  count: "{count} blocks changed",
+  undo_all: "Undo all",
+  keep_all: "Keep all",
+  finished: "Review finished.",
+  all: "All",
+  latest: "Last request",
+  show_before: "See before",
+  show_after: "Back to new version",
+  undo_one: "Undo: {name}",
+  keep_one: "Keep: {name}",
+  added: "new",
+  removed: "removed",
+  moved: "moved",
+  block_at: "Block {at}/{total}",
+  previous: "Previous block",
+  next: "Next block",
+  back: "Back to list",
+  unset: "not set",
+  to: "to",
+};

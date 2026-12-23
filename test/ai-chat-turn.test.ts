@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { runAiOps } from "../src/v2/ai/run-ops";
 import type { AiChatEvent, AiChatPort, AiChatRequest } from "../src/v2/ai/chat/port";
 import type { EditorReceipt } from "../src/v2/ai/chat/safety";
-import { createChatMemory, retryReceipts, rewindTurn, sendTurn, type AiChatContext, type AiChatState } from "../src/v2/ai/chat/turn";
+import { createChatMemory, regenerateTurn, retryReceipts, rewindTurn, sendTurn, type AiChatContext, type AiChatState } from "../src/v2/ai/chat/turn";
 import { registerCoreBlocks } from "../src/v2/blocks";
 import { inlineText, makeBlock } from "../src/v2/core/model";
 import { BlockTypeRegistry } from "../src/v2/core/registry";
@@ -98,4 +98,16 @@ test("không có cổng nối thì không chạy", async () => {
   assert.equal(requests.length, 0);
   assert.equal(text(), "Chữ cũ");
   assert.deepEqual(state.messages, []);
+});
+
+test("trả lời lại: không gửi kèm các tin vừa bị quay lại, lấy mã hội thoại sau khi quay lại", async () => {
+  const { ctx, state, requests } = setup();
+  await sendTurn(ctx, state, "đổi chữ");
+  // Như React: mỗi lần đọc là một bản chụp, không phải đối tượng sống
+  await regenerateTurn(ctx, () => ({ ...state }), 1);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].message, "đổi chữ");
+  assert.deepEqual(requests[1].history, []);
+  assert.equal(requests[1].conversationId, 3);
+  assert.deepEqual(state.messages.map((m) => [m.role, m.text]), [["user", "đổi chữ"], ["assistant", "Xong"]]);
 });
