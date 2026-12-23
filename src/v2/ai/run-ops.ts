@@ -268,7 +268,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
 
   /** Lọc thuộc tính theo lược đồ của loại khối; khoá sai bỏ + cảnh báo. */
   const cleanAttrs = (type: string, input: Record<string, unknown>, warnings: string[], priorStyle?: unknown) => {
-    const added = panelAttrs(type);
+    const added = panelAttrs(type, registry);
     const specs = { ...added, ...registry.get(type)?.attributes } as Record<string, BlockAttrSpec>;
     const out: Record<string, unknown> = {};
     if (!isObj(input)) return out;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { aiControls } from "../src/v2/ai/controls";
 import { makeBlock, type BNode } from "../src/v2/core/model";
 import { BlockTypeRegistry } from "../src/v2/core/registry";
 import { EditorStore } from "../src/v2/core/store";
@@ -107,4 +108,18 @@ test("bài viết thường không hiểu {{…}} là thẻ", async () => {
   const store = new EditorStore({ blocks: [{ ...makeBlock("paragraph", {}, "Cũ"), id: "a" }] });
   await runAiOps({ store, registry }, [{ op: "text.set", id: "a", text: "Gõ {{order.number}} nhé" }]);
   assert.deepEqual(store.block("a")!.inline, [{ type: "text", text: "Gõ {{order.number}} nhé" }]);
+});
+
+test("ô do bảng riêng của khối tự vẽ, và ô nơi dùng ẩn: AI thấy đúng những gì người thấy", async () => {
+  const t = setup();
+  t.registry.register({ ...t.registry.get("acme/button")!, inspectorAttributes: { showIf: { type: "string", label: "Chỉ hiện khi có" } } });
+  t.registry.hideControls = ["overlay", "customCss", "anchor", "className"];
+  const keys = aiControls(t.registry, "acme/button").map((c) => c.key);
+  assert.ok(keys.includes("showIf"), keys.join());
+  assert.ok(!keys.some((k) => /overlay|customCss|anchor|className/.test(k)), keys.join());
+  const [r] = await t.run({ op: "block.insert", type: "button", text: "Xem", attrs: { showIf: "order.note" }, to: "end" });
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(t.store.getState().docs.root.blocks.at(-1)!.attrs.showIf, "order.note");
+  const [css] = await t.run({ op: "block.set", id: "end", control: "customCss", value: "selector{color:red}" });
+  assert.equal(css.ok, false, "ô đã ẩn thì lệnh cũng không đặt được");
 });

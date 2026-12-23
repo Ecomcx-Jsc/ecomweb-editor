@@ -98,7 +98,7 @@ function specs(attrs: Record<string, unknown> | undefined): Record<string, Catal
 }
 
 export function catalogBlock(type: BlockType, source: string, options: CatalogOptions = {}): CatalogBlock {
-  const sourceAttrs = type.attributes ?? CORE_NODES[type.name]?.attrs;
+  const sourceAttrs = { ...(type.attributes ?? CORE_NODES[type.name]?.attrs), ...type.inspectorAttributes };
   const allow = controlFilter(options.hideControls, type);
   const supportedGroups = groups(type);
   const fields = supportedGroups.flatMap((group) =>

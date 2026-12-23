@@ -114,6 +114,8 @@ export interface BlockType {
   contextToolbar?: ComponentType<{ ancestor: BNode; currentId: string }>;
   /** Bảng cài đặt riêng (ngoài form tự sinh). */
   inspector?: ComponentType<BlockEditProps>;
+  /** Thuộc tính mà `inspector` tự vẽ ô: form tự sinh bỏ qua, AI vẫn đọc và chỉnh được như người dùng. */
+  inspectorAttributes?: Record<string, BlockAttrSpec>;
   variations?: BlockVariation[];
   transforms?: BlockTransform[];
   /** Khối chữ: Enter xuống dòng trong khối thay vì tách khối (mã nguồn). */
@@ -145,6 +147,8 @@ export class BlockTypeRegistry {
   private types = new Map<string, BlockType>();
   private tokens = new Map<string, InlineToken>();
   private listeners = new Set<() => void>();
+  /** Mục / ô nơi dùng ẩn khỏi mọi khối (host.controls.hide): người không thấy thì AI cũng không. */
+  hideControls?: readonly string[];
   private version = 0;
 
   register(type: BlockType) {

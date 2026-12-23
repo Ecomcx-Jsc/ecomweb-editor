@@ -152,6 +152,7 @@ export function EditorProvider({ store: given, value, kind, title, host = {}, la
   useEffect(() => ensurePresets((host.blockPresets ?? localBlockPresets).load), [host]);
   useEffect(() => { registerCoreBindingSources(allLabels.lang); }, [allLabels.lang]);
   useEffect(() => { if (!registeredPatterns().some((p) => p.name.startsWith("core/"))) registerCorePatterns(allLabels.lang); }, [allLabels.lang]);
+  registry.hideControls = host.controls?.hide;
   const ctx: EditorContextValue = useMemo(() => ({ store, registry, host, labels: allLabels, ui, prefs }), [store, registry, host, allLabels, ui, prefs]);
 
   // Báo nội dung gốc đổi

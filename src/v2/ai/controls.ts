@@ -98,7 +98,7 @@ export function aiSafeValue(value: unknown, spec?: Spec): unknown {
 
 /** Thuộc tính của khối, đã bỏ mọi giá trị bí mật. Mọi chỗ gửi khối cho AI đi qua đây. */
 export function aiSafeAttrs(registry: BlockTypeRegistry, type: string, attrs: Record<string, unknown>): Record<string, unknown> {
-  const specs: Record<string, unknown> = { ...panelAttrs(type), ...registry.get(type)?.attributes };
+  const specs: Record<string, unknown> = { ...panelAttrs(type, registry), ...registry.get(type)?.attributes };
   return Object.fromEntries(Object.entries(attrs).filter(([key, value]) => key === "style" || !hiddenValue(key, value, specs[key] as Spec | undefined))
     .map(([key, value]) => [key, key === "style" ? value : aiSafeValue(value, specs[key] as Spec | undefined)]));
 }
@@ -107,8 +107,8 @@ export function aiSafeAttrs(registry: BlockTypeRegistry, type: string, attrs: Re
  * Ô plugin thêm vào khối có sẵn (registerBlockPanel), dạng lược đồ thuộc tính. Panel tự vẽ giao diện có thể chỉ khai giá trị mặc định:
  * đoán kiểu từ đó — người chỉnh được trong bảng bên phải thì AI cũng chỉnh được.
  */
-export function panelAttrs(type: string): Record<string, Partial<BlockAttrSpec> & { responsive?: boolean }> {
-  const out: Record<string, Partial<BlockAttrSpec> & { responsive?: boolean }> = {};
+export function panelAttrs(type: string, registry?: BlockTypeRegistry): Record<string, Partial<BlockAttrSpec> & { responsive?: boolean }> {
+  const out: Record<string, Partial<BlockAttrSpec> & { responsive?: boolean }> = { ...registry?.get(type)?.inspectorAttributes };
   for (const panel of blockPanels()) {
     if (panel.blocks !== undefined && panel.blocks !== "*" && !panel.blocks.includes(type)) continue;
     for (const [key, spec] of Object.entries(panel.attributes ?? {})) {
@@ -136,9 +136,10 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
   const core: Record<string, ControlSpec & { label?: string }> = Object.assign({}, coreControlsFor(type), ...registered.map((c) => c.attributes));
   const attributes: Record<string, Partial<BlockAttrSpec>> = { ...(t.attributes ?? {}) };
   for (const key of Object.keys(core)) attributes[key] ??= {};
-  for (const [key, spec] of Object.entries(panelAttrs(type))) attributes[key] ??= spec;
-  if (t.supports?.anchor !== false) attributes.anchor ??= { type: "string", label: en ? "Anchor" : "Liên kết neo" };
-  if (t.supports?.className !== false) attributes.className ??= { type: "string", label: en ? "Extra CSS class" : "Lớp CSS thêm" };
+  for (const [key, spec] of Object.entries(panelAttrs(type, registry))) attributes[key] ??= spec;
+  const allow = controlFilter(registry.hideControls, t);
+  if (t.supports?.anchor !== false && allow("anchor")) attributes.anchor ??= { type: "string", label: en ? "Anchor" : "Liên kết neo" };
+  if (t.supports?.className !== false && allow("className")) attributes.className ??= { type: "string", label: en ? "Extra CSS class" : "Lớp CSS thêm" };
   const out: AiControl[] = [];
   for (const [key, spec] of Object.entries(attributes)) {
     const c = core[key];
@@ -167,7 +168,6 @@ export function aiControls(registry: BlockTypeRegistry, type: string, lang = "vi
       perDevice: true, tab: "settings", target: "attr", section: "columns" });
   if (t.supports?.style !== false) {
     const groups = styleGroups(type, t) as Set<string>;
-    const allow = controlFilter(undefined, t);
     const homed = new Set((HOMES[type] ?? []).flatMap((g) => g.filter((x) => x.startsWith("style:")).map((x) => x.slice(6).replace(/^hover\./, ""))));
     const hidden = (path: string) => !allow(HIDE_ID[path] ?? HIDE_PREFIX.find(([p]) => path.startsWith(p))?.[1] ?? path);
     const tabOf = (s: FieldSpec) => (STYLE_TAB.has(s.group) ? "style" : "advanced") as "style" | "advanced";
