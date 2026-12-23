@@ -852,7 +852,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       name = list.find((c) => c.path === name && (state ? c.state === state : !c.state))?.key ?? name;
     }
     const found = findControl(list, name, state);
-    if (!only && !part && name !== "color.text" && isColorValue(o.value, k.brand) &&
+    if (!only && !part && name !== "color.text" && (isColorValue(o.value, k.brand) || /gradient\(|^\s*#[\da-f]{3,8}\b[\s,]+#[\da-f]{3,8}\b/i.test(str(o.value))) &&
         (fold(name) === "text" || !("error" in found) && found.target === "attr" && found.key === "text")) {
       const result = setControl(b, { ...o, control: "color.text" }, i, label);
       const warning = say("Đã dùng color.text cho giá trị màu. Dùng text.set để thay nội dung chữ.",

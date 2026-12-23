@@ -1115,3 +1115,10 @@ test("wrapping works when the wrapper is written inside children, with or withou
     assert.deepEqual(group.content!.map((x) => x.id), ["p1", "p2"]);
   }
 });
+
+test("colours sent to the text control never replace the words", async () => {
+  const { run, B } = setup();
+  const r = await run({ op: "block.set", id: "bt", control: "text", value: "#1a597b #e53935" });
+  assert.equal(B("bt").attrs.text, "Đặt bàn");
+  assert.match(r.results[0].reason ?? "", /không phải màu/); // nút không có chữ chuyển màu: báo lý do, không ghi đè chữ
+});
