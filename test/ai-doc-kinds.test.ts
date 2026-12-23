@@ -14,6 +14,7 @@ function setup() {
   registry.setInlineToken({
     type: "acmeInfo", pattern: /\{\{\s*([\w.]+)(?:\s*\|\s*([\w-]+))?\s*\}\}/g,
     text: (n) => `{{${n.attrs?.key}${n.attrs?.format ? ` | ${n.attrs.format}` : ""}}}`, parse: (m) => chip(m[1], m[2]),
+    known: (n) => n.attrs?.key !== "order.bia",
   });
   registry.register({ name: "acme/heading", like: "heading", title: "Tiêu đề", kind: "text", attributes: { level: { type: "number", default: 2 } } });
   registry.register({ name: "acme/paragraph", like: "paragraph", title: "Đoạn văn", kind: "text", attributes: {} });
@@ -75,6 +76,15 @@ test("thẻ thông tin: viết lại mà rơi mất thẻ thì phải báo", asy
   const t = setup();
   const [r] = await t.run({ op: "text.set", id: "p", text: "Chào {{customer.name}}, cảm ơn bạn." });
   assert.match([...(r.warnings ?? []), r.note ?? ""].join(" "), /\{\{order\.number\}\}/);
+});
+
+test("thẻ thông tin: thẻ tự bịa bị từ chối, bài không đổi", async () => {
+  const t = setup();
+  const done = await t.run({ op: "text.set", id: "end", text: "Mã {{order.bia}}" }, { op: "block.insert", type: "paragraph", text: "{{order.bia}}", to: "end" });
+  assert.deepEqual(done.map((r) => r.ok), [false, false]);
+  assert.match(done[0].reason!, /\{\{order\.bia\}\}/);
+  assert.equal(t.words("end"), "Hẹn gặp lại");
+  assert.equal(t.types().length, 3);
 });
 
 test("khối tương đương: gọi tên khối quen thuộc vẫn ra khối của tài liệu", async () => {

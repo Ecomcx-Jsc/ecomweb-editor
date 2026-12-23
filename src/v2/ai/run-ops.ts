@@ -7,7 +7,7 @@ import type { EditorStore } from "../core/store";
 import type { BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
-import { AI_COMMAND_NAMES, attrNames, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, textOfBlock } from "./commands";
+import { AI_COMMAND_NAMES, attrNames, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, readInline, textOfBlock } from "./commands";
 import { normalizeValue } from "./values";
 import { aiControls, findControl, panelAttrs, showsAtOnce } from "./controls";
 import { overwritten, whatChanged, type RanCommand } from "./overwritten";
@@ -176,7 +176,7 @@ export function checkAttr(spec: BlockAttrSpec, v: unknown): { value: unknown } |
 
 export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   const { store, registry } = ctx;
-  const inlineOf = (md: string): RichNode[] => registry.inlineNodes(md.replace(/\s*\n+\s*/g, " ").trim());
+  const inlineOf = (md: string): RichNode[] => readInline(registry, md.replace(/\s*\n+\s*/g, " ").trim(), (reason, code) => err(reason, code));
   let seq = 0;
   const err = (reason: string, code?: string): never => { throw Object.assign(new Error(reason), code ? { code } : {}); };
 

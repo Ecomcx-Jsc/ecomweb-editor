@@ -87,6 +87,12 @@ export const textOfBlock = (b: BNode | undefined): string => {
   if (typeof b.attrs.text === "string") return b.attrs.text;
   return (b.content ?? []).map(textOfBlock).filter(Boolean).join(" ");
 };
+/** Chữ AI viết → nội dung khối. Thẻ thông tin tự bịa thì từ chối: gửi đi sẽ thành chỗ trống. */
+export function readInline(registry: BlockTypeRegistry, md: string, err: (reason: string, code?: string) => never): RichNode[] {
+  const nodes = registry.inlineNodes(md);
+  const unknown = nodes.find((node) => !registry.knowsToken(node));
+  return unknown ? err(`tài liệu này không có thẻ ${inlineNodeText(unknown)}; chỉ dùng thẻ đã có`, "invalid_value") : nodes;
+}
 /** Màu nền nhạt khác nhau (góc vàng) — chữ đậm đọc được trên mọi màu. */
 const hsl = (h: number, s: number, l: number) => {
   const f = (n: number) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
@@ -526,7 +532,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return null;
   };
   const writeText = (b: BNode, text: string, label: string, i: number): string => {
-    if (kindOf(b.type) === "text") { setInline(b, registry.inlineNodes(text.replace(/\s*\n+\s*/g, " ").trim()), label, i); return b.id; }
+    if (kindOf(b.type) === "text") { setInline(b, readInline(registry, text.replace(/\s*\n+\s*/g, " ").trim(), err), label, i); return b.id; }
     const key = kindOf(b.type) === "atom" ? mainTextKey(registry, b.type) : undefined;
     if (key) { k.ops.set({ id: b.id, attrs: { [key]: text } }, i, label); return b.id; }
     const t = firstText(b);
@@ -576,7 +582,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     const spans = textSpans(doc, find, range, all, range === undefined);
     const tr = new Transform(doc);
     // Cùng cách viết với text.set (**đậm**, ~~gạch~~, [chữ](link)); định dạng sẵn có của chỗ được thay vẫn giữ
-    const words = by ? inlineToDoc(registry.inlineNodes(by)).content : undefined;
+    const words = by ? inlineToDoc(readInline(registry, by, err)).content : undefined;
     const literal = !words || words.content.every((node) => node.isText && !node.marks.length);
     for (const [from, to] of spans.reverse()) {
       const kept = doc.nodeAt(from)?.marks ?? [];
@@ -661,7 +667,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     cells.forEach((cell, n) => {
       if (n >= texts.length) return;
       const p = (store.block(cell.id)?.content ?? [])[0];
-      const inline = registry.inlineNodes(str(texts[n]).trim());
+      const inline = readInline(registry, str(texts[n]).trim(), err);
       blocks = p && kindOf(p.type) === "text" ? mapBlock(blocks, p.id, (x) => ({ ...x, inline }))
         : mapBlock(blocks, cell.id, (x) => ({ ...x, content: [makeBlock("paragraph", {}, inline), ...(x.content ?? [])] }));
     });

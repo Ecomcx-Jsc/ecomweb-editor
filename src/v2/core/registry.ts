@@ -63,6 +63,8 @@ export interface InlineToken {
   pattern: RegExp;
   text(node: RichNode): string;
   parse(match: RegExpMatchArray): RichNode;
+  /** Thẻ này có thật trong tài liệu không; không khai = thẻ nào cũng nhận. */
+  known?(node: RichNode): boolean;
 }
 
 export interface BlockType {
@@ -169,6 +171,7 @@ export class BlockTypeRegistry {
 
   setInlineToken(token: InlineToken) { setInlineType(token.type, token.text); this.tokens.set(token.type, token); this.changed(); }
   isToken(type: string): boolean { return this.tokens.has(type); }
+  knowsToken(node: RichNode): boolean { return this.tokens.get(node.type)?.known?.(node) ?? true; }
   /** Chữ có định dạng (cách viết Markdown) → nội dung khối, thẻ thông tin thành nút. */
   inlineNodes(src: string): RichNode[] { return this.tokenText(inlineNodes(src)); }
   /** Chỉ tách thẻ thông tin, không đọc định dạng. */
