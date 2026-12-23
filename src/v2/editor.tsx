@@ -2,7 +2,7 @@ import { ensurePresets, localBlockPresets } from "./core/block-presets";
 import { numberKeys, rovingKeys } from "./ui/roving";
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import { normalizeContent, CONTENT_VERSION } from "@ecomcx/ecomweb-content";
-import { Command as CommandIcon, ListTree, Monitor, Plus, Redo2, Smartphone, Tablet, Undo2, X, PanelRight, ZoomOut } from "lucide-react";
+import { Command as CommandIcon, ListTree, Monitor, Plus, Redo2, Smartphone, Sparkle, Tablet, Undo2, X, PanelRight, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { coreBlockTypes, registerCoreBlocks } from "./blocks";
 import { registeredPatterns, syncPluginBlocks } from "./blocks/compat";
@@ -25,6 +25,8 @@ import { showOnPage } from "./ai/view";
 import { runAiOps, AiSession, type AiRunOptions } from "./ai/run-ops";
 import { buildSection, type AiBuildOptions, type AiBuildSpec } from "./ai/build";
 import { prefersReducedMotion } from "./ai/fx";
+import { AiChatPanel, type AiChatPanelProps } from "./ai/chat/panel";
+import { chatText } from "./ai/chat/text";
 import { labelsV2, type V2Labels } from "./labels";
 import { localesVersion, onLocalesChange } from "../i18n";
 import { blocksFromDoc, docFromBlocks, type BNode } from "./core/model";
@@ -229,10 +231,12 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
   settingsOpen?: boolean;
   /** Người dùng bật / tắt bảng cài đặt (nút trên thanh, bảng lệnh). */
   onSettingsOpenChange?(open: boolean): void;
+  /** Trợ lý AI ở bảng bên phải: chỉ cần `port`, phần còn lại tuỳ chọn. Không có thì không hiện nút. */
+  chat?: Omit<AiChatPanelProps<any>, "open" | "onOpenChange" | "mount" | "waiting" | "reviewMount" | "closable" | "id" | "className" | "style">;
 }
 
 /** Trình soạn đầy đủ: thanh trên cùng, thư viện khối / cây khối, khung soạn, bảng cài đặt. */
-export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, ...provider }: BlockEditorProps) {
+export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, chat, ...provider }: BlockEditorProps) {
   return (
     <EditorProvider {...provider}>
       <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasHeader={canvasHeader} canvasFluid={canvasFluid} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} settingsOpen={settingsOpen} onSettingsOpenChange={onSettingsOpenChange} />
@@ -240,7 +244,7 @@ export function BlockEditor({ className, onSave, header, actions, menuExtra, can
   );
 }
 
-function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange }: Pick<BlockEditorProps, "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasHeader" | "canvasFluid" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
+function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, chat }: Pick<BlockEditorProps, "chat" | "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasHeader" | "canvasFluid" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
   const ctx = useEditor();
   const previewRender = (value: { version: number; blocks: unknown[] }) => renderPreviewCanvas(ctx, value);
   ctx.ui.renderPreview = previewRender;
@@ -252,11 +256,19 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
   useEffect(() => { ctx.ui.browseAll = () => setLeft("inserter"); return () => { ctx.ui.browseAll = null; }; }, [ctx.ui]);
   // Điện thoại: bảng bên phải mở đè lên canvas nên mặc định đóng (mở bằng nút ở thanh trên)
   const [ownRight, setOwnRight] = useState(() => typeof window === "undefined" || window.innerWidth > 640);
-  const right = settingsOpen ?? ownRight;
+  // Trợ lý AI và bảng cài đặt dùng chung một chỗ: mở cái này thì cái kia nhường
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSlot, setChatSlot] = useState<HTMLElement | null>(null);
+  const [reviewSlot, setReviewSlot] = useState<HTMLElement | null>(null);
+  const chatOpenRef = useRef(chatOpen);
+  chatOpenRef.current = chatOpen;
+  const chatShown = !!chat?.port && chatOpen && !p.distractionFree;
+  const right = (settingsOpen ?? ownRight) && !chatShown;
   const rightRef = useRef(right);
   rightRef.current = right;
   const setRight = (next: boolean | ((open: boolean) => boolean)) => {
     const open = typeof next === "function" ? next(rightRef.current) : next;
+    if (open) setChatOpen(false);
     if (settingsOpen === undefined) setOwnRight(open);
     onSettingsOpenChange?.(open);
   };
@@ -322,6 +334,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
         <div className="ecx-topbar-end">
           <DeviceSwitcher />
           {!p.distractionFree && <ToolButton label={labels.settings} active={right} onClick={() => setRight(!right)}><PanelRight className="ecx-icon" /></ToolButton>}
+          {chat?.port && !p.distractionFree && <ToolButton label={chatText("aiChat.title", undefined, labels.lang)} active={chatOpen} aria-expanded={chatOpen} data-ai-menu onClick={() => setChatOpen(!chatOpen)}><Sparkle className="ecx-icon" /></ToolButton>}
           {actions}
           <MoreMenu extra={menuExtra} />
           {(onSave || ctx.host.documents?.save) && (
@@ -340,7 +353,15 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       <div className="ecx-body">
         {left && !p.distractionFree && <aside className="ecx-left" data-ecx-region="list" tabIndex={-1} aria-label={left === "list" ? labels.listView : labels.addBlock}>{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (window.innerWidth <= 640) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
         <main className="ecx-main" data-ecx-region="canvas" tabIndex={-1} aria-label={labels.canvas}>{canvasOverride ?? (p.mode === "code" ? <CodeEditor header={canvasHeader} /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
-        {right && !p.distractionFree && <aside className="ecx-right" data-ecx-region="settings" tabIndex={-1} aria-label={labels.settings} onKeyDown={(e) => { rovingKeys(e); numberKeys(e); }}><Inspector blockStyles={blockStyles} /></aside>}
+        {right && !p.distractionFree && <aside className="ecx-right" data-ecx-region="settings" tabIndex={-1} aria-label={labels.settings} onKeyDown={(e) => { rovingKeys(e); numberKeys(e); }}><Inspector blockStyles={blockStyles} />{chat?.port && <div ref={setReviewSlot} className="ecx-right-foot" />}</aside>}
+        {chatShown && <aside ref={setChatSlot} className="ecx-right ecx-right--chat" data-ecx-region="settings" data-ecx-ai-cover="" tabIndex={-1} />}
+        {chat?.port && <AiChatPanel {...chat} closable open={chatShown} mount={chatSlot} waiting={!chatSlot} reviewMount={reviewSlot} onOpenChange={setChatOpen}
+          // AI mở bảng cài đặt để chỉnh khối: xong thì về lại khung chat
+          onTurn={() => {
+            const after = chat.onTurn?.();
+            const wasOpen = chatOpenRef.current;
+            return () => { after?.(); if (wasOpen) setChatOpen(true); };
+          }} />}
       </div>
       {p.showBreadcrumbs && !p.distractionFree && p.mode === "visual" && <Breadcrumbs />}
       <EditorOverlays />

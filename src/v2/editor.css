@@ -39,6 +39,8 @@
 .ecx-body { display: flex; flex: 1; min-height: 0; position: relative; overflow-x: clip; } /* bảng bên trượt vào (translateX) không làm trang tràn ngang lúc đầu */
 .ecx-left { width: 300px; flex: none; border-right: 1px solid var(--ecx-ed-line); overflow: auto; background: var(--ecx-ed-panel); animation: ecx-slide-r .2s var(--ecx-ed-ease); }
 .ecx-right { width: 296px; flex: none; border-left: 1px solid var(--ecx-ed-line); overflow: auto; background: var(--ecx-ed-panel); animation: ecx-slide-l .2s var(--ecx-ed-ease); }
+.ecx-right--chat { width: 340px; display: flex; overflow: hidden; }
+.ecx-right-foot { position: sticky; bottom: 0; z-index: 2; background: var(--ecx-ed-panel); }
 .ecx-main { flex: 1; min-width: 0; display: flex; background: var(--ecx-ed-bg); }
 .ecx-canvas-wrap { flex: 1; display: flex; justify-content: center; align-items: stretch; overflow: auto; background: var(--ecx-ed-bg); }
 .ecx-canvas-frame { display: block; height: 100%; border: 0; background: #fff; transition: transform .25s var(--ecx-ed-ease), opacity .25s var(--ecx-ed-ease); }
