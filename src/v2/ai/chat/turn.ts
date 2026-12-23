@@ -52,6 +52,13 @@ export interface AiChatMemory {
   checkpoints: CheckpointMap;
   tracked: TrackedOps[];
 }
+type FieldValues = { meta?: Record<string, unknown> };
+/** The value each field had before this turn changed it. */
+export const changedFields = <T extends FieldValues>(before: T, after: Partial<T>) => [
+  ...Object.keys(after).filter(key => key !== "meta").map(key => ({ field: key, before: before[key as keyof T] ?? "" })),
+  ...Object.keys(after.meta ?? {}).map(key => ({ field: `meta.${key}`, before: before.meta?.[key] ?? "" })),
+];
+
 export const createChatMemory = (): AiChatMemory => ({ session: null, abort: null, previous: [], checkpoints: {}, tracked: [] });
 
 export interface AiChatContext {
@@ -348,7 +355,12 @@ export async function sendTurn(ctx: AiChatContext, current: Pick<AiChatState, "m
       }
     }
     const { fields, conflict } = unchangedDraftFields(edit, described ? { ...before.fields, meta: original.meta } : before.fields, original);
-    if (!ctrl.signal.aborted && Object.keys(fields).length) ctx.port()?.fields?.write?.(fields);
+    if (!ctrl.signal.aborted && Object.keys(fields).length) {
+      ctx.port()?.fields?.write?.(fields);
+      // "Put the old title back" in a later message: the AI gets the value a field had, as it does for blocks
+      const changes = changedFields(original, fields);
+      if (changes.length) memory.previous.push({ turn: memory.previous.length + 1, changes });
+    }
     if (conflict) addNotes([say("aiChat.fields_stale")]);
     if (userMessageId && !stale && !ctrl.signal.aborted) {
       memory.checkpoints[String(userMessageId)] = {
