@@ -1785,8 +1785,12 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }),
     // ---- bảng (đúng lệnh của thanh công cụ bảng)
     "table.add_row"(o, i, label) {
-      const texts: unknown[] = Array.isArray(o.cells) ? o.cells : [];
+      const given: unknown[] = Array.isArray(o.cells) ? o.cells : typeof o.cells === "string" ? [o.cells] : [];
       return tableEdit(o, i, label, (t, docId) => {
+        // The outline shows a row as "a | b | c": a model that copies that line into one cell means one text per column
+        const filled = given.filter((x) => str(x).trim());
+        const line = filled.length === 1 ? str(filled[0]).trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim()) : [];
+        const texts = line.length > 1 && line.length <= tableSize(t).cols ? line : given;
         const before = o.before !== undefined;
         const r = before ? rowIndex(t, o.before, 0) : rowIndex(t, o.after, (t.content?.length ?? 1) - 1);
         const old = new Set((t.content ?? []).map((x) => x.id));
