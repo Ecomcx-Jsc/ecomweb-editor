@@ -34,6 +34,8 @@ export interface AiChatComposerSlot<Extra extends object = object> {
   /** Nút phạm vi (phần đang chọn / cả trang). */
   footer: ReactNode;
   chat: AiChatController<Extra>;
+  /** Đóng khung chat. */
+  close(): void;
 }
 
 export interface AiChatPanelProps<Extra extends object = object> extends Pick<UseAiChatOptions, "port" | "enabled" | "canvas" | "blockValues" | "blockStyles" | "captureLearning" | "onTurn"> {
@@ -59,6 +61,8 @@ export interface AiChatPanelProps<Extra extends object = object> extends Pick<Us
   prompt?: { text: string };
   autoFocus?: boolean;
   composer?(slot: AiChatComposerSlot<Extra>): ReactNode;
+  /** Nút thêm ở tiêu đề khung, trước nút xoá và nút đóng. */
+  renderHeaderActions?(slot: AiChatComposerSlot<Extra>): ReactNode;
   /** Nội dung một tin. `streaming`: câu trả lời đang về; `latest`: tin cuối. Mặc định: tên tệp + chữ thường giữ xuống dòng. */
   renderText?(message: AiChatMessage & Extra, info: { streaming: boolean; latest: boolean }): ReactNode;
   /** Phần thêm dưới một tin (nguồn, bộ thay đổi…). */
@@ -150,7 +154,7 @@ export function AiChatPanel<Extra extends object = object>(props: AiChatPanelPro
   );
   const slot: AiChatComposerSlot<Extra> = {
     value: text, onChange: setText, onSend: (message) => void send(message), busy, onStop: stop, blocked: !!asking,
-    label: t("aiChat.message"), placeholder: t("aiChat.placeholder"), busyPlaceholder: t("aiChat.busy_placeholder"), footer: scopeButton, chat,
+    label: t("aiChat.message"), placeholder: t("aiChat.placeholder"), busyPlaceholder: t("aiChat.busy_placeholder"), footer: scopeButton, chat, close: () => setOpen(false),
   };
   const shown = busy && live ? [...msgs, { role: "assistant", text: live } as (typeof msgs)[number]] : msgs;
 
@@ -160,6 +164,7 @@ export function AiChatPanel<Extra extends object = object>(props: AiChatPanelPro
       <header className="ecx-chat-head">
         <span aria-hidden className="ecx-chat-head-icon"><AiMark /></span>
         <h2>{t("aiChat.title")}</h2>
+        {props.renderHeaderActions?.(slot)}
         {msgs.length > 0 && <IconButton variant="ghost" label={t("aiChat.clear")} disabled={busy} onClick={() => void clearChat()}><Trash2 aria-hidden /></IconButton>}
         {closable && <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>{t("aiChat.close")}</Button>}
       </header>
