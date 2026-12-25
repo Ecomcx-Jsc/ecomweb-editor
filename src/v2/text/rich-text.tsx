@@ -1,7 +1,7 @@
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import { toggleMark } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
-import { EditorState, Plugin, TextSelection } from "prosemirror-state";
+import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { createElement, useLayoutEffect, useRef, type CSSProperties, type Ref } from "react";
 import { flushSync } from "react-dom";
@@ -15,6 +15,7 @@ import type { EditorStore } from "../core/store";
 import { aiAppliedDiff, aiDecorations } from "./ai-decoration";
 import { pasteIntoBlock } from "./paste";
 import { leaveFields } from "./range-focus";
+import { extendSelection, isPlaced, type Unit } from "./range-keys";
 import { flatten } from "../core/ops";
 
 /**
@@ -328,9 +329,10 @@ function richKeymap(store: EditorStore, ui: EditorUi, pr: PropsRef, keepCaret: (
   return keymap({
     ArrowDown: (_s, _d, view) => slashKey("ArrowDown")() || (!!view && view.endOfTextblock("down") && nav(view, 1)),
     ArrowUp: (_s, _d, view) => slashKey("ArrowUp")() || (!!view && view.endOfTextblock("up") && nav(view, -1)),
-    // Shift+mũi tên ra ngoài khối: chọn chữ sang khối kế
-    "Shift-ArrowDown": (_s, _d, view) => !!view && textMode() && !pr.current.field && view.endOfTextblock("down") && startRange(store, view, pr.current.blockId, 1),
-    "Shift-ArrowUp": (_s, _d, view) => !!view && textMode() && !pr.current.field && view.endOfTextblock("up") && startRange(store, view, pr.current.blockId, -1),
+    // Shift+mũi tên ra ngoài khối (chữ, từ, dòng): chọn chữ sang khối kế
+    ...Object.fromEntries(([["ArrowUp", -1, "row"], ["ArrowDown", 1, "row"], ["ArrowLeft", -1, "char"], ["ArrowRight", 1, "char"]] as const).flatMap(([key, dir, unit]) =>
+      (unit === "row" ? [["Shift-", unit]] : [["Shift-", unit], ["Alt-Shift-", "word"], ["Ctrl-Shift-", "word"]]).map(([mods, u]) =>
+        [`${mods}${key}`, ((_s, _d, view) => !!view && textMode() && !pr.current.field && crossBlock(store, view, pr.current.blockId, dir, u as Unit)) as Command]))),
     ArrowLeft: fresh((_s, _d, view) => !!view && atStart(view) && nav(view, -1)),
     ArrowRight: fresh((_s, _d, view) => !!view && atEnd(view) && nav(view, 1)),
     Escape: (_s, _d, view) => {
@@ -537,14 +539,18 @@ export const isEmptyInline = (inline: RichNode[] | undefined) => !inlineLength(i
 // ---------------------------------------------------------------------------
 // Chọn chữ qua nhiều khối
 // ---------------------------------------------------------------------------
-function startRange(store: EditorStore, view: EditorView, id: string, dir: -1 | 1): boolean {
+/** Shift+mũi tên ở mép khối: đầu chọn đi sang khối kế (trong khối thì trình duyệt tự làm). */
+function crossBlock(store: EditorStore, view: EditorView, id: string, dir: -1 | 1, unit: Unit): boolean {
+  const { anchor, head } = (syncSelection(view) ?? view.state).selection;
+  if (isPlaced(store, id, anchor, head)) return extendSelection(store, { id, offset: anchor }, { id, offset: head }, dir, unit);
+  if (unit === "row") {
+    // endOfTextblock đo theo $from / $to: dựng con trỏ tại ĐẦU KÉO để chọn ngược cũng đúng
+    const at = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, head)));
+    if (!view.endOfTextblock(dir > 0 ? "down" : "up", at)) return false;
+  } else if (dir > 0 ? head < view.state.doc.content.size : head > 0) return false;
   const loc = store.locate(id);
   if (!loc) return false;
   const order = flatten(store.getState().docs[loc.docId].blocks).filter((b) => b.inline);
-  const next = order[order.findIndex((b) => b.id === id) + dir];
-  if (!next) return false;
-  const anchor = { id, offset: (syncSelection(view) ?? view.state).selection.anchor };
-  leaveFields(view.dom.ownerDocument);
-  store.selectText(anchor, { id: next.id, offset: dir > 0 ? inlineLength(next.inline) : 0 });
-  return true;
+  if (!order[order.findIndex((b) => b.id === id) + dir]) return false;
+  return extendSelection(store, { id, offset: anchor }, { id, offset: head }, dir, unit);
 }

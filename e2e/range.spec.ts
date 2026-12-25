@@ -1,6 +1,8 @@
 import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { END, HOME, clickEnd, mod, open, state, texts } from "./helpers";
 
+const LINE_END = process.platform === "darwin" ? "Meta+Shift+ArrowRight" : "Shift+End";
+
 /** Chọn chữ qua nhiều khối: kéo chuột / Shift+mũi tên ra ngoài khối, rồi xoá, gõ đè, chép, Enter. */
 async function dragAcross(page: Page, c: FrameLocator, fromText: string, fromRatio: number, toText: string, toRatio: number) {
   const a = (await c.locator("[data-ecx-rich]", { hasText: fromText }).first().boundingBox())!;
@@ -37,7 +39,7 @@ test.describe("chọn chữ qua nhiều khối", () => {
     expect(await texts(page)).toEqual(["heading:Tiêu đề bài", "paragraph:Nội dung bài viết.", "paragraph:Đoạn thứ hai."]);
   });
 
-  test("Shift+mũi tên xuống ở dòng cuối: chọn sang khối dưới; thêm Shift+↓ mở rộng; gõ chữ thay cả dải", async ({ page }) => {
+  test("Shift+mũi tên xuống ở dòng cuối: chọn sang dòng của khối dưới; thêm Shift+↓ mở rộng; gõ chữ thay cả dải", async ({ page }) => {
     const c = await open(page, "?doc=post");
     const el = c.locator("[data-ecx-rich]", { hasText: "Tiêu đề bài" });
     await el.click();
@@ -45,8 +47,10 @@ test.describe("chọn chữ qua nhiều khối", () => {
     for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Shift+ArrowDown");
     let st = await state(page);
-    expect(st.range).toEqual({ anchor: { id: st.docs.root.blocks[0].id, offset: 5 }, head: { id: st.docs.root.blocks[1].id, offset: "Nội dung bài viết.".length } });
+    expect(st.range.anchor).toEqual({ id: st.docs.root.blocks[0].id, offset: 5 });
+    expect(st.range.head.id).toBe(st.docs.root.blocks[1].id);
     await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press(LINE_END);
     st = await state(page);
     expect(st.range.head).toEqual({ id: st.docs.root.blocks[2].id, offset: "Đoạn thứ hai.".length });
     await page.keyboard.type("X");
@@ -63,6 +67,7 @@ test.describe("chọn chữ qua nhiều khối", () => {
     await el.press(HOME);
     for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press(LINE_END);
     await page.evaluate(() => {
       const d = (document.querySelector("iframe[data-ecx-canvas]") as HTMLIFrameElement).contentDocument!;
       const dt = new DataTransfer();
@@ -81,6 +86,7 @@ test.describe("chọn chữ qua nhiều khối", () => {
     await clickEnd(c, "Tiêu đề bài");
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press(LINE_END);
     await page.keyboard.press("ArrowRight");
     let st = await state(page);
     expect(st.range).toBeNull();
@@ -90,6 +96,7 @@ test.describe("chọn chữ qua nhiều khối", () => {
     await clickEnd(c, "Tiêu đề bài");
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press(LINE_END);
     await page.keyboard.press("Enter");
     await page.keyboard.type("Z");
     expect(await texts(page)).toEqual(["heading:Tiêu đề ", "paragraph:Z", "paragraph:Đoạn thứ hai."]);

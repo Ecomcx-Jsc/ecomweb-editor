@@ -20,6 +20,7 @@ import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
 import { clearCells, deleteRow, cellsInRect, selectedCellRect, tableContext } from "../core/tables";
 import { focusFrame, insertSibling, now, richViews } from "../text/rich-text";
+import { extendKey, extendSelection, markKey } from "../text/range-keys";
 
 export type Device = "desktop" | "tablet" | "mobile";
 export const DEVICE_WIDTH: Record<Device, number | null> = { desktop: FRAME_WIDTH.desktop, tablet: FRAME_WIDTH.tablet, mobile: FRAME_WIDTH.mobile };
@@ -523,7 +524,8 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
           now(() => store.batch(() => { if (store.deleteRange()) { const c = store.getState().caret; if (c) store.splitText(c.id, c.offset); } }));
           return;
         }
-        if (e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); store.extendRange(e.key === "ArrowDown" ? 1 : -1); return; }
+        const extend = extendKey(e);
+        if (extend) { e.preventDefault(); now(() => extendSelection(store, range.anchor, range.head, extend.dir, extend.unit)); return; }
         if (!e.shiftKey && /^Arrow/.test(e.key)) {
           e.preventDefault();
           const info = store.rangeInfo();
@@ -531,7 +533,17 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
           if (p) store.focusText(p.id, p.offset);
           return;
         }
-        if (!mod && !e.altKey && e.key.length === 1) { e.preventDefault(); now(() => store.deleteRange(e.key)); return; }
+        // Gõ đè (cả bộ gõ: keydown "Process" / phím chết): xoá vùng chọn NGAY, con trỏ vào ô chữ, KHÔNG chặn phím
+        // → chữ do trình duyệt / bộ gõ đưa thẳng vào ô, ghép dấu tiếng Việt đúng
+        if (!mod && !e.altKey && (e.key.length === 1 || e.key === "Process" || e.key === "Dead" || e.keyCode === 229)) { now(() => store.deleteRange()); return; }
+      }
+      // Định dạng trên vùng qua nhiều khối, hoặc trên mọi chữ của các khối đang chọn (⌘A)
+      const mark = markKey(e);
+      if (mark && store.formatTargets().length) {
+        e.preventDefault();
+        if (mark === "link") ui.openLink?.("range");
+        else store.toggleMark(mark);
+        return;
       }
       if (e.key === "Backspace" && !store.getState().selection.ids.length) { e.preventDefault(); return; }
       const ids = store.getState().selection.ids;
