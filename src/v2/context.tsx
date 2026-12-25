@@ -41,6 +41,8 @@ export class EditorUi {
   typing = false;
   /** Đang kéo chuột bôi đen qua nhiều khối: thanh công cụ chờ nhả chuột mới hiện (không che chỗ đang kéo). */
   selecting = false;
+  /** Đang bấm chuột phải trong vùng bôi đen: ô chữ không được nhận focus (WebKit tự chọn từ dưới chuột). */
+  holdRange = false;
   setSelecting(v: boolean) { if (this.selecting !== v) { this.selecting = v; this.bump(); } }
   /** Thu nhỏ: cả trang trong tầm nhìn, chỉ chọn / sắp xếp các phần (khối cấp cao nhất). */
   zoomOut = false;

@@ -149,7 +149,7 @@ function RichTextEditor(props: RichTextProps) {
         focus: (view) => {
           const p = propsRef.current;
           // Đang kéo bôi đen qua nhiều khối / nhiều ô bảng: WebKit tự trả focus vào ô dưới chuột ở mỗi nhịp kéo — không nhận, kẻo mất vùng chọn
-          if ((ui.selecting && store.getState().range) || view.dom.ownerDocument.documentElement.classList.contains("ecx-cell-selecting")) { leaveFields(view.dom.ownerDocument); return false; }
+          if (((ui.selecting || ui.holdRange) && store.getState().range) || view.dom.ownerDocument.documentElement.classList.contains("ecx-cell-selecting")) { leaveFields(view.dom.ownerDocument); return false; }
           ui.activeRich = viewKey(p.blockId, p.field);
           // Chữ mẫu của khối vừa chèn: chọn hết ở lần bấm đầu (sau khi chuột đặt con trỏ) để gõ là thay
           if (ui.fresh.has(p.blockId) && viewRef.current) { const v = viewRef.current; setTimeout(() => { if (ui.fresh.has(p.blockId) && v.hasFocus() && v.state.doc.content.size > 0) v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, 0, v.state.doc.content.size))); }, 0); }

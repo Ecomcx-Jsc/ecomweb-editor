@@ -170,7 +170,15 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
     const down = (e: MouseEvent) => {
       stop?.();
       // Chuột phải trong vùng bôi đen: không để ô chữ nhận focus (sẽ mất vùng chọn)
-      if (e.button === 2 && !e.shiftKey && inTextRange(store, doc, e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); return; }
+      if (e.button === 2 && !e.shiftKey && inTextRange(store, doc, e.clientX, e.clientY)) {
+        e.preventDefault();
+        e.stopPropagation();
+        ui.holdRange = true;
+        // Nhả sau khi trình duyệt xử lý xong menu chuột phải
+        const release = () => setTimeout(() => { ui.holdRange = false; }, 0);
+        doc.addEventListener("contextmenu", release, { once: true });
+        return;
+      }
       if (e.button !== 0 || e.metaKey || e.ctrlKey || ui.zoomOut) return;
       const target = e.target as HTMLElement;
       if (!target.closest || target.closest(OWN)) return;
@@ -206,7 +214,23 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
       if (!title) doc.documentElement.classList.add("ecx-no-native-select");
       track(start, { id: null, anchor, title, docId: loc.docId }, false);
     };
+    // Giữ Shift (sắp Shift+bấm): cất thanh công cụ nổi để bấm được vào dòng chữ nó đang che
+    const shift = (e: KeyboardEvent) => { if (e.key === "Shift" && !stop) ui.setSelecting(e.type === "keydown"); };
+    const drop = () => { if (!stop) ui.setSelecting(false); };
+    const outer = doc.defaultView?.frameElement?.ownerDocument;
     doc.addEventListener("mousedown", down, true);
-    return () => { stop?.(); doc.removeEventListener("mousedown", down, true); };
+    doc.addEventListener("keydown", shift, true);
+    doc.addEventListener("keyup", shift, true);
+    outer?.addEventListener("keyup", shift, true);
+    window.addEventListener("blur", drop);
+    return () => {
+      stop?.();
+      drop();
+      doc.removeEventListener("mousedown", down, true);
+      doc.removeEventListener("keydown", shift, true);
+      doc.removeEventListener("keyup", shift, true);
+      outer?.removeEventListener("keyup", shift, true);
+      window.removeEventListener("blur", drop);
+    };
   }, [doc, store, ui, readOnly]);
 }

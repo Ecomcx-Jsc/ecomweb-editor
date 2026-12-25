@@ -149,11 +149,11 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   if (fixed !== fixedPref) return null;
   if (range) {
-    if (ui.drag || ui.selecting) return null;
+    if (ui.drag || (ui.selecting && !fixed)) return null;
     return <RangeToolbar fixed={fixed} rect={rect} link={link} setLink={setLink} />;
   }
   if (fixed && !nodes.length) return <span className="ecx-toolbar-hint">{labels.toolbarHint}</span>;
-  if (!nodes.length || ui.drag || ui.inserter?.mode === "slash" || (ui.typing && !link && !fixed && !coarse)) return null;
+  if (!nodes.length || ui.drag || (ui.selecting && !fixed) || ui.inserter?.mode === "slash" || (ui.typing && !link && !fixed && !coarse)) return null;
   const loc = store.locate(nodes[0].id);
   if (!loc || store.getState().docs[loc.docId].mode === "disabled") return null;
   const frame = ui.canvasFrame?.getBoundingClientRect();

@@ -548,7 +548,7 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
       }
       // Định dạng trên vùng qua nhiều khối, hoặc trên mọi chữ của các khối đang chọn (⌘A)
       const mark = markKey(e);
-      if (mark && store.formatTargets().length) {
+      if (mark && store.formatTargets().length && (mark !== "link" || range || store.getState().selection.ids.length > 1)) {
         e.preventDefault();
         if (mark === "link") ui.openLink?.("range");
         else store.toggleMark(mark);
