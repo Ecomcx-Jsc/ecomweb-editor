@@ -52,7 +52,8 @@ export function Dropdown({ label, trigger, children, className }: { label: strin
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     // resize phát ra từ window (EventTarget không phải Node), không gọi Node.contains với e.target.
-    const away = () => setOpen(false);
+    // Cuộn bên trong chính menu (menu cao hơn màn hình) thì không đóng
+    const away = (e: Event) => { if (!(e.target instanceof Node && menuRef.current?.contains(e.target))) setOpen(false); };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     window.addEventListener("resize", away);
@@ -69,7 +70,8 @@ export function Dropdown({ label, trigger, children, className }: { label: strin
     // Gốc toạ độ của "fixed": khung nhìn, hoặc khối cha có transform (trang admin có hiệu ứng chuyển trang) → đo rồi trừ ra
     const origin = m.getBoundingClientRect();
     const left = t.left + w > window.innerWidth - 8 ? Math.max(8, t.right - w) : t.left;
-    const top = t.bottom + 6 + h > window.innerHeight - 8 && t.top - 6 - h > 8 ? t.top - 6 - h : t.bottom + 6;
+    // Không đủ chỗ cả trên lẫn dưới (điện thoại): kéo menu lên cho đáy nằm trong màn hình
+    const top = t.bottom + 6 + h > window.innerHeight - 8 && t.top - 6 - h > 8 ? t.top - 6 - h : Math.max(8, Math.min(t.bottom + 6, window.innerHeight - 8 - h));
     setPos({ top: Math.round(top - origin.top), left: Math.round(left - origin.left) });
   }, [open]);
   // Bàn phím: mở menu → focus mục đầu; Esc / đóng → trả focus về nút mở (trước khi hộp thoại mở từ menu nhớ chỗ cũ)
