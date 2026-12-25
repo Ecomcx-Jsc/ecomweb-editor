@@ -306,6 +306,10 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-no-native-select *, .ecx-text-selecting * { user-select: none !important; -webkit-user-select: none !important; }
 .has-text-range [data-ecx-rich] { user-select: none; -webkit-user-select: none; caret-color: transparent; }
 .ecx-range-rect { position: absolute; pointer-events: none; z-index: 5; background: color-mix(in srgb, var(--ecx-ui) 40%, transparent); }
+/* Màn cảm ứng: hai tay nắm của vùng chữ chọn qua nhiều đoạn (vùng chạm 44px, chấm 20px treo dưới dòng chữ) */
+.ecx-range-handle { position: absolute; z-index: 60; width: 44px; height: 44px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ecx-range-handle::before { content: ""; position: absolute; top: 0; left: 22px; width: 20px; height: 20px; border-radius: 0 50% 50% 50%; background: var(--ecx-ui); box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
+.ecx-range-handle.is-start::before { left: 2px; border-radius: 50% 0 50% 50%; }
 .ecx-block.is-in-range { background: color-mix(in srgb, var(--ecx-ui) 14%, transparent); outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, transparent); }
 
 .ecx-post.is-active { outline: 1px dashed color-mix(in srgb, var(--ecx-ui) 55%, transparent); outline-offset: 6px; }

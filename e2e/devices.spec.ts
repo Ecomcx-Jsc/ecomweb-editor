@@ -15,7 +15,7 @@ test("vỏ trình soạn: không tràn ngang, nút chính trong màn hình, canv
   const info = await page.evaluate(() => {
     const out = (sel: string) => { const e = document.querySelector(sel) as HTMLElement | null; if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right) }; };
     const frame = document.querySelector("iframe[data-ecx-canvas]") as HTMLElement | null;
-    return { sw: document.documentElement.scrollWidth, add: out(".ecx-tool-primary"), save: out(".ecx-save"), frame: frame ? Math.round(frame.getBoundingClientRect().width) : 0 };
+    return { sw: document.documentElement.scrollWidth, add: out(".ecx-mobile-bar [aria-label='Thêm khối'], .ecx-tool-primary"), save: out(".ecx-save"), frame: frame ? Math.round(frame.getBoundingClientRect().width) : 0 };
   });
   expect(info.sw, "trang tràn ngang").toBeLessThanOrEqual(width + 1);
   expect(info.add, "nút Thêm khối").not.toBeNull();
@@ -47,7 +47,7 @@ test("gõ chữ, chèn khối từ thanh chèn, mở bảng cài đặt ở mọ
   // Bảng cài đặt: mở được và nằm trong màn hình
   const first = c.locator("p", { hasText: "Nội dung bài viết." });
   await press(first);
-  const settings = page.getByRole("button", { name: "Cài đặt", exact: true });
+  const settings = page.getByRole("button", { name: /^(Cài đặt|Thiết lập)$/ });
   const open0 = await page.locator(".ecx-inspector").count();
   if (!open0) await settings.click();
   await expect(page.locator(".ecx-inspector")).toBeVisible();

@@ -71,6 +71,27 @@ function scrollerOf(doc: Document): { by(dy: number): void; top: number; bottom:
   return { by: (dy) => host.scrollBy(0, dy), top: hostRect.top - f.top, bottom: hostRect.bottom - f.top };
 }
 
+/** Đầu kéo ở vùng 56px sát mép trên / dưới → cuộn một nhịp (nhanh dần theo độ sát mép). Trả y còn nhìn thấy; null = không ở mép. */
+export function edgeScroll(doc: Document, y: number): number | null {
+  const s = scrollerOf(doc), zone = 56;
+  let dy = 0;
+  if (y > s.bottom - zone) dy = Math.min(28, 4 + (y - (s.bottom - zone)) / 2);
+  else if (y < s.top + zone) dy = -Math.min(28, 4 + ((s.top + zone) - y) / 2);
+  if (!dy) return null;
+  s.by(dy);
+  return Math.max(s.top + 1, Math.min(s.bottom - 1, y));
+}
+
+/** Hai chỗ nằm ở hai ô khác nhau của cùng một bảng → việc của bôi đen ô. */
+export function acrossCells(store: EditorStore, a: string, b: string): boolean {
+  const cellOf = (id: string) => {
+    const loc = store.locate(id);
+    return loc ? [id, ...[...loc.ancestors].reverse()].find((x) => cellTable(store, x)) ?? null : null;
+  };
+  const ca = cellOf(a), cb = cellOf(b);
+  return !!ca && !!cb && ca !== cb && cellTable(store, ca)!.table.id === cellTable(store, cb)!.table.id;
+}
+
 /** Toạ độ có nằm trên phần đang bôi đen không (chuột phải ở đó giữ nguyên vùng chọn). */
 export function inTextRange(store: EditorStore, doc: Document, x: number, y: number): boolean {
   const info = store.rangeInfo();
@@ -97,15 +118,6 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
       const sel = syncSelection(richViews.get(selection.editing))?.selection;
       return sel ? { id: selection.editing, offset: sel.anchor } : null;
     };
-    const cellOf = (id: string) => {
-      const loc = store.locate(id);
-      return loc ? [id, ...[...loc.ancestors].reverse()].find((x) => cellTable(store, x)) ?? null : null;
-    };
-    /** Hai chỗ nằm ở hai ô khác nhau của cùng một bảng → việc của bôi đen ô. */
-    const acrossCells = (a: string, b: string) => {
-      const ca = cellOf(a), cb = cellOf(b);
-      return !!ca && !!cb && ca !== cb && cellTable(store, ca)!.table.id === cellTable(store, cb)!.table.id;
-    };
 
     /** Theo chuột tới lúc nhả. `anchor` null = neo ở con trỏ mà ô đang gõ vừa đặt; `driving` = khung soạn đang cầm vùng chọn. */
     const track = (start: { x: number; y: number }, origin: { id: string | null; anchor: TextPoint | null; title: HTMLElement | null; docId?: string }, driving: boolean) => {
@@ -117,7 +129,7 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
         const to = textPointAt(store, doc, x, y, origin.docId);
         if (!to) return false;
         if (!driving && origin.id && to.id === origin.id) return false;
-        if (origin.id && acrossCells(origin.id, to.id)) return false;
+        if (origin.id && acrossCells(store, origin.id, to.id)) return false;
         if (!anchor) {
           const view = origin.id ? richViews.get(origin.id) : null;
           if (!view) return false;
@@ -129,15 +141,12 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
         store.selectText(anchor, to);
         return true;
       };
-      // Tự cuộn: chuột trong vùng 56px sát mép trên / dưới → cuộn (nhanh dần theo độ sát mép), rồi cập nhật vùng chọn theo khối mới dưới chuột
+      // Tự cuộn khi chuột sát mép, rồi cập nhật vùng chọn theo khối mới dưới chuột
       const tick = () => {
         raf = 0;
         if (!driving) return;
-        const s = scrollerOf(doc), zone = 56;
-        let dy = 0;
-        if (last.y > s.bottom - zone) dy = Math.min(28, 4 + (last.y - (s.bottom - zone)) / 2);
-        else if (last.y < s.top + zone) dy = -Math.min(28, 4 + ((s.top + zone) - last.y) / 2);
-        if (dy) { s.by(dy); apply(last.x, Math.max(s.top + 1, Math.min(s.bottom - 1, last.y))); raf = requestAnimationFrame(tick); }
+        const y = edgeScroll(doc, last.y);
+        if (y != null) { apply(last.x, y); raf = requestAnimationFrame(tick); }
       };
       const move = (e: MouseEvent) => {
         if (!(e.buttons & 1)) return end();
@@ -194,7 +203,7 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
         const anchor = currentAnchor();
         const loc = anchor && store.locate(anchor.id);
         const to = loc ? textPointAt(store, doc, start.x, start.y, loc.docId) : null;
-        if (!anchor || !to || acrossCells(anchor.id, to.id)) return;
+        if (!anchor || !to || acrossCells(store, anchor.id, to.id)) return;
         e.preventDefault();
         e.stopPropagation();
         if (to.id !== anchor.id) leaveFields(doc);

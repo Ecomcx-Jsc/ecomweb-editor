@@ -25,7 +25,9 @@ export function SectionAdder() {
   const doc = ui.canvasDoc;
   useEffect(() => {
     if (!doc) return;
-    const move = (e: MouseEvent) => {
+    const move = (e: PointerEvent) => {
+      // Màn chạm không có rê chuột: mỗi cú chạm sẽ hiện nút rồi nằm lì đè lên chữ (ở đó đã có nút Thêm khối của thanh dưới)
+      if (e.pointerType !== "mouse") return setSpot(null);
       if (ui.drag || ui.zoomOut || ui.inserter) return setSpot(null);
       // Chuột đang ở trên giao diện nổi trong khung soạn (hộp AI…): nút nằm ở trang ngoài sẽ đè lên và cướp cú bấm
       if ((e.target as Element | null)?.closest?.("[data-ecx-ui]")) return setSpot(null);
@@ -42,9 +44,9 @@ export function SectionAdder() {
     };
     // Không ẩn khi chuột rời khung soạn: nút nằm ở trang ngoài, rời khung để bấm nút là chuyện bình thường
     const leave = () => setSpot(null);
-    doc.addEventListener("mousemove", move);
+    doc.addEventListener("pointermove", move);
     doc.addEventListener("scroll", leave);
-    return () => { doc.removeEventListener("mousemove", move); doc.removeEventListener("scroll", leave); };
+    return () => { doc.removeEventListener("pointermove", move); doc.removeEventListener("scroll", leave); };
   }, [doc, ui, store]);
   if (!spot || ui.drag || ui.inserter) return null;
   return (

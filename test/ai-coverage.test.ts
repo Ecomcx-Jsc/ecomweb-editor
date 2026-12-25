@@ -229,7 +229,7 @@ test("mỗi nút sửa tài liệu trong thanh công cụ có lệnh AI", async 
     clearFormats: "mark.apply", link: "mark.apply", removeColumn: "block.remove", addColumn: "block.insert", addButton: "block.insert",
     hide: "block.set", show: "block.set", insertPattern: "pattern.insert", createPattern: "pattern.create", pluginBlockAction: "block.action",
   };
-  const presentation = new Set(["selectParent", "selectRow", "selectColumn", "selectAllCells", "editOriginal", "copy", "copyStyle"]);
+  const presentation = new Set(["selectParent", "selectNextText", "selectRow", "selectColumn", "selectAllCells", "editOriginal", "copy", "copyStyle"]);
   const toolbar = readFileSync("src/v2/ui/toolbar.tsx", "utf8");
   const tools = readFileSync("src/v2/blocks/tools.tsx", "utf8");
   const inserter = readFileSync("src/v2/ui/inserter.tsx", "utf8");

@@ -1,7 +1,7 @@
 import { WIDE_BLOCKS, CONTENT_VERSION, TEXT_SIZES, TEXT_TRANSFORMS } from "@ecomcx/ecomweb-content";
 import { addColumn, addRow, canMerge, canSplit, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, selectCells, selectedCellRect, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
 import { AiTools } from "./ai";
-import { Rows3, Columns3, Table2, Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, PanelLeft, PanelRight, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
+import { TextSelect, Rows3, Columns3, Table2, Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, PanelLeft, PanelRight, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -17,6 +17,7 @@ import { startDrag } from "../canvas/dnd";
 import { docFromBlocks, makeBlock, type BNode } from "../core/model";
 import { topLevelOrdered } from "../core/ops";
 import type { BlockTransform } from "../core/registry";
+import { leaveFields } from "../text/range-focus";
 import { focusFrame, focusView, insertSibling, richViews } from "../text/rich-text";
 import { canContain } from "../core/structure";
 import type { EditorStore } from "../core/store";
@@ -243,6 +244,7 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
               })}
             </Dropdown>
           ) : <span className="ecx-tool is-static ecx-toolbar-type" title={name}><Icon className="ecx-icon" /><span className="ecx-tool-text ecx-toolbar-name">{name}</span></span>}
+          {coarse && view && !view.state.selection.empty && richViews.get(sel.editing!) === view && <SelectOnButton from={{ id: sel.editing!, from: view.state.selection.from, to: view.state.selection.to }} />}
           {movable && <>
             <ToolButton label={labels.drag} className="ecx-drag-handle" onPointerDown={(e: React.PointerEvent) => startDrag(ctx, e, ordered)}><GripVertical className="ecx-icon" /></ToolButton>
             <div className="ecx-movers">
@@ -559,6 +561,15 @@ function textRangeRect(store: EditorStore, ui: { canvasFrame: HTMLIFrameElement 
   return new DOMRect(f.left + a.left * scale, f.top + top * scale, 0, (bottom - top) * scale);
 }
 
+/** Màn cảm ứng: chọn thêm cả đoạn dưới (tay nắm của máy chỉ kéo được trong một đoạn). */
+function SelectOnButton({ from }: { from?: { id: string; from: number; to: number } }) {
+  const { store, ui, labels } = useEditor();
+  return <ToolButton label={labels.selectNextText} className="ecx-select-on" onClick={() => {
+    store.extendRange(1, from && { anchor: { id: from.id, offset: from.from }, head: { id: from.id, offset: from.to } });
+    if (store.getState().range && ui.canvasDoc) leaveFields(ui.canvasDoc);
+  }}><TextSelect className="ecx-icon" /><span className="ecx-tool-text">{labels.selectOn}</span></ToolButton>;
+}
+
 /** Thanh công cụ khi bôi đen qua nhiều khối: cùng khung, cùng nút với thanh của một khối. */
 function RangeToolbar({ fixed, rect, link, setLink }: { fixed: boolean; rect: DOMRect | null; link: string | null; setLink(v: string | null): void }) {
   const { store, ui, registry, labels } = useEditor();
@@ -592,6 +603,7 @@ function RangeToolbar({ fixed, rect, link, setLink }: { fixed: boolean; rect: DO
               })}
             </Dropdown>
           ) : <span className="ecx-tool is-static ecx-toolbar-type" title={name}><Blocks className="ecx-icon" /><span className="ecx-tool-text ecx-toolbar-name">{name}</span></span>}
+          {typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches && <SelectOnButton />}
         </div>
         {alignIds.length > 0 && (
           <div className="ecx-tool-group">
