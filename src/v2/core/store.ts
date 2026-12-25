@@ -1,4 +1,4 @@
-import type { RichNode } from "@ecomcx/ecomweb-content";
+import type { RichMark, RichNode } from "@ecomcx/ecomweb-content";
 import { cloneBlock, inlineLength, joinInline, kindOf, makeBlock, splitInline, type BNode } from "./model";
 import { findBlock, locateBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, setAttrs, sibling, topLevelOrdered, type Location } from "./ops";
 import { canContain, leavesItem, fixTree } from "./structure";
@@ -70,6 +70,8 @@ interface HistoryEntry {
   caretAfter: Caret | null;
   key?: string;
   time: number;
+  /** Sửa trong lúc giữ vùng bôi đen (định dạng, căn lề, đổi loại): hoàn tác / làm lại giữ nguyên vùng đó. */
+  keptRange?: boolean;
 }
 
 export interface CommitOptions {
@@ -94,6 +96,7 @@ export class EditorStore {
   private redoStack: HistoryEntry[] = [];
   private batchDepth = 0;
   private pending: HistoryEntry | null = null;
+  private keeping = 0;
 
   constructor(root: { id?: string; kind?: string; ref?: unknown; title?: string; blocks: BNode[] }) {
     const id = root.id ?? "root";
@@ -247,7 +250,7 @@ export class EditorStore {
     if (opts.history !== false) {
       const entry: HistoryEntry = {
         changes: [{ docId, before: d.blocks, after: fixed }], selBefore: this.state.selection, selAfter: selection,
-        caretBefore: this.caretFor(this.state.selection), caretAfter: caret, key: opts.merge, time: Date.now(),
+        caretBefore: this.caretFor(this.state.selection), caretAfter: caret, key: opts.merge, time: Date.now(), keptRange: this.keeping > 0 || undefined,
       };
       if (this.batchDepth) {
         if (!this.pending) this.pending = entry;
@@ -278,8 +281,9 @@ export class EditorStore {
     const blocks = info?.texts ?? (active ? [active] : []);
     return blocks.flatMap((block) => {
       const length = inlineLength(block.inline);
-      const from = Math.max(0, info ? block.id === info.from.id ? info.from.offset : 0 : caret!.offset);
-      const to = Math.min(length, info ? block.id === info.to.id ? info.to.offset : length : caret!.to ?? from);
+      const ends = info ? null : [caret!.offset, caret!.to ?? caret!.offset];
+      const from = Math.max(0, info ? block.id === info.from.id ? info.from.offset : 0 : Math.min(...ends!));
+      const to = Math.min(length, info ? block.id === info.to.id ? info.to.offset : length : Math.max(...ends!));
       if (to <= from) return [];
       const text = (block.inline ?? []).map(node => node.type === "text" ? node.text ?? ""
         : node.type === "hardBreak" ? "\n" : "\ufffc").join("").slice(from, to);
@@ -329,10 +333,14 @@ export class EditorStore {
     const e = from.pop();
     if (!e) return;
     to.push(e);
+    if (e.keptRange && this.state.range) return this.keepRange(() => this.apply(e, side));
+    this.apply(e, side);
+  }
+  private apply(e: HistoryEntry, side: "before" | "after") {
     const docs = { ...this.state.docs };
     for (const c of e.changes) if (docs[c.docId]) docs[c.docId] = { ...docs[c.docId], blocks: side === "before" ? c.before : c.after };
     this.state = {
-      ...this.state, docs,
+      ...this.state, docs, range: null,
       selection: pruneSelection(docs, side === "before" ? e.selBefore : e.selAfter),
       caret: side === "before" ? e.caretBefore : e.caretAfter,
       revision: this.state.revision + 1,
@@ -380,7 +388,8 @@ export class EditorStore {
   selectText(anchor: TextPoint, head: TextPoint) {
     const a = this.locate(anchor.id), h = this.locate(head.id);
     if (!a || !h || a.docId !== h.docId || !a.block.inline || !h.block.inline) return;
-    if (anchor.id === head.id) return this.focusText(anchor.id, Math.min(anchor.offset, head.offset), Math.max(anchor.offset, head.offset));
+    // Giữ chiều chọn (offset = điểm neo, to = đầu đang kéo) để Shift+mũi tên tiếp tục đúng phía
+    if (anchor.id === head.id) return this.focusText(anchor.id, anchor.offset, head.offset);
     const r = this.state.range;
     if (r && r.anchor.id === anchor.id && r.anchor.offset === anchor.offset && r.head.id === head.id && r.head.offset === head.offset) return;
     this.set({ range: { anchor, head }, selection: emptySel, caret: null });
@@ -413,6 +422,101 @@ export class EditorStore {
     const tail = { ...cloneBlock(info.last), inline: splitInline(info.last.inline!, info.to.offset)[0] };
     return [head, ...info.whole.map((id) => cloneBlock(findBlock(blocks, id)!.block)), tail];
   }
+  // -------------------------------------------------------------------------
+  // Định dạng trên vùng chữ (nhiều khối) hoặc trên các khối đang chọn
+  // -------------------------------------------------------------------------
+  /** Chạy thao tác sửa mà vẫn giữ vùng bôi đen; khối bị thay mới (đổi loại, thành danh sách) thì vùng chuyển sang khối ở cùng thứ tự chữ. */
+  keepRange<T>(fn: () => T): T {
+    const range = this.state.range;
+    const loc = range && this.locate(range.anchor.id);
+    if (!range || !loc) return fn();
+    const textIds = () => flatten(this.state.docs[loc.docId].blocks).filter((b) => b.inline).map((b) => b.id);
+    const before = textIds();
+    this.keeping++;
+    let out: T;
+    try { out = fn(); } finally { this.keeping--; }
+    const after = textIds();
+    const point = (p: TextPoint): TextPoint | null => {
+      const id = this.locate(p.id)?.block.inline ? p.id : after.length === before.length ? after[before.indexOf(p.id)] : undefined;
+      return id ? { id, offset: Math.min(p.offset, inlineLength(this.block(id)!.inline)) } : null;
+    };
+    const anchor = point(range.anchor), head = point(range.head);
+    this.set({ range: anchor && head ? { anchor, head } : null, selection: emptySel, caret: null });
+    return out;
+  }
+
+  /** Khối chữ chạm vùng bôi đen (khối chỉ chạm mép, không có ký tự nào được chọn, thì không tính). */
+  rangeBlockIds(): string[] {
+    const info = this.rangeInfo();
+    if (!info) return [];
+    return info.texts.filter((b) => !(b.id === info.last.id && info.to.offset === 0) && !(b.id === info.first.id && info.from.offset >= inlineLength(b.inline))).map((b) => b.id);
+  }
+
+  /** Đoạn chữ nhận định dạng: phần đã bôi đen; đang chọn khối thì mọi chữ trong các khối đó. Mã nguồn và tài liệu khoá bỏ qua. */
+  formatTargets(): Array<{ id: string; from: number; to: number }> {
+    const info = this.rangeInfo();
+    const list = info
+      ? info.texts.map((b) => ({ b, from: b.id === info.from.id ? info.from.offset : 0, to: b.id === info.to.id ? info.to.offset : inlineLength(b.inline) }))
+      : this.state.selection.ids.flatMap((id) => { const b = this.block(id); return b ? flatten([b]) : []; }).filter((b) => b.inline).map((b) => ({ b, from: 0, to: inlineLength(b.inline) }));
+    return list.filter(({ b, from, to }) => to > from && b.type !== "codeBlock" && this.modeOf(b.id) !== "disabled").map(({ b, from, to }) => ({ id: b.id, from, to }));
+  }
+
+  /** Các mẩu chữ (và nút trong dòng) nằm trong đoạn nhận định dạng. */
+  private targetNodes(): RichNode[] {
+    return this.formatTargets().flatMap(({ id, from, to }) => splitInline(splitInline(this.block(id)!.inline!, from)[1], to - from)[0].filter((n) => n.type !== "hardBreak"));
+  }
+  /** Mọi chữ đã chọn (nhận được định dạng này) đều đang có nó. */
+  hasMark(name: string): boolean {
+    const nodes = this.targetNodes().filter((n) => !(n.marks ?? []).some((m) => m.type !== name && EXCLUSIVE.has(m.type)));
+    return nodes.length > 0 && nodes.every((n) => (n.marks ?? []).some((m) => m.type === name));
+  }
+  /** Thuộc tính của định dạng ở đầu vùng chọn (màu, liên kết…) — như khi chọn trong một đoạn. */
+  markAttr(name: string, key: string): string | null {
+    return (this.targetNodes()[0]?.marks?.find((m) => m.type === name)?.attrs?.[key] as string | undefined) ?? null;
+  }
+
+  /** Đổi định dạng của mọi chữ đã chọn trong một lần hoàn tác, vùng chọn giữ nguyên. */
+  private formatText(fn: (marks: RichMark[]) => RichMark[], merge?: string) {
+    const targets = this.formatTargets();
+    if (!targets.length) return;
+    this.keepRange(() => this.batch(() => {
+      for (const { id, from, to } of targets) {
+        const loc = this.locate(id)!;
+        const [before, rest] = splitInline(loc.block.inline!, from);
+        const [middle, after] = splitInline(rest, to - from);
+        const next = middle.map((n) => {
+          if (n.type === "hardBreak") return n;
+          const { marks = [], ...node } = n;
+          const out = fn(marks).sort((a, b) => markRank(a.type) - markRank(b.type));
+          return out.length ? { ...node, marks: out } : node;
+        });
+        const inline = joinInline(joinInline(before, next), after);
+        if (JSON.stringify(inline) === JSON.stringify(loc.block.inline)) continue;
+        this.commit(loc.docId, mapBlock(this.state.docs[loc.docId].blocks, id, (b) => ({ ...b, inline })), { structural: false, merge });
+      }
+    }));
+  }
+  /** Đặt (thay) một định dạng; attrs = null → bỏ. `merge`: gộp các lần đổi liên tục (kéo ô chọn màu) thành một lần hoàn tác. */
+  setMark(name: string, attrs: Record<string, unknown> | null, merge?: string) {
+    this.formatText((marks) => {
+      const rest = marks.filter((m) => m.type !== name);
+      return attrs ? addMark(rest, clean({ type: name, attrs })) : rest;
+    }, merge);
+  }
+  /** Chỗ có chỗ không → bật cho tất cả; đang có ở mọi chữ → tắt. */
+  toggleMark(name: string) { this.setMark(name, this.hasMark(name) ? null : {}); }
+  /** Sửa MỘT thuộc tính của textStyle (màu / cỡ / kiểu chữ), giữ các thuộc tính kia của từng mẩu chữ. */
+  patchTextStyle(key: "color" | "size" | "transform", value: string | null, merge?: string) {
+    this.formatText((marks) => {
+      const current = marks.find((m) => m.type === "textStyle")?.attrs ?? {};
+      const next = clean({ type: "textStyle", attrs: { ...current, [key]: value } });
+      const rest = marks.filter((m) => m.type !== "textStyle");
+      return next.attrs ? addMark(rest, next) : rest;
+    }, merge);
+  }
+  /** Xoá mọi định dạng chữ; giữ liên kết. */
+  clearMarks() { this.formatText((marks) => marks.filter((m) => m.type === "link" || !(m.type in MARK_ORDER))); }
+
   /** Xoá phần đã chọn (thay bằng `text` nếu có): nối phần còn lại của khối cuối vào khối đầu. Khối bị khoá → không làm gì. */
   deleteRange(text = ""): boolean {
     const info = this.rangeInfo();
@@ -819,6 +923,22 @@ function lastText(b: BNode): BNode | null {
 }
 
 /** Thuộc tính chung giữ lại khi đổi loại khối. */
+/** Thứ tự và luật loại trừ định dạng — khớp schema ProseMirror của ô gõ (rich-schema), để dữ liệu ghi ra giống hệt khi sửa trong một đoạn. */
+const MARK_ORDER = Object.fromEntries(["link", "bold", "italic", "underline", "strike", "code", "footnote", "kbd", "subscript", "superscript", "highlight", "textStyle"].map((n, i) => [n, i]));
+const markRank = (name: string) => MARK_ORDER[name] ?? 99;
+const EXCLUSIVE = new Set(["code", "kbd"]);
+const OPPOSITE: Record<string, string> = { subscript: "superscript", superscript: "subscript" };
+function addMark(marks: RichMark[], mark: RichMark): RichMark[] {
+  if (EXCLUSIVE.has(mark.type)) return [mark];
+  if (marks.some((m) => EXCLUSIVE.has(m.type))) return marks;
+  return [...marks.filter((m) => m.type !== OPPOSITE[mark.type]), mark];
+}
+/** Bỏ thuộc tính rỗng (như khi ghi từ ProseMirror). */
+function clean(mark: RichMark): RichMark {
+  const attrs = Object.fromEntries(Object.entries(mark.attrs ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+  return Object.keys(attrs).length ? { type: mark.type, attrs } : { type: mark.type };
+}
+
 function keepCommon(attrs: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   // Khoá, gắn dữ liệu đi theo khối khi đổi loại (đổi đoạn → tiêu đề không được làm mất khoá)
