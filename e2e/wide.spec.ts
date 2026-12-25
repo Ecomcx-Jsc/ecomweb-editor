@@ -62,7 +62,8 @@ test("nội dung khó trong Nhóm hết trang / cột hẹp / tab: không tràn 
   test.setTimeout(900_000);
   const problems: string[] = [];
   let cur = "";
-  page.on("pageerror", (e) => problems.push(`[${cur}] pageerror: ${e.message.split("\n")[0].slice(0, 120)}`));
+  // Lỗi do chính trình phát YouTube ném ra trong khung của nó (WebKit) không phải lỗi của khối
+  page.on("pageerror", (e) => { if (!/youtube(-nocookie)?\.com/.test(e.message)) problems.push(`[${cur}] pageerror: ${e.message.split("\n")[0].slice(0, 120)}`); });
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|Failed to load resource|net::ERR|React keys must be passed/.test(m.text())) problems.push(`[${cur}] console.error: ${m.text().slice(0, 140)}`); });
   const c = await open(page, "?doc=empty");
   const only = process.env.ECX_WIDE_ONLY?.split(",");

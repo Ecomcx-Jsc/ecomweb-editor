@@ -8,7 +8,8 @@ const P1 = "Nội dung bài viết.", P2 = "Đoạn thứ hai.", H = "Tiêu đ�
 test("B12 bấm đúp chọn từ, bấm ba chọn đoạn (như cũ); Shift+bấm kéo dài sang khối khác", async ({ page }) => {
   const c = await open(page, "?doc=post");
   const p = await at(c, P1, 14);
-  await page.mouse.dblclick(p.x, p.y);
+  // Nhịp bấm của người: hai lần bấm cách nhau 1-4ms thì Firefox đôi khi bỏ lần chọn từ
+  await page.mouse.dblclick(p.x, p.y, { delay: 40 });
   await expect.poll(() => picked(page)).toEqual([[1, P1.indexOf("viết")], [1, P1.indexOf("viết") + 4]]);
   await page.mouse.click(p.x, p.y, { clickCount: 3 });
   await expect.poll(() => picked(page)).toEqual([[1, 0], [1, P1.length]]);

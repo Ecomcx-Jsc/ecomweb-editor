@@ -51,9 +51,9 @@ test("cột: hướng đảo, dàn đều quanh, căn chữ, rộng tối đa, l
   const c = await open(page, "?doc=rich");
   const col = c.locator(".ecx-column").first();
   await col.locator("[data-ecx-rich]").first().click();
-  for (let i = 0; i < 4 && (await page.locator(".ecx-inspector").getByRole("radio", { name: "Dọc, đảo thứ tự" }).count()) === 0; i++)
-    await page.locator(".ecx-toolbar").getByRole("button", { name: "Chọn khối cha" }).click();
-  await insp(page).getByRole("radio", { name: "Dọc, đảo thứ tự" }).click();
+  await page.locator(".ecx-toolbar").getByRole("button", { name: "Chọn khối cha" }).click();
+  // Tên phải khớp hẳn: bộ cột bên ngoài cũng có "Xếp dọc, đảo thứ tự"
+  await insp(page).getByRole("radio", { name: "Dọc, đảo thứ tự", exact: true }).click();
   await expect(col).toHaveCSS("flex-direction", "column-reverse");
   await insp(page).getByRole("radio", { name: "Dàn đều quanh" }).click();
   await expect(col).toHaveCSS("justify-content", "space-around");

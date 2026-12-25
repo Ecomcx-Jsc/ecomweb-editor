@@ -56,13 +56,16 @@ test("người dùng tự cuộn lúc AI chạy → thôi theo, hiện nút 'T�
     { op: "section.write", heading: "Giờ mở cửa", markdown: "## Giờ mở cửa\n\nMở cửa từ bảy giờ sáng tới mười giờ tối mỗi ngày, kể cả ngày lễ.\n\nBuổi tối có nhạc mộc từ tám giờ.\n\nSáng chủ nhật có bánh mì nướng." },
   ]));
   await page.waitForTimeout(700);
+  const top = () => page.evaluate(() => (window as any).__ecx.ai.ui.blockRect((window as any).__ecx.store.getState().docs.root.blocks[0].id).top as number);
+  const before = await top();
   await page.mouse.wheel(0, -4000);
   const btn = page.locator(".ecx-ai-follow");
   await expect(btn).toBeVisible();
-  const y0 = await page.evaluate(() => (window as any).__ecx.ai.ui.blockRect((window as any).__ecx.store.getState().docs.root.blocks[0].id).top);
+  // Nút hiện trước khi cú cuộn của người dùng có tác dụng (Firefox): đợi trang đi rồi mới đo
+  await expect.poll(top).toBeGreaterThan(before + 100);
+  const y0 = await top();
   await page.waitForTimeout(500);
-  const y1 = await page.evaluate(() => (window as any).__ecx.ai.ui.blockRect((window as any).__ecx.store.getState().docs.root.blocks[0].id).top);
-  expect(Math.abs(y1 - y0)).toBeLessThan(2); // không kéo người dùng đi
+  expect(Math.abs((await top()) - y0)).toBeLessThan(2); // không kéo người dùng đi
   await btn.click();
   await expect(btn).toBeHidden();
   await done;
