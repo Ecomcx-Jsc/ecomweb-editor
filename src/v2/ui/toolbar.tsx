@@ -19,6 +19,8 @@ import { topLevelOrdered } from "../core/ops";
 import type { BlockTransform } from "../core/registry";
 import { focusFrame, focusView, insertSibling, richViews } from "../text/rich-text";
 import { canContain } from "../core/structure";
+import type { EditorStore } from "../core/store";
+import { applyRangeTransform, editableRangeIds, rangeTransforms } from "./range-blocks";
 import { blockActionsFor } from "../../shared/panel-store";
 import { copyStyle, hasCopiedStyle, isHidden, menuPosition, pastedStyle, toggleHidden } from "./block-menu";
 import { toolbarKeys, toolbarRef } from "./roving";
@@ -125,7 +127,11 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
   useEditorState((s) => s.revision);
   const [link, setLink] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"lock" | "rename" | null>(null);
-  useEffect(() => { ui.openLink = (key) => setLink(key); return () => { ui.openLink = null; }; }, [ui]);
+  const range = useEditorState((s) => s.range);
+  // Hai thanh (nổi và cố định) cùng gắn: chỉ thanh đang hiện nhận lệnh mở hộp liên kết
+  const shown = (placement === "fixed") === fixedPref;
+  useEffect(() => { if (!shown) return; const open = (key: string) => setLink(key); ui.openLink = open; return () => { if (ui.openLink === open) ui.openLink = null; }; }, [ui, shown]);
+  useEffect(() => { if (!range && !sel.ids.length && link === "range") setLink(null); }, [range, sel, link]);
 
   const ids = sel.ids.length ? sel.ids : sel.editing ? [sel.editing] : [];
   // Đo vị trí SAU khi DOM của khung soạn cập nhật (khối vừa tạo chưa có DOM lúc vẽ thanh công cụ)
@@ -135,13 +141,17 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
     const loc0 = ids[0] ? store.locate(ids[0]) : null;
     // Tab: neo theo cả khối Tabs — neo theo nội dung tab thì thanh đè lên thanh tiêu đề tab
     const table = loc0 ? [...loc0.ancestors].reverse().find((a) => ["table", "tabs"].includes(store.block(a)?.type ?? "")) : undefined;
-    const r = table ? ui.blockRect(table) : unionRect(ids.map((id) => ui.blockRect(id)));
+    const r = range ? textRangeRect(store, ui) : table ? ui.blockRect(table) : unionRect(ids.map((id) => ui.blockRect(id)));
     setRect((prev) => (prev && r && prev.x === r.x && prev.y === r.y && prev.width === r.width && prev.height === r.height ? prev : r));
   });
   const nodes = ids.map((id) => store.block(id)).filter(Boolean) as BNode[];
   const fixed = placement === "fixed";
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   if (fixed !== fixedPref) return null;
+  if (range) {
+    if (ui.drag || ui.selecting) return null;
+    return <RangeToolbar fixed={fixed} rect={rect} link={link} setLink={setLink} />;
+  }
   if (fixed && !nodes.length) return <span className="ecx-toolbar-hint">{labels.toolbarHint}</span>;
   if (!nodes.length || ui.drag || ui.inserter?.mode === "slash" || (ui.typing && !link && !fixed && !coarse)) return null;
   const loc = store.locate(nodes[0].id);
@@ -269,7 +279,8 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
           </div>
         )}
         {nodes.length === 1 && first.inline && !type?.plain && ctx.host.ai && <div className="ecx-tool-group"><AiTools block={first} /></div>}
-        {view && !type?.plain && !type?.multiline && <MarkTools view={view} onLink={() => setLink(ui.activeRich ?? sel.editing)} />}
+        {view && !type?.plain && !type?.multiline && <ViewMarkTools view={view} onLink={() => setLink(ui.activeRich ?? sel.editing)} />}
+        {sel.ids.length > 1 && store.formatTargets().length > 0 && <MarkTools target={storeMarks(store, () => focusCanvas(ui))} onLink={() => setLink("range")} />}
         {listItem && (
           <div className="ecx-tool-group">
             <ToolButton label={labels.outdent} onClick={() => store.outdentItem(listItem.id, true)}><IndentDecrease className="ecx-icon" /></ToolButton>
@@ -298,7 +309,7 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
       </div>
       {dialog === "lock" && <LockDialog block={first} onClose={() => setDialog(null)} />}
       {dialog === "rename" && <RenameDialog block={first} onClose={() => setDialog(null)} />}
-      {link && view && (() => {
+      {link && (view || link === "range") && (() => {
         const anchor = fixed ? document.querySelector(".ecx-toolbar.is-fixed")?.getBoundingClientRect() : null;
         return <LinkPopover viewKey={link} top={anchor ? anchor.bottom + 4 : top + height + 4} left={anchor ? anchor.left : left} onClose={() => setLink(null)} />;
       })()}
@@ -355,7 +366,41 @@ function InlineImageTools({ view, img }: { view: EditorView; img: InlineImg }) {
   );
 }
 
-function MarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
+/** Thứ bộ nút định dạng thao tác lên: ô gõ (chữ trong một khối) hoặc vùng chữ của store (nhiều khối). */
+interface MarkTarget {
+  supports(name: string): boolean;
+  active(name: string): boolean;
+  color(name: "textStyle" | "highlight"): string | null;
+  style(key: "size" | "transform"): string | null;
+  toggle(name: string): void;
+  /** `live` = đang kéo ô chọn màu: không giật focus, gộp thành một lần hoàn tác. */
+  setColor(name: "textStyle" | "highlight", color: string | null, live?: boolean): void;
+  setStyle(key: "size" | "transform", value: string | null): void;
+  clear(): void;
+  /** Chỉ có khi đang sửa trong một ô gõ: chú thích, ảnh trong dòng. */
+  insertImage?(): void;
+}
+
+function storeMarks(store: EditorStore, done: () => void): MarkTarget {
+  const after = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => { fn(...args); done(); };
+  return {
+    supports: (name) => name !== "footnote",
+    active: (name) => store.hasMark(name),
+    color: (name) => store.markAttr(name, "color"),
+    style: (key) => store.markAttr("textStyle", key),
+    toggle: after((name: string) => store.toggleMark(name)),
+    setColor: (name, color, live) => {
+      const merge = live ? `color:${name}` : undefined;
+      if (name === "textStyle") store.patchTextStyle("color", color, merge);
+      else store.setMark(name, color ? { color } : null, merge);
+      if (!live) done();
+    },
+    setStyle: after((key: "size" | "transform", value: string | null) => store.patchTextStyle(key, value)),
+    clear: after(() => store.clearMarks()),
+  };
+}
+
+function ViewMarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
   const { labels, host } = useEditor();
   const state = view.state;
   const inlineImg = selectedInlineImage(view);
@@ -435,47 +480,162 @@ function MarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
     focusView(view);
   };
   const textStyleAttr = (key: "size" | "transform"): string | null => ((state.selection.empty ? state.storedMarks ?? state.selection.$from.marks() : state.selection.$from.marks()).find((m) => m.type === state.schema.marks.textStyle)?.attrs[key] as string | null) ?? null;
+  if (inlineImg) return <InlineImageTools view={view} img={inlineImg} />;
+  const target: MarkTarget = {
+    supports: (name) => !!state.schema.marks[name], active: isActive, color: colorOf, style: textStyleAttr,
+    toggle, setColor: applyColor, setStyle: setTextStyle, clear: clearFormats,
+    insertImage: host.media && state.schema.nodes.inlineAtom ? () => void insertImage() : undefined,
+  };
+  return <MarkTools target={target} onLink={onLink} />;
+}
+
+function MarkTools({ target, onLink }: { target: MarkTarget; onLink(): void }) {
+  const { labels } = useEditor();
   const colorMenu = (name: "textStyle" | "highlight", palette: string[]) => (close: () => void) => {
-    const cur = colorOf(name);
+    const cur = target.color(name);
     return (
       <div className="ecx-swatch-panel">
         <div className="ecx-swatches">
           {palette.map((c) => <button key={c} type="button" className={cx("ecx-swatch", cur?.toLowerCase() === c && "is-active")} style={{ background: c }} aria-label={c} title={c}
-            onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); applyColor(name, c); }} />)}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); target.setColor(name, c); }} />)}
         </div>
         <label className="ecx-swatch-custom"><span>{labels.customColor}</span>
-          <input type="color" value={/^#[0-9a-f]{6}$/i.test(cur ?? "") ? cur! : "#1a597b"} onChange={(e) => applyColor(name, e.target.value)} /></label>
-        <button type="button" className="ecx-menu-item" disabled={!cur} onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); applyColor(name, null); }}>{labels.clearColor}</button>
+          <input type="color" value={/^#[0-9a-f]{6}$/i.test(cur ?? "") ? cur! : "#1a597b"} onChange={(e) => target.setColor(name, e.target.value, true)} /></label>
+        <button type="button" className="ecx-menu-item" disabled={!cur} onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); target.setColor(name, null); }}>{labels.clearColor}</button>
       </div>
     );
   };
   const main: Array<[string, typeof Bold, string, string]> = [["bold", Bold, labels.bold, `${mod}B`], ["italic", Italic, labels.italic, `${mod}I`], ["underline", Underline, labels.underline, `${mod}U`]];
   const more: Array<[string, typeof Bold, string]> = [["strike", Strikethrough, labels.strike], ["code", Code, labels.code], ["kbd", Keyboard, labels.kbd], ["footnote", StickyNote, labels.footnote], ["subscript", Subscript, labels.subscript], ["superscript", Superscript, labels.superscript]];
-  if (inlineImg) return <InlineImageTools view={view} img={inlineImg} />;
   return (
     <div className="ecx-tool-group">
-      {main.map(([name, I, l, k]) => <ToolButton key={name} label={`${l} (${k})`} active={isActive(name)} onClick={() => toggle(name)}><I className="ecx-icon" /></ToolButton>)}
-      <ToolButton label={`${labels.link} (${mod}K)`} active={isActive("link")} onClick={onLink}><Link2 className="ecx-icon" /></ToolButton>
-      {state.schema.marks.textStyle && <Dropdown label={labels.textColor} trigger={<span className="ecx-color-trigger"><Baseline className="ecx-icon" /><i style={{ background: colorOf("textStyle") ?? "currentColor" }} /></span>}>{colorMenu("textStyle", TEXT_COLORS)}</Dropdown>}
-      {state.schema.marks.highlight && <Dropdown label={labels.highlightColor} trigger={<span className="ecx-color-trigger"><Highlighter className="ecx-icon" /><i style={{ background: colorOf("highlight") ?? "transparent" }} /></span>}>{colorMenu("highlight", BG_COLORS)}</Dropdown>}
+      {main.map(([name, I, l, k]) => <ToolButton key={name} label={`${l} (${k})`} active={target.active(name)} onClick={() => target.toggle(name)}><I className="ecx-icon" /></ToolButton>)}
+      <ToolButton label={`${labels.link} (${mod}K)`} active={target.active("link")} onClick={onLink}><Link2 className="ecx-icon" /></ToolButton>
+      {target.supports("textStyle") && <Dropdown label={labels.textColor} trigger={<span className="ecx-color-trigger"><Baseline className="ecx-icon" /><i style={{ background: target.color("textStyle") ?? "currentColor" }} /></span>}>{colorMenu("textStyle", TEXT_COLORS)}</Dropdown>}
+      {target.supports("highlight") && <Dropdown label={labels.highlightColor} trigger={<span className="ecx-color-trigger"><Highlighter className="ecx-icon" /><i style={{ background: target.color("highlight") ?? "transparent" }} /></span>}>{colorMenu("highlight", BG_COLORS)}</Dropdown>}
       <Dropdown label={labels.moreFormats} trigger={<ChevronDown className="ecx-icon ecx-icon-sm" />}>
-        {(close) => <>{more.map(([name, I, l]) => <MenuItem key={name} icon={I} label={isActive(name) ? `✓ ${l}` : l} onClick={() => { close(); toggle(name); }} />)}{state.schema.marks.textStyle && <>
+        {(close) => <>{more.filter(([name]) => target.supports(name)).map(([name, I, l]) => <MenuItem key={name} icon={I} label={target.active(name) ? `✓ ${l}` : l} onClick={() => { close(); target.toggle(name); }} />)}{target.supports("textStyle") && <>
           <div className="ecx-menu-sep" role="separator" />
           <div className="ecx-menu-label">{labels.textSize}</div>
           {([["", labels.sizeNormal], ["small", labels.sizeSmall], ["large", labels.sizeLarge], ["xlarge", labels.sizeXLarge], ["huge", labels.sizeHuge]] as const).map(([v, l]) => (
-            <MenuItem key={v || "normal"} icon={Type} label={(((textStyleAttr("size") ?? "") === v) ? "✓ " : "") + l} onClick={() => { close(); setTextStyle("size", v || null); }} />
+            <MenuItem key={v || "normal"} icon={Type} label={(((target.style("size") ?? "") === v) ? "✓ " : "") + l} onClick={() => { close(); target.setStyle("size", v || null); }} />
           ))}
           <div className="ecx-menu-sep" role="separator" />
           <div className="ecx-menu-label">{labels.textCase}</div>
           {([["", labels.caseNormal], ["uppercase", labels.caseUpper], ["lowercase", labels.caseLower], ["capitalize", labels.caseTitle]] as const).map(([v, l]) => (
-            <MenuItem key={v || "normal"} icon={CaseSensitive} label={(((textStyleAttr("transform") ?? "") === v) ? "✓ " : "") + l} onClick={() => { close(); setTextStyle("transform", v || null); }} />
+            <MenuItem key={v || "normal"} icon={CaseSensitive} label={(((target.style("transform") ?? "") === v) ? "✓ " : "") + l} onClick={() => { close(); target.setStyle("transform", v || null); }} />
           ))}
         </>}
         <div className="ecx-menu-sep" role="separator" />
-        <MenuItem icon={RemoveFormatting} label={labels.clearFormats} onClick={() => { close(); clearFormats(); }} />
-        {host.media && state.schema.nodes.inlineAtom && <MenuItem icon={ImageIcon} label={labels.inlineImage} onClick={() => { close(); void insertImage(); }} />}</>}
+        <MenuItem icon={RemoveFormatting} label={labels.clearFormats} onClick={() => { close(); target.clear(); }} />
+        {target.insertImage && <MenuItem icon={ImageIcon} label={labels.inlineImage} onClick={() => { close(); target.insertImage!(); }} />}</>}
       </Dropdown>
     </div>
+  );
+}
+
+/** Đưa bàn phím về khung soạn (phím của vùng bôi đen / khối đang chọn do khung soạn xử lý). */
+function focusCanvas(ui: { canvasDoc: Document | null }) {
+  const root = ui.canvasDoc?.querySelector<HTMLElement>(".ecx-canvas-root");
+  if (!root) return;
+  focusFrame(root.ownerDocument);
+  root.focus({ preventScroll: true });
+}
+
+/** Khung bao phần đang bôi đen, theo toạ độ trang ngoài. */
+function textRangeRect(store: EditorStore, ui: { canvasFrame: HTMLIFrameElement | null }): DOMRect | null {
+  const info = store.rangeInfo(), frame = ui.canvasFrame;
+  const first = info && richViews.get(info.from.id), last = info && richViews.get(info.to.id);
+  if (!info || !frame || !first || !last) return null;
+  const a = first.coordsAtPos(Math.min(info.from.offset, first.state.doc.content.size)), b = last.coordsAtPos(Math.min(info.to.offset, last.state.doc.content.size));
+  // Khối ở giữa / cột bên cạnh có thể cao hơn điểm đầu
+  const boxes = info.texts.map((t) => richViews.get(t.id)?.dom.getBoundingClientRect());
+  const top = Math.min(a.top, ...boxes.slice(1).map((r) => r?.top ?? a.top));
+  const bottom = Math.max(b.bottom, ...boxes.slice(0, -1).map((r) => r?.bottom ?? b.bottom));
+  const f = frame.getBoundingClientRect(), scale = f.width / (frame.offsetWidth || f.width) || 1;
+  return new DOMRect(f.left + a.left * scale, f.top + top * scale, 0, (bottom - top) * scale);
+}
+
+/** Thanh công cụ khi bôi đen qua nhiều khối: cùng khung, cùng nút với thanh của một khối. */
+function RangeToolbar({ fixed, rect, link, setLink }: { fixed: boolean; rect: DOMRect | null; link: string | null; setLink(v: string | null): void }) {
+  const { store, ui, registry, labels } = useEditor();
+  const frame = ui.canvasFrame?.getBoundingClientRect();
+  if (!fixed && (!rect || !frame || rect.bottom < frame.top || rect.top > frame.bottom)) return null;
+  const height = 44;
+  // Trên vùng chọn; hết chỗ thì xuống dưới; vùng chọn phủ cả màn hình thì đành nằm ở mép trên
+  const above = rect ? rect.top - height - 8 : 0;
+  const below = rect && frame && above < frame.top + 4 && rect.bottom + 8 + height <= frame.bottom - 4 ? rect.bottom + 8 : null;
+  const top = fixed || !rect || !frame ? 0 : Math.round(below ?? Math.max(frame.top + 4, above));
+  const left = fixed || !rect || !frame ? 0 : Math.round(Math.max(frame.left + 4, rect.left));
+  const ids = editableRangeIds(store);
+  const alignIds = ids.filter((id) => !!registry.get(store.block(id)!.type)?.attributes?.textAlign);
+  const transforms = rangeTransforms(store, registry);
+  const name = `${store.rangeBlockIds().length} ${labels.blocks}`;
+  const alignAll = (v: string) => alignIds.length > 0 && alignIds.every((id) => store.block(id)!.attrs.textAlign === v);
+  return (
+    <>
+      <div ref={(el) => { toolbarRef(el); if (fixed || !el || !rect || !frame) return; const l = `${Math.round(Math.max(frame.left + 4, Math.min(rect.left, frame.right - 4 - el.offsetWidth)))}px`; if (el.style.left !== l) el.style.left = l; }}
+        className={fixed ? "ecx-toolbar is-fixed" : "ecx-toolbar"} data-range="" role="toolbar" aria-label={labels.rangeTools} style={fixed ? undefined : { top, left, maxWidth: frame ? Math.max(120, frame.width - 8) : undefined }}
+        onKeyDown={(e) => {
+          if (toolbarKeys(e)) return;
+          if (e.key === "Escape" && !(e.target as HTMLElement).closest(".ecx-menu")) { e.preventDefault(); focusCanvas(ui); }
+        }}>
+        <div className="ecx-tool-group">
+          {transforms.length && ids.length ? (
+            <Dropdown label={`${name} · ${labels.transform}`} className="ecx-toolbar-type" trigger={<><Blocks className="ecx-icon" /><span className="ecx-tool-text ecx-toolbar-name">{name}</span><ChevronDown className="ecx-icon ecx-icon-sm" /></>}>
+              {(close) => transforms.map((t, i) => {
+                const to = registry.get(t.to);
+                return <MenuItem key={i} icon={to?.icon} label={`${to?.title ?? t.to}${t.title ? ` ${t.title}` : ""}`} onClick={() => { close(); applyRangeTransform(store, registry, t); focusCanvas(ui); }} />;
+              })}
+            </Dropdown>
+          ) : <span className="ecx-tool is-static ecx-toolbar-type" title={name}><Blocks className="ecx-icon" /><span className="ecx-tool-text ecx-toolbar-name">{name}</span></span>}
+        </div>
+        {alignIds.length > 0 && (
+          <div className="ecx-tool-group">
+            {([["left", AlignLeft, labels.alignLeft], ["center", AlignCenter, labels.alignCenter], ["right", AlignRight, labels.alignRight]] as const).map(([v, I, l]) => (
+              <ToolButton key={v} label={l} active={alignAll(v)} onClick={() => { const next = alignAll(v) ? undefined : v; store.keepRange(() => store.setAttrs(alignIds, { textAlign: next })); focusCanvas(ui); }}><I className="ecx-icon" /></ToolButton>
+            ))}
+          </div>
+        )}
+        {store.formatTargets().length > 0 && <MarkTools target={storeMarks(store, () => focusCanvas(ui))} onLink={() => setLink("range")} />}
+        <div className="ecx-tool-group">
+          <Dropdown label={labels.more} trigger={<MoreVertical className="ecx-icon" />}>
+            {(close) => <RangeMenuItems close={close} />}
+          </Dropdown>
+        </div>
+      </div>
+      {link === "range" && <LinkPopover viewKey="range" top={rect ? rect.bottom + 4 : top + height + 4} left={left} onClose={() => setLink(null)} />}
+    </>
+  );
+}
+
+/** Mục của menu khi đang bôi đen qua nhiều khối (menu ⋮ và chuột phải trong vùng chọn). */
+function RangeMenuItems({ close }: { close(): void }) {
+  const { store, ui, labels } = useEditor();
+  const info = store.rangeInfo();
+  if (!info) return null;
+  const removable = [...info.whole, info.last.id].every((id) => store.canRemove(id));
+  const copy = async () => {
+    const s = serializeBlocks(store.rangeContent());
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([s.text], { type: "text/plain" }), "text/html": new Blob([s.html], { type: "text/html" }) })]);
+      return true;
+    } catch { return false; }
+  };
+  const done = (fn: () => void) => () => { close(); fn(); focusCanvas(ui); };
+  const marks: Array<[string, typeof Bold, string, string?]> = [["bold", Bold, labels.bold, `${mod}B`], ["italic", Italic, labels.italic, `${mod}I`], ["underline", Underline, labels.underline, `${mod}U`], ["strike", Strikethrough, labels.strike, undefined]];
+  return (
+    <>
+      {removable && <MenuItem icon={Scissors} label={labels.cut} shortcut={`${mod}X`} onClick={done(() => { void copy().then((ok) => { if (ok) store.deleteRange(); }); })} />}
+      <MenuItem icon={Copy} label={labels.copy} shortcut={`${mod}C`} onClick={done(() => void copy())} />
+      {removable && <MenuItem icon={Trash2} label={labels.remove} danger onClick={() => { close(); store.deleteRange(); }} />}
+      {store.formatTargets().length > 0 && <>
+        <div className="ecx-menu-sep" role="separator" />
+        {marks.map(([name, I, l, k]) => <MenuItem key={name} icon={I} label={store.hasMark(name) ? `✓ ${l}` : l} shortcut={k} onClick={done(() => store.toggleMark(name))} />)}
+        <MenuItem icon={Link2} label={labels.link} shortcut={`${mod}K`} onClick={() => { close(); ui.openLink?.("range"); }} />
+        <MenuItem icon={RemoveFormatting} label={labels.clearFormats} onClick={done(() => store.clearMarks())} />
+      </>}
+    </>
   );
 }
 
@@ -633,7 +793,7 @@ export function BlockContextMenu() {
             else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close("block"); }
             else if (e.key === "Tab") { e.preventDefault(); close("block"); }
           }}>
-          <BlockMenuItems ids={at.ids} close={() => close("canvas")} onDialog={(kind) => { const b = store.block(at.ids[0]); if (b) setDlg({ kind, block: b }); }} />
+          {at.range ? <RangeMenuItems close={() => close()} /> : <BlockMenuItems ids={at.ids} close={() => close("canvas")} onDialog={(kind) => { const b = store.block(at.ids[0]); if (b) setDlg({ kind, block: b }); }} />}
         </div>
       )}
       {dlg?.kind === "lock" && <LockDialog block={dlg.block} onClose={() => setDlg(null)} />}
@@ -644,10 +804,14 @@ export function BlockContextMenu() {
 
 /** Hộp sửa liên kết của chữ đang chọn (con trỏ trong liên kết → sửa cả liên kết). */
 function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: number; left: number; onClose(): void }) {
-  const { labels, host, ui } = useEditor();
-  const view = richViews.get(viewKey);
+  const { labels, host, ui, store } = useEditor();
+  // "range": áp cho vùng chữ của store (qua nhiều khối / các khối đang chọn)
+  const multi = viewKey === "range";
+  const view = multi ? undefined : richViews.get(viewKey);
   const range = view ? linkRange(view) : null;
-  const current = range?.mark?.attrs as { href?: string; target?: string } | undefined;
+  const linked = multi ? store.markAttr("link", "href") : null;
+  const current = multi ? (linked ? { href: linked, target: store.markAttr("link", "target") ?? undefined } : undefined) : (range?.mark?.attrs as { href?: string; target?: string } | undefined);
+  const finish = () => { if (view) focusView(view); else focusCanvas(ui); onClose(); };
   const [href, setHref] = useState(current?.href ?? "");
   const [blank, setBlank] = useState(current?.target === "_blank");
   const input = useRef<HTMLInputElement>(null);
@@ -663,12 +827,12 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
     const h = setTimeout(() => { host.searchLinks!(typed.replace(/^\//, "")).then((r) => { if (alive) { setHits(r); setPick(-1); } }).catch(() => { if (alive) setHits([]); }); }, 220);
     return () => { alive = false; clearTimeout(h); };
   }, [typed, isUrl, host]);
-  if (!view || !range) return null;
+  if (!multi && (!view || !range)) return null;
   // Hộp nằm ngay dưới chữ đang chọn (như WP); không đo được → dùng vị trí thanh công cụ
   let at = { top, left };
   try {
     const fr = ui.canvasFrame?.getBoundingClientRect();
-    if (fr && ui.canvasFrame) {
+    if (view && range && fr && ui.canvasFrame) {
       const sc = fr.width / (ui.canvasFrame.offsetWidth || 1);
       const a = view.coordsAtPos(range.from), b = view.coordsAtPos(range.to);
       const w = 340;
@@ -677,19 +841,19 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
   } catch { /* giữ vị trí cũ */ }
   const apply = () => {
     const url = href.trim();
+    const ok = !!url && /^(https?:|mailto:|tel:|\/|#)/i.test(url);
+    if (!view || !range) { store.setMark("link", ok ? { href: url, target: blank ? "_blank" : null, rel: blank ? "noopener" : null } : null); finish(); return; }
     let { from, to } = range;
     const tr = view.state.tr;
-    const ok = !!url && /^(https?:|mailto:|tel:|\/|#)/i.test(url);
-    if (from === to) { if (!ok) { onClose(); focusView(view); return; } tr.insertText(url, from); to = from + url.length; }
+    if (from === to) { if (!ok) { finish(); return; } tr.insertText(url, from); to = from + url.length; }
     tr.removeMark(from, to, view.state.schema.marks.link);
     if (ok) tr.addMark(from, to, view.state.schema.marks.link.create({ href: url, target: blank ? "_blank" : null, rel: blank ? "noopener" : null }));
     tr.setSelection(TextSelection.create(tr.doc, to));
     view.dispatch(tr);
-    focusView(view);
-    onClose();
+    finish();
   };
   return (
-    <form className="ecx-popover ecx-link-popover" data-ecx-link-popover style={{ top: at.top, left: at.left }} onSubmit={(e) => { e.preventDefault(); apply(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); focusView(view); } }}>
+    <form className="ecx-popover ecx-link-popover" data-ecx-link-popover style={{ top: at.top, left: at.left }} onSubmit={(e) => { e.preventDefault(); apply(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); finish(); } }}>
       <input ref={input} className="ecx-search" type="text" inputMode="url" placeholder={host.searchLinks ? labels.linkSearchPlaceholder : "https://…"} value={href} onChange={(e) => setHref(e.target.value)} aria-label={labels.linkUrl}
         role={host.searchLinks ? "combobox" : undefined} aria-expanded={host.searchLinks ? hits.length > 0 : undefined} aria-autocomplete={host.searchLinks ? "list" : undefined}
         onKeyDown={(e) => {
@@ -713,7 +877,7 @@ function LinkPopover({ viewKey, top, left, onClose }: { viewKey: string; top: nu
       )}
       <Checkbox checked={blank} onChange={(e) => setBlank(e.target.checked)} label={labels.openNewTab} />
       <div className="ecx-popover-actions">
-        {current && <Button onClick={() => { view.dispatch(view.state.tr.removeMark(range.from, range.to, view.state.schema.marks.link)); focusView(view); onClose(); }}><Link2Off className="ecx-icon" /> {labels.unlink}</Button>}
+        {current && <Button onClick={() => { if (view && range) view.dispatch(view.state.tr.removeMark(range.from, range.to, view.state.schema.marks.link)); else store.setMark("link", null); finish(); }}><Link2Off className="ecx-icon" /> {labels.unlink}</Button>}
         <Button variant="primary" type="submit">{labels.apply}</Button>
       </div>
     </form>

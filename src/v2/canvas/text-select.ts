@@ -71,6 +71,18 @@ function scrollerOf(doc: Document): { by(dy: number): void; top: number; bottom:
   return { by: (dy) => host.scrollBy(0, dy), top: hostRect.top - f.top, bottom: hostRect.bottom - f.top };
 }
 
+/** Toạ độ có nằm trên phần đang bôi đen không (chuột phải ở đó giữ nguyên vùng chọn). */
+export function inTextRange(store: EditorStore, doc: Document, x: number, y: number): boolean {
+  const info = store.rangeInfo();
+  if (!info) return false;
+  const block = (doc.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-ecx-block]")?.dataset.ecxBlock;
+  if (block && info.whole.includes(block)) return true;
+  const to = textPointAt(store, doc, x, y, info.docId);
+  const i = to ? info.texts.findIndex((b) => b.id === to.id) : -1;
+  if (i < 0 || !to || to.id !== block) return false;
+  return !(to.id === info.from.id && to.offset < info.from.offset) && !(to.id === info.to.id && to.offset > info.to.offset);
+}
+
 export function useTextSelect(doc: Document, readOnly?: boolean) {
   const { store, ui } = useEditor();
   useEffect(() => {
@@ -157,6 +169,8 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
 
     const down = (e: MouseEvent) => {
       stop?.();
+      // Chuột phải trong vùng bôi đen: không để ô chữ nhận focus (sẽ mất vùng chọn)
+      if (e.button === 2 && !e.shiftKey && inTextRange(store, doc, e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); return; }
       if (e.button !== 0 || e.metaKey || e.ctrlKey || ui.zoomOut) return;
       const target = e.target as HTMLElement;
       if (!target.closest || target.closest(OWN)) return;

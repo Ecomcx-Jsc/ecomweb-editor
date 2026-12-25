@@ -15,7 +15,7 @@ import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
-import { useTextSelect } from "./text-select";
+import { inTextRange, useTextSelect } from "./text-select";
 import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
 import { clearCells, deleteRow, cellsInRect, selectedCellRect, tableContext } from "../core/tables";
@@ -456,6 +456,15 @@ function useCanvasEvents(doc: Document, readOnly?: boolean) {
     doc.addEventListener("mousedown", takeFocus, true);
     doc.addEventListener("mousedown", rememberSel, true);
     const menu = (e: MouseEvent) => {
+      // Trong vùng bôi đen (hoặc mở bằng bàn phím khi đang bôi đen): menu của vùng chọn
+      const byKey = !e.clientX && !e.clientY;
+      if (ui.canvasFrame && store.getState().range && !(e.shiftKey && e.button === 2) && (byKey || inTextRange(store, doc, e.clientX, e.clientY))) {
+        e.preventDefault();
+        const f = ui.canvasFrame.getBoundingClientRect();
+        const scale = f.width / (ui.canvasFrame.offsetWidth || f.width) || 1;
+        ui.openContextMenu({ x: f.left + (byKey ? 24 : e.clientX * scale), y: f.top + (byKey ? 24 : e.clientY * scale), ids: store.rangeBlockIds(), range: true });
+        return;
+      }
       const el = (e.target as Element | null)?.closest?.<HTMLElement>("[data-ecx-block]");
       const id = el?.dataset.ecxBlock;
       if (!id || !ui.canvasFrame || (e.shiftKey && e.button === 2) || store.modeOf(id) === "disabled") return;

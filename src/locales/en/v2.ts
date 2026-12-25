@@ -247,6 +247,7 @@ export const v2 = {
   clearCells: "Clear cell contents",
   mergeDown: "Merge with cell below",
   splitCell: "Split cell",
+  rangeTools: "Selected text formatting",
   toolbarHint: "Select a block to show its tools here",
   listEmpty: "No blocks yet. Add one with the + button or type / in the canvas.",
   headerRow: "Header row",
