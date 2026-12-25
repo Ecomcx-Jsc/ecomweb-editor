@@ -15,10 +15,12 @@ import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
+import { inTextRange, useTextSelect } from "./text-select";
 import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
 import { clearCells, deleteRow, cellsInRect, selectedCellRect, tableContext } from "../core/tables";
 import { focusFrame, insertSibling, now, richViews } from "../text/rich-text";
+import { extendKey, extendSelection, markKey } from "../text/range-keys";
 
 export type Device = "desktop" | "tablet" | "mobile";
 export const DEVICE_WIDTH: Record<Device, number | null> = { desktop: FRAME_WIDTH.desktop, tablet: FRAME_WIDTH.tablet, mobile: FRAME_WIDTH.mobile };
@@ -164,6 +166,7 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   useCanvasEvents(doc, readOnly);
   useMoveAnimation(doc);
   useTableRangeSelect(doc);
+  useTextSelect(doc, readOnly);
   const hasRange = useRangeHighlight(doc);
   useForceOverTheme(doc);
   // Đang sửa trang trong template: gốc = template (class template như website), class nội dung chỉ ở khối "Nội dung bài" bên trong
@@ -188,8 +191,13 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
         const lastEl = last ? doc.querySelector(`[data-ecx-block="${CSS.escape(last.id)}"]`) : null;
         if (lastEl && e.clientY < lastEl.getBoundingClientRect().bottom) return store.clearSelection();
         e.preventDefault();
-        if (last?.type === "paragraph" && !(last.inline ?? []).length) store.focusText(last.id, 0);
-        else store.insert(activeId, null, d.blocks.length, [makeBlock("paragraph")]);
+        // Chỉ khi NHẢ chuột tại chỗ: bấm rồi kéo ngược lên là bôi đen từ cuối bài, không thêm đoạn
+        const from = { x: e.clientX, y: e.clientY };
+        doc.addEventListener("mouseup", (up) => {
+          if (Math.hypot(up.clientX - from.x, up.clientY - from.y) >= 4) return;
+          if (last?.type === "paragraph" && !(last.inline ?? []).length) store.focusText(last.id, 0);
+          else store.insert(activeId, null, d.blocks.length, [makeBlock("paragraph")]);
+        }, { once: true });
       }}>
     {!focus && header}
     <div className={["ecx-canvas-root", rootClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}>
@@ -448,6 +456,15 @@ function useCanvasEvents(doc: Document, readOnly?: boolean) {
     doc.addEventListener("mousedown", takeFocus, true);
     doc.addEventListener("mousedown", rememberSel, true);
     const menu = (e: MouseEvent) => {
+      // Trong vùng bôi đen (hoặc mở bằng bàn phím khi đang bôi đen): menu của vùng chọn
+      const byKey = !e.clientX && !e.clientY;
+      if (ui.canvasFrame && store.getState().range && !(e.shiftKey && e.button === 2) && (byKey || inTextRange(store, doc, e.clientX, e.clientY))) {
+        e.preventDefault();
+        const f = ui.canvasFrame.getBoundingClientRect();
+        const scale = f.width / (ui.canvasFrame.offsetWidth || f.width) || 1;
+        ui.openContextMenu({ x: f.left + (byKey ? 24 : e.clientX * scale), y: f.top + (byKey ? 24 : e.clientY * scale), ids: store.rangeBlockIds(), range: true });
+        return;
+      }
       const el = (e.target as Element | null)?.closest?.<HTMLElement>("[data-ecx-block]");
       const id = el?.dataset.ecxBlock;
       if (!id || !ui.canvasFrame || (e.shiftKey && e.button === 2) || store.modeOf(id) === "disabled") return;
@@ -516,7 +533,8 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
           now(() => store.batch(() => { if (store.deleteRange()) { const c = store.getState().caret; if (c) store.splitText(c.id, c.offset); } }));
           return;
         }
-        if (e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); store.extendRange(e.key === "ArrowDown" ? 1 : -1); return; }
+        const extend = extendKey(e);
+        if (extend) { e.preventDefault(); now(() => extendSelection(store, range.anchor, range.head, extend.dir, extend.unit)); return; }
         if (!e.shiftKey && /^Arrow/.test(e.key)) {
           e.preventDefault();
           const info = store.rangeInfo();
@@ -524,7 +542,17 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
           if (p) store.focusText(p.id, p.offset);
           return;
         }
-        if (!mod && !e.altKey && e.key.length === 1) { e.preventDefault(); now(() => store.deleteRange(e.key)); return; }
+        // Gõ đè (cả bộ gõ: keydown "Process" / phím chết): xoá vùng chọn NGAY, con trỏ vào ô chữ, KHÔNG chặn phím
+        // → chữ do trình duyệt / bộ gõ đưa thẳng vào ô, ghép dấu tiếng Việt đúng
+        if (!mod && !e.altKey && (e.key.length === 1 || e.key === "Process" || e.key === "Dead" || e.keyCode === 229)) { now(() => store.deleteRange()); return; }
+      }
+      // Định dạng trên vùng qua nhiều khối, hoặc trên mọi chữ của các khối đang chọn (⌘A)
+      const mark = markKey(e);
+      if (mark && store.formatTargets().length && (mark !== "link" || range || store.getState().selection.ids.length > 1)) {
+        e.preventDefault();
+        if (mark === "link") ui.openLink?.("range");
+        else store.toggleMark(mark);
+        return;
       }
       if (e.key === "Backspace" && !store.getState().selection.ids.length) { e.preventDefault(); return; }
       const ids = store.getState().selection.ids;
@@ -709,11 +737,13 @@ function useForceOverTheme(doc: Document) {
  */
 function useRangeHighlight(doc: Document): boolean {
   const { store, ui } = useEditor();
+  const tick = useUiTick();
   const state = useEditorState(s => s);
   const range = state.range;
   useLayoutEffect(() => {
     const win = doc.defaultView as (Window & { Highlight?: new (...r: Range[]) => unknown; CSS: { highlights?: Map<string, unknown> } }) | null;
     const marked: HTMLElement[] = [];
+    const overlay: HTMLElement[] = [];
     const info = range ? store.rangeInfo() : null;
     const selected = store.selectedText();
     const highlights = win?.CSS?.highlights;
@@ -730,16 +760,34 @@ function useRangeHighlight(doc: Document): boolean {
       } catch { return []; }
     });
     if (ranges.length && win?.Highlight) highlights?.set("ecx-range", new win.Highlight(...ranges));
-    const fallback = ranges.length ? [] : selected.map(part => part.id);
-    for (const id of [...fallback, ...(info?.whole ?? [])]) {
+    // Trình duyệt chưa có Highlight (Firefox cũ): vẽ lớp tô theo từng dòng chữ đã chọn, không tô cả khối
+    if (range && !(highlights && win?.Highlight)) for (const part of selected) {
+      const view = richViews.get(part.id);
+      if (!view) continue;
+      const r = doc.createRange();
+      const start = view.domAtPos(Math.min(part.from, view.state.doc.content.size)), end = view.domAtPos(Math.min(part.to, view.state.doc.content.size));
+      r.setStart(start.node, start.offset);
+      r.setEnd(end.node, end.offset);
+      for (const box of r.getClientRects()) {
+        const el = doc.createElement("div");
+        el.className = "ecx-range-rect";
+        el.style.cssText = `left:${box.left + doc.defaultView!.scrollX}px;top:${box.top + doc.defaultView!.scrollY}px;width:${box.width}px;height:${box.height}px`;
+        doc.documentElement.appendChild(el);
+        overlay.push(el);
+      }
+    }
+    // Khối nằm trọn giữa vùng chọn mà không có chữ (ảnh, khoảng cách…) thì đóng khung; khối chữ đã được tô chữ
+    const bare = (info?.whole ?? []).flatMap((id) => { const b = store.block(id); return b ? flatten([b]) : []; }).filter((b) => !b.inline && !b.content?.length);
+    for (const { id } of bare) {
       const el = ui.blockEl(id);
       if (el) { el.classList.add("is-in-range"); marked.push(el); }
     }
     return () => {
       win?.CSS?.highlights?.delete("ecx-range");
       for (const el of marked) el.classList.remove("is-in-range");
+      for (const el of overlay) el.remove();
     };
-  }, [state, range, doc, store, ui]);
+  }, [state, range, doc, store, ui, tick]);
   return !!range;
 }
 

@@ -307,7 +307,9 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       // Bảng lệnh: ⌘⇧P luôn mở; ⌘K chỉ khi không đang gõ chữ (trong ô chữ ⌘K là chèn liên kết)
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-      if (mod && ((e.shiftKey && e.key.toLowerCase() === "p") || (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !typing))) { e.preventDefault(); setPalette(true); }
+      // Đang bôi đen qua nhiều khối / chọn nhiều khối: ⌘K là chèn liên kết vào phần đó
+      const linking = !!store.getState().range || store.getState().selection.ids.length > 1;
+      if (mod && ((e.shiftKey && e.key.toLowerCase() === "p") || (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !typing && !linking))) { e.preventDefault(); setPalette(true); }
     };
     document.addEventListener("keydown", onKey);
     const frameDoc = ctx.ui.canvasDoc;

@@ -39,6 +39,11 @@ export class EditorUi {
   drag: DragState | null = null;
   /** Đang gõ chữ: ẩn thanh công cụ cho khỏi che chữ (rê chuột thì hiện lại). */
   typing = false;
+  /** Đang kéo chuột bôi đen qua nhiều khối: thanh công cụ chờ nhả chuột mới hiện (không che chỗ đang kéo). */
+  selecting = false;
+  /** Đang bấm chuột phải trong vùng bôi đen: ô chữ không được nhận focus (WebKit tự chọn từ dưới chuột). */
+  holdRange = false;
+  setSelecting(v: boolean) { if (this.selecting !== v) { this.selecting = v; this.bump(); } }
   /** Thu nhỏ: cả trang trong tầm nhìn, chỉ chọn / sắp xếp các phần (khối cấp cao nhất). */
   zoomOut = false;
   /** Khung soạn rỗng do CSS theme (gốc / mọi khối 0×0): hiện thông báo + nút tạm tắt. */
@@ -189,8 +194,8 @@ export class EditorUi {
   focusToolbar() { document.querySelector<HTMLElement>(".ecx-toolbar button:not(:disabled)")?.focus(); }
   setDrag(d: DragState | null) { this.drag = d; this.bump(); }
   /** Menu chuột phải đang mở: vị trí theo toạ độ trang ngoài + các khối áp dụng. */
-  contextMenu: { x: number; y: number; ids: string[] } | null = null;
-  openContextMenu(m: { x: number; y: number; ids: string[] } | null) {
+  contextMenu: { x: number; y: number; ids: string[]; range?: boolean } | null = null;
+  openContextMenu(m: { x: number; y: number; ids: string[]; range?: boolean } | null) {
     if (m) for (const d of [document, this.canvasDoc]) d?.dispatchEvent(new Event("ecx-close-menus"));   // đóng menu ⋮ đang mở
     if (m || this.contextMenu) { this.contextMenu = m; this.bump(); }
   }
