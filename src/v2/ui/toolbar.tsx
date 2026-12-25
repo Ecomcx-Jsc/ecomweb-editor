@@ -55,12 +55,13 @@ export function Dropdown({ label, trigger, children, className }: { label: strin
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     // resize phát ra từ window (EventTarget không phải Node), không gọi Node.contains với e.target.
     // Cuộn bên trong chính menu (menu cao hơn màn hình) thì không đóng
-    const away = (e: Event) => { if (!(e.target instanceof Node && menuRef.current?.contains(e.target))) setOpen(false); };
+    const away = () => setOpen(false);
+    const scrolled = (e: Event) => { if (!(e.target instanceof Node && menuRef.current?.contains(e.target))) away(); }; // cuộn trong chính menu thì giữ mở
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     window.addEventListener("resize", away);
-    document.addEventListener("scroll", away, true);
-    return () => { offDocs(); document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); window.removeEventListener("resize", away); document.removeEventListener("scroll", away, true); };
+    document.addEventListener("scroll", scrolled, true);
+    return () => { offDocs(); document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); window.removeEventListener("resize", away); document.removeEventListener("scroll", scrolled, true); };
   }, [open, ui]);
   // Menu nằm ở body (vị trí fixed): không bị cắt bởi thanh cuộn ngang của thanh công cụ cố định / khung có overflow;
   // sát mép phải / dưới thì lật sang trái / lên trên
