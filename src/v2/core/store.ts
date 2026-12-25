@@ -97,6 +97,9 @@ export class EditorStore {
   private batchDepth = 0;
   private pending: HistoryEntry | null = null;
   private keeping = 0;
+  /** Yêu cầu chọn chữ có đầu đang kéo ở phía trước (chọn ngược) — ô chữ đặt đúng chiều để Shift+mũi tên đi tiếp. */
+  private reversed = new WeakSet<Caret>();
+  isReversed(c: Caret) { return this.reversed.has(c); }
 
   constructor(root: { id?: string; kind?: string; ref?: unknown; title?: string; blocks: BNode[] }) {
     const id = root.id ?? "root";
@@ -389,7 +392,11 @@ export class EditorStore {
     const a = this.locate(anchor.id), h = this.locate(head.id);
     if (!a || !h || a.docId !== h.docId || !a.block.inline || !h.block.inline) return;
     // Giữ chiều chọn (offset = điểm neo, to = đầu đang kéo) để Shift+mũi tên tiếp tục đúng phía
-    if (anchor.id === head.id) return this.focusText(anchor.id, anchor.offset, head.offset);
+    if (anchor.id === head.id) {
+      const caret = { id: anchor.id, offset: Math.min(anchor.offset, head.offset), to: Math.max(anchor.offset, head.offset) };
+      if (head.offset < anchor.offset) this.reversed.add(caret);
+      return this.set({ caret, selection: { ids: [], editing: anchor.id } });
+    }
     const r = this.state.range;
     if (r && r.anchor.id === anchor.id && r.anchor.offset === anchor.offset && r.head.id === head.id && r.head.offset === head.offset) return;
     this.set({ range: { anchor, head }, selection: emptySel, caret: null });

@@ -201,7 +201,8 @@ function RichTextEditor(props: RichTextProps) {
     const doc = view.state.doc;
     const from = charToPos(doc, caret.offset);
     const to = caret.to != null ? charToPos(doc, caret.to) : from;
-    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, from, to)).setMeta("external", true));
+    const [anchor, head] = store.isReversed(caret) ? [to, from] : [from, to];
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, anchor, head)).setMeta("external", true));
     focusView(view);
   }, [caret, props.blockId, store]);
 
