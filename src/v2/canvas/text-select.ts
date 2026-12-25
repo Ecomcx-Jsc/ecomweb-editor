@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useEditor } from "../context";
 import type { EditorStore, TextPoint } from "../core/store";
 import { cellTable } from "../core/tables";
+import { leaveFields } from "../text/range-focus";
 import { richViews, syncSelection } from "../text/rich-text";
 
 /**
@@ -20,7 +21,8 @@ interface Field { el: HTMLElement; id: string; docId: string }
 function fieldOf(store: EditorStore, el: HTMLElement): Field | null {
   const id = el.closest<HTMLElement>("[data-ecx-block]")?.dataset.ecxBlock;
   const loc = id ? store.locate(id) : null;
-  return loc && el.isContentEditable && richViews.has(id!) ? { el, id: id!, docId: loc.docId } : null;
+  // Xét thuộc tính, không dùng isContentEditable: WebKit coi ô đang `user-select: none` là không sửa được
+  return loc && el.getAttribute("contenteditable") === "true" && richViews.has(id!) ? { el, id: id!, docId: loc.docId } : null;
 }
 
 /** Ô chữ dưới chuột; chuột ở chỗ trống → ô gần nhất (theo chiều dọc trước, rồi chiều ngang). */
@@ -52,14 +54,6 @@ export function textPointAt(store: EditorStore, doc: Document, x: number, y: num
   if (y > r.bottom) return { id: f.id, offset: size };
   const pos = view.posAtCoords({ left: Math.max(r.left + 1, Math.min(r.right - 1, x)), top: Math.max(r.top + 1, Math.min(r.bottom - 1, y)) })?.pos;
   return { id: f.id, offset: Math.min(size, pos ?? (x < r.left ? 0 : size)) };
-}
-
-/** Rời ô gõ, focus về khung soạn (phím của vùng bôi đen do khung soạn xử lý), bỏ vùng chọn của trình duyệt. */
-export function leaveFields(doc: Document) {
-  const active = doc.activeElement as HTMLElement | null;
-  if (active?.isContentEditable) active.blur();
-  doc.getSelection()?.removeAllRanges();
-  doc.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true });
 }
 
 /** Nơi cuộn của khung soạn: chính tài liệu trong khung nếu nó cuộn, không thì tổ tiên cuộn được của iframe ở trang ngoài (admin thường để khung cao theo nội dung). */
@@ -118,7 +112,8 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
           anchor = { id: origin.id!, offset: view.state.selection.anchor };
         }
         if (!driving) { driving = true; ui.setSelecting(true); doc.documentElement.classList.add("ecx-text-selecting"); }
-        if (to.id !== anchor.id) leaveFields(doc);
+        // Chỉ rời ô gõ khi còn ô đang cầm focus: gỡ vùng chọn ở MỖI nhịp chuột làm WebKit mở vùng chọn mới và trả focus vào ô
+        if (to.id !== anchor.id && (doc.activeElement as HTMLElement | null)?.matches(FIELD)) leaveFields(doc);
         store.selectText(anchor, to);
         return true;
       };
