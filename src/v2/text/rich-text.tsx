@@ -128,7 +128,6 @@ function RichTextEditor(props: RichTextProps) {
           }
           return false;
         },
-        // Kéo chuột từ ô này sang khối chữ khác → chọn chữ qua nhiều khối
         // Chữ mẫu chưa sửa: nhả chuột xong mà chỉ có con trỏ (không kéo chọn) → chọn hết để gõ là thay
         mouseup: (v) => {
           const p = propsRef.current;
@@ -136,7 +135,6 @@ function RichTextEditor(props: RichTextProps) {
           return false;
         },
         mousedown: (v, e) => {
-          const p = propsRef.current;
           // Ô trống: bấm chỗ nào (kể cả giữa chữ gợi ý) con trỏ cũng về đầu ô — không để trình duyệt tự đặt theo toạ độ chuột lên chữ gợi ý
           if (e.button === 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey && v.state.doc.content.size === 0 && v.editable) {
             e.preventDefault();
@@ -144,7 +142,6 @@ function RichTextEditor(props: RichTextProps) {
             v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, 0)));
             return true;
           }
-          if (e.button === 0 && !e.shiftKey && !p.onChange && !p.field) trackRangeDrag(store, v, p.blockId);
           return false;
         },
         focus: (view) => {
@@ -537,14 +534,6 @@ export const isEmptyInline = (inline: RichNode[] | undefined) => !inlineLength(i
 // ---------------------------------------------------------------------------
 // Chọn chữ qua nhiều khối
 // ---------------------------------------------------------------------------
-/** Rời ô gõ, focus về khung soạn (phím của dải chữ do khung soạn xử lý), bỏ vùng chọn của trình duyệt. */
-function leaveForRange(view: EditorView) {
-  const doc = view.dom.ownerDocument;
-  (view.dom as HTMLElement).blur();
-  doc.getSelection()?.removeAllRanges();
-  doc.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true });
-}
-
 function startRange(store: EditorStore, view: EditorView, id: string, dir: -1 | 1): boolean {
   const loc = store.locate(id);
   if (!loc) return false;
@@ -552,85 +541,10 @@ function startRange(store: EditorStore, view: EditorView, id: string, dir: -1 | 
   const next = order[order.findIndex((b) => b.id === id) + dir];
   if (!next) return false;
   const anchor = { id, offset: (syncSelection(view) ?? view.state).selection.anchor };
-  leaveForRange(view);
+  const doc = view.dom.ownerDocument;
+  (view.dom as HTMLElement).blur();
+  doc.getSelection()?.removeAllRanges();
+  doc.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true });
   store.selectText(anchor, { id: next.id, offset: dir > 0 ? inlineLength(next.inline) : 0 });
   return true;
-}
-
-/** Nơi cuộn của khung soạn: chính tài liệu trong khung nếu nó cuộn, không thì tổ tiên cuộn được của iframe ở trang ngoài (admin thường để khung cao theo nội dung). */
-function scrollerOf(doc: Document): { by(dy: number): void; top: number; bottom: number } {
-  const win = doc.defaultView!;
-  const own = doc.scrollingElement as HTMLElement | null;
-  if (own && own.scrollHeight > win.innerHeight + 1) return { by: (dy) => win.scrollBy(0, dy), top: 0, bottom: win.innerHeight };
-  const fe = win.frameElement as HTMLElement | null;
-  if (!fe) return { by: (dy) => win.scrollBy(0, dy), top: 0, bottom: win.innerHeight };
-  let el: HTMLElement | null = fe.parentElement;
-  while (el && !(/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1)) el = el.parentElement;
-  const host = el ?? (fe.ownerDocument.scrollingElement as HTMLElement);
-  const hostRect = el ? el.getBoundingClientRect() : { top: 0, bottom: fe.ownerDocument.defaultView!.innerHeight };
-  const f = fe.getBoundingClientRect();
-  // Vùng nhìn thấy của host, đổi sang toạ độ bên trong khung
-  return { by: (dy) => host.scrollBy(0, dy), top: hostRect.top - f.top, bottom: hostRect.bottom - f.top };
-}
-
-/** Theo chuột từ lúc bấm trong ô gõ tới lúc nhả: sang khối chữ khác → dải chữ; quay về ô cũ → chọn chữ trong ô. Giữ chuột ở mép khung thì tự cuộn theo. */
-function trackRangeDrag(store: EditorStore, view: EditorView, id: string) {
-  const doc = view.dom.ownerDocument;
-  let anchor: number | null = null;
-  let crossed = false;
-  let last: { x: number; y: number } | null = null;
-  let raf = 0;
-  /** Ô chữ dưới chuột; chuột nằm ở khoảng trống (lề, khoảng cách giữa khối, dưới khối cuối) → ô chữ gần nhất theo chiều dọc, toạ độ kẹp vào trong ô đó. */
-  const richAt = (x: number, y: number): { el: HTMLElement; x: number; y: number } | null => {
-    const hit = (doc.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-ecx-rich]:not([data-ecx-field])");
-    if (hit) return { el: hit, x, y };
-    let best: HTMLElement | null = null, bestD = Infinity;
-    doc.querySelectorAll<HTMLElement>("[data-ecx-rich]:not([data-ecx-field])").forEach((el) => {
-      const r = el.getBoundingClientRect();
-      if (!r.height) return;
-      const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
-      if (d < bestD) { bestD = d; best = el; }
-    });
-    if (!best || bestD > 160) return null;
-    const r = (best as HTMLElement).getBoundingClientRect();
-    return { el: best, x: Math.max(r.left + 1, Math.min(r.right - 1, x)), y: Math.max(r.top + 1, Math.min(r.bottom - 1, y)) };
-  };
-  const apply = (px: number, py: number, e?: MouseEvent) => {
-    const at = richAt(px, py);
-    const bid = at?.el.closest<HTMLElement>("[data-ecx-block]")?.dataset.ecxBlock;
-    if (!at || !bid) return;
-    const target = bid === id ? view : richViews.get(bid);
-    if (!target) return;
-    if (bid === id && !crossed) return; // trong cùng ô: ProseMirror tự chọn
-    if (anchor == null) anchor = view.state.selection.anchor;
-    const pos = target.posAtCoords({ left: at.x, top: at.y })?.pos ?? 0;
-    if (!crossed) { crossed = true; leaveForRange(view); }
-    e?.preventDefault();
-    store.selectText({ id, offset: anchor }, { id: bid, offset: pos });
-    if (bid === id) crossed = false;
-  };
-  // Tự cuộn: chuột trong vùng 56px sát mép trên / dưới → cuộn (nhanh dần theo độ sát mép), rồi cập nhật vùng chọn theo khối mới dưới chuột
-  const tick = () => {
-    raf = 0;
-    if (!last || !crossed) return;
-    const s = scrollerOf(doc), zone = 56;
-    let dy = 0;
-    if (last.y > s.bottom - zone) dy = Math.min(28, 4 + (last.y - (s.bottom - zone)) / 2);
-    else if (last.y < s.top + zone) dy = -Math.min(28, 4 + ((s.top + zone) - last.y) / 2);
-    if (dy) { s.by(dy); apply(last.x, Math.max(s.top + 1, Math.min(s.bottom - 1, last.y))); raf = requestAnimationFrame(tick); }
-  };
-  const move = (e: MouseEvent) => {
-    if (!(e.buttons & 1)) return up();
-    last = { x: e.clientX, y: e.clientY };
-    apply(e.clientX, e.clientY, e);
-    if (crossed && !raf) raf = requestAnimationFrame(tick);
-  };
-  const up = () => {
-    if (raf) cancelAnimationFrame(raf);
-    doc.removeEventListener("mousemove", move);
-    doc.removeEventListener("mouseup", up);
-    if (store.getState().range) { doc.getSelection()?.removeAllRanges(); doc.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true }); }
-  };
-  doc.addEventListener("mousemove", move);
-  doc.addEventListener("mouseup", up);
 }

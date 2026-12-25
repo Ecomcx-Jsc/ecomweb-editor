@@ -10,6 +10,7 @@ import { VariationChooser } from "./variation-picker";
 import { startDrag } from "./dnd";
 import { docIdOf, type NestedDocRef } from "../core/host";
 import { blocksFromDoc, makeBlock, type BNode } from "../core/model";
+import { flatten } from "../core/ops";
 import type { BlockEditProps, BlockProps } from "../core/registry";
 import type { EditingMode } from "../core/store";
 
@@ -70,8 +71,9 @@ export function useBlockProps(block: BNode, state: { selected: boolean; editing:
     if (own.isContentEditable) own.ownerDocument.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true });
     else own.focus({ preventScroll: true });
   }, [block.id, store, ui, ctx.readOnly]);
-  // Khối bố cục đang chọn: nắm chỗ trống (không phải chữ, ô nhập, khối con) rồi kéo = đổi chỗ như tay nắm ⠿ (bấm thường vẫn là bấm)
-  const grab = state.selected && type?.kind !== "text";
+  // Khối KHÔNG có chữ đang chọn (ảnh, khoảng cách…): nắm chỗ trống rồi kéo = đổi chỗ như tay nắm ⠿ (bấm thường vẫn là bấm).
+  // Khối có chữ bên trong (cột, nhóm…) thì kéo từ chỗ trống là bôi đen chữ; đổi chỗ bằng tay nắm trên thanh công cụ.
+  const grab = state.selected && type?.kind !== "text" && !flatten([block]).some((b) => b.inline);
   const onPointerDown = useCallback((e: PointerEvent<HTMLElement>) => {
     const t = e.target as HTMLElement;
     if (e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || ui.zoomOut) return;

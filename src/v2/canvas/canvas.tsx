@@ -15,6 +15,7 @@ import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
+import { useTextSelect } from "./text-select";
 import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
 import { clearCells, deleteRow, cellsInRect, selectedCellRect, tableContext } from "../core/tables";
@@ -164,6 +165,7 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   useCanvasEvents(doc, readOnly);
   useMoveAnimation(doc);
   useTableRangeSelect(doc);
+  useTextSelect(doc, readOnly);
   const hasRange = useRangeHighlight(doc);
   useForceOverTheme(doc);
   // Đang sửa trang trong template: gốc = template (class template như website), class nội dung chỉ ở khối "Nội dung bài" bên trong
@@ -188,8 +190,13 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
         const lastEl = last ? doc.querySelector(`[data-ecx-block="${CSS.escape(last.id)}"]`) : null;
         if (lastEl && e.clientY < lastEl.getBoundingClientRect().bottom) return store.clearSelection();
         e.preventDefault();
-        if (last?.type === "paragraph" && !(last.inline ?? []).length) store.focusText(last.id, 0);
-        else store.insert(activeId, null, d.blocks.length, [makeBlock("paragraph")]);
+        // Chỉ khi NHẢ chuột tại chỗ: bấm rồi kéo ngược lên là bôi đen từ cuối bài, không thêm đoạn
+        const from = { x: e.clientX, y: e.clientY };
+        doc.addEventListener("mouseup", (up) => {
+          if (Math.hypot(up.clientX - from.x, up.clientY - from.y) >= 4) return;
+          if (last?.type === "paragraph" && !(last.inline ?? []).length) store.focusText(last.id, 0);
+          else store.insert(activeId, null, d.blocks.length, [makeBlock("paragraph")]);
+        }, { once: true });
       }}>
     {!focus && header}
     <div className={["ecx-canvas-root", rootClass, focus && "is-focus-mode", spotlight && "is-spotlight", ui.zoomOut && "is-zoomed-out", hasRange && "has-text-range"].filter(Boolean).join(" ")} data-ecx-doc={activeId} data-ecx-review={readOnly || undefined} tabIndex={-1}>

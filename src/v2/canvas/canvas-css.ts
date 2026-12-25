@@ -303,6 +303,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .is-zoomed-out .ecx-block.is-selected { outline-width: 4px; }
 
 ::highlight(ecx-range) { background-color: color-mix(in srgb, var(--ecx-ui) 28%, transparent); }
+.ecx-no-native-select *, .ecx-text-selecting * { user-select: none !important; -webkit-user-select: none !important; }
 .has-text-range [data-ecx-rich] { user-select: none; -webkit-user-select: none; caret-color: transparent; }
 .ecx-block.is-in-range { background: color-mix(in srgb, var(--ecx-ui) 14%, transparent); outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, transparent); }
 

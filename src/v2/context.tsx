@@ -39,6 +39,9 @@ export class EditorUi {
   drag: DragState | null = null;
   /** Đang gõ chữ: ẩn thanh công cụ cho khỏi che chữ (rê chuột thì hiện lại). */
   typing = false;
+  /** Đang kéo chuột bôi đen qua nhiều khối: thanh công cụ chờ nhả chuột mới hiện (không che chỗ đang kéo). */
+  selecting = false;
+  setSelecting(v: boolean) { if (this.selecting !== v) { this.selecting = v; this.bump(); } }
   /** Thu nhỏ: cả trang trong tầm nhìn, chỉ chọn / sắp xếp các phần (khối cấp cao nhất). */
   zoomOut = false;
   /** Khung soạn rỗng do CSS theme (gốc / mọi khối 0×0): hiện thông báo + nút tạm tắt. */
