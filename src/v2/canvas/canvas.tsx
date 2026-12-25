@@ -15,6 +15,7 @@ import { copyKitTokens, ensureKitStyles } from "../../kit";
 import { makeBlock, type BNode } from "../core/model";
 import { flatten, topLevelOrdered } from "../core/ops";
 import { useTableRangeSelect } from "./table-select";
+import { RangeHandles } from "./range-handles";
 import { inTextRange, useTextSelect } from "./text-select";
 import { watchScrollMotion } from "./scroll-motion";
 import { useMoveAnimation } from "./move-animation";
@@ -210,6 +211,7 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
     </div>
     <div className="ecx-canvas-fill" aria-hidden="true" />
     <TailOverlay doc={doc} />
+    {!readOnly && <RangeHandles doc={doc} />}
     </div>
   );
 }

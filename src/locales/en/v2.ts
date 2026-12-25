@@ -252,6 +252,8 @@ export const v2 = {
   mergeDown: "Merge with cell below",
   splitCell: "Split cell",
   rangeTools: "Selected text formatting",
+  selectNextText: "Select the next paragraph too",
+  selectOn: "Select more",
   toolbarHint: "Select a block to show its tools here",
   listEmpty: "No blocks yet. Add one with the + button or type / in the canvas.",
   headerRow: "Header row",

@@ -253,6 +253,8 @@ export const v2 = {
   mergeDown: "Gộp với ô bên dưới",
   splitCell: "Tách ô",
   rangeTools: "Định dạng phần đã chọn",
+  selectNextText: "Chọn tiếp đoạn dưới",
+  selectOn: "Chọn tiếp",
   toolbarHint: "Chọn một khối để hiện công cụ của khối ở đây",
   listEmpty: "Chưa có khối nào. Thêm khối bằng nút + hoặc gõ / trong khung soạn.",
   headerRow: "Hàng tiêu đề",

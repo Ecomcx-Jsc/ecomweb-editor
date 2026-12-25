@@ -548,9 +548,8 @@ export class EditorStore {
     this.commit(docId, next, { select: { ids: [], editing: first.id }, caret: { id: first.id, offset: at } });
     return true;
   }
-  /** Shift+mũi tên khi đang chọn qua nhiều khối: kéo đầu dải sang khối chữ kế (xuống: tới cuối khối, lên: tới đầu khối). */
-  extendRange(dir: -1 | 1) {
-    const r = this.state.range;
+  /** Kéo đầu dải sang khối chữ kế (xuống: tới cuối khối, lên: tới đầu khối). `r` = vùng chọn trong một khối làm chỗ bắt đầu. */
+  extendRange(dir: -1 | 1, r: { anchor: TextPoint; head: TextPoint } | null = this.state.range) {
     const loc = r && this.locate(r.head.id);
     if (!r || !loc) return;
     const order = flatten(this.state.docs[loc.docId].blocks).filter((b) => b.inline);
