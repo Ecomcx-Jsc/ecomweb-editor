@@ -95,12 +95,12 @@ function Preview({ nodes, height, render }: { nodes: RichNode[]; height: number;
 }
 
 // ---------------------------------------------------------------------------------------------------- hộp thư viện
-export function PatternLibraryButton({ renderPreview }: { renderPreview: RenderPreview }) {
+export function PatternLibraryButton({ renderPreview, label, className }: { renderPreview: RenderPreview; label?: string; className?: string }) {
   const t = useMsgs("library");
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button className="ecx-lib-open" onClick={() => setOpen(true)} aria-haspopup="dialog"><LayoutTemplate className="ecx-icon" />{t.open}</Button>
+      <Button className={className ?? "ecx-lib-open"} onClick={() => setOpen(true)} aria-haspopup="dialog"><LayoutTemplate className="ecx-icon" />{label ?? t.open}</Button>
       {open && <PatternLibrary renderPreview={renderPreview} onClose={() => setOpen(false)} />}
     </>
   );
