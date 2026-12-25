@@ -139,6 +139,9 @@ function toParent(ctx: EditorContextValue, ev: PointerEvent) {
   return { x: ev.clientX, y: ev.clientY };
 }
 
+/** Chỗ thả cho khối mới tại điểm (toạ độ trang ngoài); null = không đặt được ở đó. */
+export const targetAt = (ctx: EditorContextValue, x: number, y: number, types: string[]) => unlocked(ctx.store, findTarget(ctx, x, y, { ids: [], types }));
+
 function findTarget(ctx: EditorContextValue, x: number, y: number, src: Source): DropTarget | null {
   const { ui, store } = ctx;
   // Thả trên một hàng của Cây khối (trang ngoài): trước / sau khối của hàng đó, leo lên cha nếu chỗ này không nhận
