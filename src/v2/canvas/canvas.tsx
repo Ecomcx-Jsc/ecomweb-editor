@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { forceOverTheme, settled } from "./rendered";
 import { DEFAULT_BREAKPOINTS, FRAME_WIDTH, frameFit } from "./fit";
 import { DocBlocks, TailOverlay } from "./block-list";
+import { useFilesIn } from "./files-in";
 import { BLOCKS_MIME, blocksFromClipboard, pasteIntoTable, serializeBlocks } from "../core/clipboard";
 import { DocScopeProvider, useEditor, useEditorState, useUiTick } from "../context";
 import { usePrefs } from "../prefs";
@@ -164,6 +165,7 @@ function CanvasRoot({ doc, contentClassName, before, header, fluid, after, readO
   useCanvasBlank(doc);
   useHoverPreview(doc);
   useCanvasKeys(doc, readOnly);
+  useFilesIn(doc, readOnly);
   useCanvasEvents(doc, readOnly);
   useMoveAnimation(doc);
   useTableRangeSelect(doc);
@@ -663,6 +665,7 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
       else if (cut) store.remove(nodes.map((n) => n.id));
     };
     const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return; // ô gõ đã dán (vd đường dẫn → video: khối đổi, focus đã rời ô gõ)
       if (typing(doc.activeElement) || !e.clipboardData) return;
       const nodes = blocksFromClipboard(e.clipboardData);
       if (!nodes.length) return;
