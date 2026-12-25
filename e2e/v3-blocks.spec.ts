@@ -206,27 +206,34 @@ test.describe("v3: thao tác thẳng trên khung soạn", () => {
     expect((await find(page, "group")).attrs.style.margin.base).toMatchObject({ bottom: `${Math.round(m.height / (await frameScale(page)) + 20 / (await frameScale(page)))}px` });
   });
 
-  test("khối bố cục đang chọn: nắm chỗ trống kéo xuống cuối bài = đổi chỗ; bấm thường vẫn chỉ chọn", async ({ page }) => {
-    await open(page, "?doc=post");
-    await addGroup(page);
-    await page.evaluate(() => (window as any).__ecx.store.select(["g1"]));
-    await expect.poll(async () => (await frameBox(page, '[data-ecx-block="g1"]')).height).toBeGreaterThanOrEqual(220);
-    // chờ hiệu ứng dời khối (khi chèn nhóm) chạy xong: lúc đang chạy, mép khối lướt qua con trỏ làm hiện nút "+ Thêm section"
-    const lastId = await page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks.at(-1).id);
-    let prev = -1;
-    await expect.poll(async () => { const y = (await frameBox(page, `[data-ecx-block="${lastId}"]`)).y; const same = Math.abs(y - prev) < 0.5; prev = y; return same; }, { intervals: [150] }).toBe(true);
-    const g = await frameBox(page, '[data-ecx-block="g1"]');
-    const x = g.x + g.width / 2, y = g.y + g.height - 60; // dưới đoạn văn, trên vùng đệm dưới
-    await page.mouse.click(x, y);
-    expect((await state(page)).docs.root.blocks[0].id).toBe("g1");
-    const last = await frameBox(page, `[data-ecx-block="${lastId}"]`);
-    await page.mouse.move(x, y); await page.mouse.down();
-    for (let i = 1; i <= 10; i++) await page.mouse.move(x, y + ((last.y + last.height - 4) - y) * i / 10);
-    await page.mouse.up();
-    const ids = (await state(page)).docs.root.blocks.map((b: any) => b.id);
-    expect(ids[0]).not.toBe("g1");
-    expect(ids).toContain("g1");
-  });
+  // Khối có chữ bên trong: kéo từ chỗ trống là bôi đen chữ (đổi chỗ bằng tay nắm); khối không có chữ: kéo = đổi chỗ
+  for (const [name, hasText] of [["có chữ", true], ["không có chữ", false]] as const) {
+    test(`khối đang chọn ${name}: nắm chỗ trống kéo xuống cuối bài ${hasText ? "= bôi đen, khối đứng yên" : "= đổi chỗ"}; bấm thường vẫn chỉ chọn`, async ({ page }) => {
+      await open(page, "?doc=post");
+      if (hasText) await addGroup(page);
+      else await page.evaluate(() => (window as any).__ecx.store.insert("root", null, 0, [{ id: "g1", type: "group", attrs: { style: { minHeight: { base: "220px" } } }, content: [{ id: "g1s", type: "spacer", attrs: {} }] }]));
+      await page.evaluate(() => (window as any).__ecx.store.select(["g1"]));
+      await expect.poll(async () => (await frameBox(page, '[data-ecx-block="g1"]')).height).toBeGreaterThanOrEqual(100);
+      // chờ hiệu ứng dời khối (khi chèn) chạy xong: lúc đang chạy, mép khối lướt qua con trỏ làm hiện nút "+ Thêm section"
+      const lastId = await page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks.at(-1).id);
+      let prev = -1;
+      await expect.poll(async () => { const y = (await frameBox(page, `[data-ecx-block="${lastId}"]`)).y; const same = Math.abs(y - prev) < 0.5; prev = y; return same; }, { intervals: [150] }).toBe(true);
+      const g = await frameBox(page, '[data-ecx-block="g1"]');
+      const x = g.x + g.width / 2, y = g.y + g.height - Math.min(60, g.height / 2);
+      await page.mouse.click(x, y);
+      expect((await state(page)).selection.ids).toEqual(["g1"]);
+      expect((await state(page)).docs.root.blocks[0].id).toBe("g1");
+      const last = await frameBox(page, `[data-ecx-block="${lastId}"]`);
+      await page.mouse.move(x, y); await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(x, y + ((last.y + last.height - 4) - y) * i / 10);
+      await page.mouse.up();
+      const after = await state(page);
+      const ids = after.docs.root.blocks.map((b: any) => b.id);
+      expect(ids).toContain("g1");
+      expect(ids[0] === "g1").toBe(hasText);
+      expect(!!after.range).toBe(hasText);
+    });
+  }
 });
 
 test("bộ cột vừa chèn: chọn bố cục ngay trên khung soạn; biến thể 50 / 50 không hỏi lại", async ({ page }) => {
