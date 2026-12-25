@@ -2,7 +2,7 @@ import { ensurePresets, localBlockPresets } from "./core/block-presets";
 import { numberKeys, rovingKeys } from "./ui/roving";
 import type { RichNode } from "@ecomcx/ecomweb-content";
 import { normalizeContent, CONTENT_VERSION } from "@ecomcx/ecomweb-content";
-import { Command as CommandIcon, ListTree, Monitor, Plus, Redo2, Smartphone, Sparkle, Tablet, Undo2, X, PanelRight, ZoomOut } from "lucide-react";
+import { Check, Command as CommandIcon, ListTree, Monitor, Plus, Redo2, Smartphone, Sparkle, Tablet, Undo2, X, PanelRight, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { coreBlockTypes, registerCoreBlocks } from "./blocks";
 import { registeredPatterns, syncPluginBlocks } from "./blocks/compat";
@@ -36,8 +36,9 @@ import { ListView } from "./ui/list-view";
 import { PatternLibraryButton } from "./ui/pattern-library";
 import { PrefsStore, usePrefs, type PrefsStorage } from "./prefs";
 import { Breadcrumbs, CodeEditor, MoreMenu } from "./ui/options";
+import { isPhone, useKeyboardHeight, usePhone } from "./ui/use-phone";
 import { EditorStore, type DocRecord } from "./core/store";
-import { BlockContextMenu, BlockToolbar, DropIndicator, ToolButton } from "./ui/toolbar";
+import { BlockContextMenu, BlockToolbar, DropIndicator, MenuItem, ToolButton } from "./ui/toolbar";
 import { Button, ensureKitStyles } from "../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
@@ -206,6 +207,8 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
   header?: ReactNode;
   /** Nút thêm của ứng dụng ở cuối thanh trên cùng, trước nút Lưu (lịch sử, đặt lại…). */
   actions?: ReactNode;
+  /** Điện thoại (dưới 768px): nút của ứng dụng nằm ở thanh công cụ dưới (vd trợ lý AI riêng). */
+  mobileActions?: ReactNode;
   /** Mục riêng của ứng dụng trong menu ⋮ Tuỳ chọn. */
   menuExtra?: (close: () => void) => ReactNode;
   /** Vẽ thêm trên nội dung trong khung soạn (ô tiêu đề bài). */
@@ -236,15 +239,15 @@ export interface BlockEditorProps extends Omit<EditorProviderProps, "children"> 
 }
 
 /** Trình soạn đầy đủ: thanh trên cùng, thư viện khối / cây khối, khung soạn, bảng cài đặt. */
-export function BlockEditor({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, chat, ...provider }: BlockEditorProps) {
+export function BlockEditor({ className, onSave, header, actions, mobileActions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice = "desktop", blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, chat, ...provider }: BlockEditorProps) {
   return (
     <EditorProvider {...provider}>
-      <EditorShell className={className} onSave={onSave} header={header} actions={actions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasHeader={canvasHeader} canvasFluid={canvasFluid} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} settingsOpen={settingsOpen} onSettingsOpenChange={onSettingsOpenChange} chat={chat} />
+      <EditorShell className={className} onSave={onSave} header={header} actions={actions} mobileActions={mobileActions} menuExtra={menuExtra} canvasBefore={canvasBefore} canvasHeader={canvasHeader} canvasFluid={canvasFluid} canvasOverride={canvasOverride} canvasStylePreview={canvasStylePreview} defaultDevice={defaultDevice} blockStyles={blockStyles} saveHandle={saveHandle} onDirtyChange={onDirtyChange} settingsOpen={settingsOpen} onSettingsOpenChange={onSettingsOpenChange} chat={chat} />
     </EditorProvider>
   );
 }
 
-function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, chat }: Pick<BlockEditorProps, "chat" | "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "menuExtra" | "canvasBefore" | "canvasHeader" | "canvasFluid" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
+function EditorShell({ className, onSave, header, actions, mobileActions, menuExtra, canvasBefore, canvasHeader, canvasFluid, canvasOverride, canvasStylePreview, defaultDevice, blockStyles, saveHandle, onDirtyChange, settingsOpen, onSettingsOpenChange, chat }: Pick<BlockEditorProps, "chat" | "settingsOpen" | "onSettingsOpenChange" | "saveHandle" | "onDirtyChange" | "className" | "onSave" | "header" | "actions" | "mobileActions" | "menuExtra" | "canvasBefore" | "canvasHeader" | "canvasFluid" | "canvasOverride" | "canvasStylePreview" | "defaultDevice" | "blockStyles">) {
   const ctx = useEditor();
   const previewRender = (value: { version: number; blocks: unknown[] }) => renderPreviewCanvas(ctx, value);
   ctx.ui.renderPreview = previewRender;
@@ -255,7 +258,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
   const [left, setLeft] = useState<"inserter" | "list" | null>(() => (ctx.prefs.get().showListView ? "list" : null));
   useEffect(() => { ctx.ui.browseAll = () => setLeft("inserter"); return () => { ctx.ui.browseAll = null; }; }, [ctx.ui]);
   // Điện thoại: bảng bên phải mở đè lên canvas nên mặc định đóng (mở bằng nút ở thanh trên)
-  const [ownRight, setOwnRight] = useState(() => typeof window === "undefined" || window.innerWidth > 640);
+  const [ownRight, setOwnRight] = useState(() => typeof window === "undefined" || !isPhone());
   // Trợ lý AI và bảng cài đặt dùng chung một chỗ: mở cái này thì cái kia nhường
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSlot, setChatSlot] = useState<HTMLElement | null>(null);
@@ -319,9 +322,50 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
   useEffect(() => { if (dirty && saving === "saved") setSaving("idle"); }, [dirty, saving]);
 
   const dirtyDocs = store.dirtyDocs();
+  // Điện thoại: một hàng trên (quay lại, hoàn tác, xem, lưu, thêm) + hàng công cụ dưới; phần còn lại vào menu ⋮
+  const phone = usePhone();
+  const keyboard = useKeyboardHeight(phone);
+  useEffect(() => {
+    if (!keyboard) return;
+    const frame = requestAnimationFrame(() => document.activeElement?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [keyboard]);
+  const hasFrame = useEditorState((s) => !!s.docs.frame);
+  const frameOn = useEditorState((s) => s.frameId === "frame");
+  const ui = ctx.ui;
+  // Hai bảng đều phủ lên khung soạn: mở cái này thì đóng cái kia
+  const toggleLeft = (tab: "inserter" | "list") => { if (left !== tab) { setRight(false); setChatOpen(false); } setLeft(left === tab ? null : tab); };
+  const openPalette = `${labels.commandPalette} (${/Mac|iPhone|iPad/.test(typeof navigator === "undefined" ? "" : navigator.platform) ? "⌘⇧P" : "Ctrl+Shift+P"})`;
+  const saveGroup = (onSave || ctx.host.documents?.save) && (
+    <div data-ecx-region="save" role="group" aria-label={labels.save} tabIndex={-1}><Button variant="primary" className="ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
+      {saving === "saving" ? labels.saving : dirty ? `${labels.save}${dirtyDocs.length > 1 ? ` (${dirtyDocs.length})` : ""}` : labels.saved}
+    </Button></div>
+  );
+  const phoneMenu = (close: () => void) => (
+    <>
+      {!p.distractionFree && <MenuItem icon={CommandIcon} label={labels.commandPalette} onClick={() => { close(); setPalette(true); }} />}
+      {hasFrame && <MenuItem icon={frameOn ? Check : undefined} label={labels.showTemplate} onClick={() => { close(); store.setFrame(frameOn ? null : "frame"); }} />}
+      {p.mode === "visual" && <MenuItem icon={ZoomOut} label={labels.zoomOut} onClick={() => { close(); ui.setZoomOut(!ui.zoomOut); }} />}
+      {([["desktop", Monitor, labels.deviceDesktop], ["tablet", Tablet, labels.deviceTablet], ["mobile", Smartphone, labels.deviceMobile]] as const).map(([d, icon, text]) =>
+        <MenuItem key={d} icon={icon} label={text} onClick={() => { close(); ui.setDevice(d); }} />)}
+      {menuExtra?.(close)}
+    </>
+  );
   return (
-    <div ref={(el) => { if (el) ensureKitStyles(el.ownerDocument); }} className={cx("ecx-editor", className, p.fullscreen && "is-fullscreen", p.distractionFree && "is-distraction-free", p.showIconLabels && "show-labels")}>
-      <div className="ecx-topbar" data-ecx-region="toolbar" tabIndex={-1} role="toolbar" aria-label={labels.editor}>
+    <div ref={(el) => { if (el) ensureKitStyles(el.ownerDocument); }} className={cx("ecx-editor", className, p.fullscreen && "is-fullscreen", p.distractionFree && "is-distraction-free", p.showIconLabels && "show-labels")} style={keyboard ? { maxHeight: keyboard } : undefined}>
+      <div className={cx("ecx-topbar", phone && "ecx-topbar--compact")} data-ecx-region="toolbar" tabIndex={-1} role="toolbar" aria-label={labels.editor}>
+        {phone ? <>
+          <div className="ecx-topbar-start">
+            {header}
+            <ToolButton label={labels.undo} disabled={!store.canUndo} onClick={() => store.undo()}><Undo2 className="ecx-icon" /></ToolButton>
+            <ToolButton label={labels.redo} disabled={!store.canRedo} onClick={() => store.redo()}><Redo2 className="ecx-icon" /></ToolButton>
+          </div>
+          <div className="ecx-topbar-end">
+            {actions}
+            {saveGroup}
+            <MoreMenu extra={phoneMenu} />
+          </div>
+        </> : <>
         <div className="ecx-topbar-start">
           {header}
           {!p.distractionFree && <ToolButton label={labels.addBlock} active={left === "inserter"} className="ecx-tool-primary" onClick={() => setLeft(left === "inserter" ? null : "inserter")}>{left === "inserter" ? <X className="ecx-icon" /> : <Plus className="ecx-icon" />}</ToolButton>}
@@ -339,12 +383,9 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
           {chat?.port && !p.distractionFree && <ToolButton label={chatText("aiChat.title", undefined, labels.lang)} active={chatOpen} aria-expanded={chatOpen} data-ai-menu onClick={() => setChatOpen(!chatOpen)}><Sparkle className="ecx-icon" /></ToolButton>}
           {actions}
           <MoreMenu extra={menuExtra} />
-          {(onSave || ctx.host.documents?.save) && (
-            <div data-ecx-region="save" role="group" aria-label={labels.save} tabIndex={-1}><Button variant="primary" className="ecx-save" disabled={!dirty || saving === "saving"} onClick={() => void save()} title={dirtyDocs.map((d) => d.title ?? d.id).join(", ")}>
-              {saving === "saving" ? labels.saving : dirty ? `${labels.save}${dirtyDocs.length > 1 ? ` (${dirtyDocs.length})` : ""}` : labels.saved}
-            </Button></div>
-          )}
+          {saveGroup}
         </div>
+        </>}
       </div>
       <CommandPalette open={palette} onClose={() => setPalette(false)} actions={{
         save: () => void saveRef.current(), toggleList: () => setLeft((l) => (l === "list" ? null : "list")), toggleSettings: () => setRight((r) => !r),
@@ -353,7 +394,7 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
       {error && <div className="ecx-notice is-error" role="alert">{error}</div>}
       {p.fixedToolbar && p.mode === "visual" && <div className="ecx-fixed-toolbar"><BlockToolbar placement="fixed" /></div>}
       <div className="ecx-body">
-        {left && !p.distractionFree && <aside className="ecx-left" data-ecx-region="list" tabIndex={-1} aria-label={left === "list" ? labels.listView : labels.addBlock}>{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (window.innerWidth <= 640) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
+        {left && !p.distractionFree && <aside className="ecx-left" data-ecx-region="list" tabIndex={-1} aria-label={left === "list" ? labels.listView : labels.addBlock}>{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (isPhone()) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
         <main className="ecx-main" data-ecx-region="canvas" tabIndex={-1} aria-label={labels.canvas}>{canvasOverride ?? (p.mode === "code" ? <CodeEditor header={canvasHeader} /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
         {right && !p.distractionFree && <aside className="ecx-right" data-ecx-region="settings" tabIndex={-1} aria-label={labels.settings} onKeyDown={(e) => { rovingKeys(e); numberKeys(e); }}><Inspector blockStyles={blockStyles} />{chat?.port && <div ref={setReviewSlot} className="ecx-right-foot" />}</aside>}
         {chatShown && <aside ref={setChatSlot} className="ecx-right ecx-right--chat" data-ecx-region="settings" data-ecx-ai-cover="" tabIndex={-1} />}
@@ -365,7 +406,15 @@ function EditorShell({ className, onSave, header, actions, menuExtra, canvasBefo
             return () => { after?.(); if (wasOpen) setChatOpen(true); };
           }} />}
       </div>
-      {p.showBreadcrumbs && !p.distractionFree && p.mode === "visual" && <Breadcrumbs />}
+      {p.showBreadcrumbs && !keyboard && !p.distractionFree && p.mode === "visual" && <Breadcrumbs />}
+      {phone && !p.distractionFree && <div className="ecx-mobile-bar" data-mobile-bar hidden={!!keyboard} role="toolbar" aria-label={labels.tools}>
+        {p.mode === "visual" && <PatternLibraryButton renderPreview={previewRender} label={labels.barPatterns} className="ecx-mobile-item" />}
+        <ToolButton label={labels.addBlock} active={left === "inserter"} className="ecx-mobile-item" onClick={() => toggleLeft("inserter")}><Plus className="ecx-icon" /></ToolButton>
+        <ToolButton label={labels.barOutline} active={left === "list"} className="ecx-mobile-item" onClick={() => toggleLeft("list")}><ListTree className="ecx-icon" /></ToolButton>
+        {mobileActions}
+        {chat?.port && <ToolButton label={labels.barAi} active={chatOpen} aria-expanded={chatOpen} data-ai-menu className="ecx-mobile-item" onClick={() => { setLeft(null); setChatOpen(!chatOpen); }}><Sparkle className="ecx-icon" /></ToolButton>}
+        <ToolButton label={labels.barSettings} active={right} className="ecx-mobile-item" onClick={() => { setLeft(null); setRight(!right); }}><PanelRight className="ecx-icon" /></ToolButton>
+      </div>}
       <EditorOverlays />
     </div>
   );

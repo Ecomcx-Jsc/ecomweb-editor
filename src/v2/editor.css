@@ -77,6 +77,20 @@
   .ecx-topbar-end { position: sticky; right: 0; background: var(--ecx-ed-panel); padding-left: 6px; }
 }
 
+/* Điện thoại (dưới 768px): một hàng trên, một hàng công cụ dưới gần ngón cái */
+.ecx-mobile-bar { display: flex; align-items: stretch; gap: 2px; flex: none; padding: 2px 4px max(2px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ecx-ed-line); background: var(--ecx-ed-panel); }
+.ecx-mobile-bar[hidden] { display: none; }
+.ecx-editor .ecx-mobile-bar .ecx-mobile-item { display: flex; flex: 1 1 0; min-width: 0; height: 48px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 2px; border: 0; background: transparent; box-shadow: none; font-size: 11px; white-space: nowrap; }
+.ecx-editor .ecx-mobile-bar .ecx-mobile-item.is-active { background: var(--ecx-ed-subtle); }
+.ecx-editor .ecx-mobile-bar .ecx-tool-label { display: inline; font-size: 11px; }
+@media (max-width: 767.98px) {
+  .ecx-topbar.ecx-topbar--compact { gap: 2px; padding: 0 4px; overflow: visible; }
+  .ecx-topbar--compact .ecx-topbar-start { flex: 1 1 auto; }
+  .ecx-topbar--compact .ecx-topbar-end { position: static; flex: none; margin-left: auto; padding-left: 0; }
+  .ecx-editor .ecx-topbar--compact button { min-width: 40px; min-height: 40px; }
+  .ecx-fixed-toolbar:not(:has(button)) { display: none; }
+}
+
 /* Nút */
 .ecx-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 8px; border: 0; border-radius: 6px;
   background: transparent; color: var(--ecx-ed-muted); cursor: pointer; font: inherit; font-weight: 500; transition: background-color .12s ease, color .12s ease; }
