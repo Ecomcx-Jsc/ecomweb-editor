@@ -737,11 +737,13 @@ function useForceOverTheme(doc: Document) {
  */
 function useRangeHighlight(doc: Document): boolean {
   const { store, ui } = useEditor();
+  const tick = useUiTick();
   const state = useEditorState(s => s);
   const range = state.range;
   useLayoutEffect(() => {
     const win = doc.defaultView as (Window & { Highlight?: new (...r: Range[]) => unknown; CSS: { highlights?: Map<string, unknown> } }) | null;
     const marked: HTMLElement[] = [];
+    const overlay: HTMLElement[] = [];
     const info = range ? store.rangeInfo() : null;
     const selected = store.selectedText();
     const highlights = win?.CSS?.highlights;
@@ -758,16 +760,34 @@ function useRangeHighlight(doc: Document): boolean {
       } catch { return []; }
     });
     if (ranges.length && win?.Highlight) highlights?.set("ecx-range", new win.Highlight(...ranges));
-    const fallback = ranges.length ? [] : selected.map(part => part.id);
-    for (const id of [...fallback, ...(info?.whole ?? [])]) {
+    // Trình duyệt chưa có Highlight (Firefox cũ): vẽ lớp tô theo từng dòng chữ đã chọn, không tô cả khối
+    if (range && !(highlights && win?.Highlight)) for (const part of selected) {
+      const view = richViews.get(part.id);
+      if (!view) continue;
+      const r = doc.createRange();
+      const start = view.domAtPos(Math.min(part.from, view.state.doc.content.size)), end = view.domAtPos(Math.min(part.to, view.state.doc.content.size));
+      r.setStart(start.node, start.offset);
+      r.setEnd(end.node, end.offset);
+      for (const box of r.getClientRects()) {
+        const el = doc.createElement("div");
+        el.className = "ecx-range-rect";
+        el.style.cssText = `left:${box.left + doc.defaultView!.scrollX}px;top:${box.top + doc.defaultView!.scrollY}px;width:${box.width}px;height:${box.height}px`;
+        doc.documentElement.appendChild(el);
+        overlay.push(el);
+      }
+    }
+    // Khối nằm trọn giữa vùng chọn mà không có chữ (ảnh, khoảng cách…) thì đóng khung; khối chữ đã được tô chữ
+    const bare = (info?.whole ?? []).flatMap((id) => { const b = store.block(id); return b ? flatten([b]) : []; }).filter((b) => !b.inline && !b.content?.length);
+    for (const { id } of bare) {
       const el = ui.blockEl(id);
       if (el) { el.classList.add("is-in-range"); marked.push(el); }
     }
     return () => {
       win?.CSS?.highlights?.delete("ecx-range");
       for (const el of marked) el.classList.remove("is-in-range");
+      for (const el of overlay) el.remove();
     };
-  }, [state, range, doc, store, ui]);
+  }, [state, range, doc, store, ui, tick]);
   return !!range;
 }
 

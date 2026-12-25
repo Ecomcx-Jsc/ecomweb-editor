@@ -4,6 +4,7 @@ import type { RichNode } from "@ecomcx/ecomweb-content";
 import { inlineText, makeBlock, type BNode } from "../src/v2/core/model";
 import { flatten } from "../src/v2/core/ops";
 import { EditorStore } from "../src/v2/core/store";
+import { editorSelection } from "../src/v2/ai/chat/ops";
 
 // Định dạng / đổi khối trên vùng chữ bôi đen qua nhiều khối (ca B)
 const P = (text: string, attrs = {}) => makeBlock("paragraph", attrs, text);
@@ -103,4 +104,10 @@ test("cùng khối: chọn ngược chiều vẫn lấy đúng đoạn chữ", (
   const [a] = root(s);
   s.selectText({ id: a.id, offset: 7 }, { id: a.id, offset: 4 });
   assert.deepEqual(s.selectedText(), [{ id: a.id, from: 4, to: 7, text: "hai" }]);
+});
+
+test("B11 AI nhận đúng phần chữ đã chọn ở mọi khối", () => {
+  const s = three();
+  const got = editorSelection({ store: s } as never, "root");
+  assert.deepEqual(got.text.map((p) => p.text), ["hai", "Ba bốn", "Năm"]);
 });

@@ -302,9 +302,10 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .is-zoomed-out .ecx-appender, .is-zoomed-out .ecx-default-appender, .is-zoomed-out .ecx-image-handle, .is-zoomed-out .ecx-col-handles { display: none !important; }
 .is-zoomed-out .ecx-block.is-selected { outline-width: 4px; }
 
-::highlight(ecx-range) { background-color: color-mix(in srgb, var(--ecx-ui) 28%, transparent); }
+::highlight(ecx-range) { background-color: color-mix(in srgb, var(--ecx-ui) 50%, transparent); }
 .ecx-no-native-select *, .ecx-text-selecting * { user-select: none !important; -webkit-user-select: none !important; }
 .has-text-range [data-ecx-rich] { user-select: none; -webkit-user-select: none; caret-color: transparent; }
+.ecx-range-rect { position: absolute; pointer-events: none; z-index: 5; background: color-mix(in srgb, var(--ecx-ui) 40%, transparent); }
 .ecx-block.is-in-range { background: color-mix(in srgb, var(--ecx-ui) 14%, transparent); outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, transparent); }
 
 .ecx-post.is-active { outline: 1px dashed color-mix(in srgb, var(--ecx-ui) 55%, transparent); outline-offset: 6px; }
