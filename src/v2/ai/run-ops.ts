@@ -239,7 +239,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     const attrs = cleanAttrs(spec.type, spec.attrs ?? {}, localWarnings);
     warnings.push(...localWarnings.map((warning) => path === spec.type ? warning : `${path}: ${warning}`));
     let node = registry.create(spec.type, attrs);
-    node = { ...node, attrs: { ...node.attrs, ...attrs } };
+    node = { ...node, attrs: { ...node.attrs, ...attrs, ...(isObj(attrs.style) && isObj(node.attrs.style) ? { style: { ...node.attrs.style, ...attrs.style } } : {}) } };
     const kind = kindOf(spec.type);
     if (kind === "text" && typeof spec.text === "string") node = { ...node, inline: inlineOf(spec.text) };
     if (spec.text !== undefined && (kind !== "text" || typeof spec.text !== "string")) err(`${path}.text: khối này không nhận chữ trực tiếp`);
@@ -274,6 +274,15 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     const out: Record<string, unknown> = {};
     if (!isObj(input)) return out;
     for (const [k, v] of Object.entries(input)) {
+      // Kiểu dáng viết gộp ({padding, layout, color…}): từng nhóm được làm sạch; nhóm không đọc được thì thử như ô rời rồi mới báo
+      if (k === "style" && isObj(v) && registry.get(type)?.supports?.style !== false) {
+        const clean = normalizeStyle(v as never) as Record<string, unknown> | undefined;
+        for (const [group, value] of Object.entries(v)) {
+          if (clean?.[group] !== undefined) out.style = { ...(isObj(out.style) ? out.style : isObj(priorStyle) ? priorStyle : {}), [group]: clean[group] };
+          else if (!styleAttr(type, group, value, out, priorStyle)) warnings.push(`${type}.style.${group}: giá trị không hợp lệ`);
+        }
+        continue;
+      }
       if (k === "style" || k === "bindings" || k === "lock" || k === "templateLock") { warnings.push(`${type}.${k}: dùng op riêng`); continue; }
       const spec = specs?.[k];
       if (!spec) {
