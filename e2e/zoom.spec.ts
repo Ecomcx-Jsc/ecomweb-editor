@@ -55,12 +55,14 @@ test.describe("thu nhỏ", () => {
     await page.waitForTimeout(400);
     const k0 = await frameScale(page);
     await zoomBtn(page).click();
+    await expect.poll(async () => Math.abs((await frameScale(page)) - 0.5 * k0)).toBeLessThan(0.005); // khung trượt về cỡ nhỏ xong mới bấm
     await c.locator("[data-ecx-rich]", { hasText: "Cột trái" }).dblclick();
     await expect(zoomBtn(page)).toHaveAttribute("aria-pressed", "false");
     const root = (await state(page)).docs.root.blocks;
     expect(await selected(page)).toEqual([root[4].id]);
     await expect.poll(async () => Math.abs((await frameScale(page)) - k0)).toBeLessThan(0.005);
     await zoomBtn(page).click();
+    await expect.poll(async () => Math.abs((await frameScale(page)) - 0.5 * k0)).toBeLessThan(0.005);
     await c.locator("[data-ecx-rich]", { hasText: "Chào mừng tới website" }).click();
     await page.keyboard.press("Enter");
     await expect(zoomBtn(page)).toHaveAttribute("aria-pressed", "false");
