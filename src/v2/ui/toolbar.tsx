@@ -1,7 +1,7 @@
 import { WIDE_BLOCKS, CONTENT_VERSION, TEXT_SIZES, TEXT_TRANSFORMS } from "@ecomcx/ecomweb-content";
 import { addColumn, addRow, canMerge, canSplit, clearCells, deleteColumn, deleteRow, hasHeaderRow, mergeCells, mergeRange, selectCells, selectedCellRect, splitCell, tableContext, toggleHeaderRow } from "../core/tables";
 import { AiTools } from "./ai";
-import { TextSelect, Rows3, Columns3, Table2, Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, PanelLeft, PanelRight, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading } from "lucide-react";
+import { TextSelect, Rows3, Columns3, Table2, Image as ImageIcon, Trash2 as TrashIcon, Eraser, TableCellsMerge, StickyNote, Keyboard, MoveHorizontal, Maximize2, PanelLeft, PanelRight, RectangleHorizontal, AlignCenter, AlignLeft, AlignRight, ArrowUpLeft, Bold, ChevronDown, ChevronUp, Code, Copy, CopyPlus, GripVertical, IndentDecrease, IndentIncrease, Italic, Link2, Link2Off, MoreVertical, PanelTop, Strikethrough, Trash2, Underline, Ungroup, Group as GroupIcon, Blocks, ArrowUpToLine, ArrowDownToLine, Shapes, Lock, Subscript, Superscript, Highlighter, Baseline, Type, CaseSensitive, RemoveFormatting, Paintbrush, ClipboardPaste, Scissors, PenLine, Eye, EyeOff, ArrowLeftToLine, ArrowRightToLine, TableCellsSplit, Heading, MessageSquarePlus } from "lucide-react";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import type { LinkHit } from "../core/host";
 /** Khối → nội dung lưu (ContentDoc). */
 const contentFromBlocks = (blocks: BNode[]) => ({ version: CONTENT_VERSION, blocks: [{ type: "richtext", data: docFromBlocks(blocks) }] });
 import { useEditor, useEditorState, useUiTick } from "../context";
+import { useMsgs } from "../i18n";
 import { usePrefs } from "../prefs";
 import { startDrag } from "../canvas/dnd";
 import { docFromBlocks, makeBlock, type BNode } from "../core/model";
@@ -306,6 +307,7 @@ export function BlockToolbar({ placement = "floating" }: { placement?: "floating
             </Dropdown>
           </div>
         )}
+        {nodes.length === 1 && <NoteButton />}
         <div className="ecx-tool-group">
           <Dropdown label={labels.more} trigger={<MoreVertical className="ecx-icon" />}>
             {(close) => <BlockMenuItems ids={ids} close={close} onDialog={setDialog} />}
@@ -539,6 +541,15 @@ function MarkTools({ target, onLink }: { target: MarkTarget; onLink(): void }) {
   );
 }
 
+function NoteButton() {
+  const { store, ui } = useEditor();
+  const t = useMsgs("notes");
+  const root = store.getState().rootId, at = store.getState().range?.anchor.id ?? store.currentIds[0];
+  // Chỉ phần nội dung của bài: đầu trang, chân trang, mẫu dùng chung không thuộc riêng bài này
+  if (!ui.addNote || !at || store.locate(at)?.docId !== root) return null;
+  return <div className="ecx-tool-group"><ToolButton label={`${t.add} (${isMac ? "⌘⌥" : "Ctrl+Alt+"}M)`} className="ecx-tool-wide" onClick={() => ui.addNote?.()}><MessageSquarePlus className="ecx-icon" /><span className="ecx-tool-text">{t.add}</span></ToolButton></div>;
+}
+
 /** Đưa bàn phím về khung soạn (phím của vùng bôi đen / khối đang chọn do khung soạn xử lý). */
 function focusCanvas(ui: { canvasDoc: Document | null }) {
   const root = ui.canvasDoc?.querySelector<HTMLElement>(".ecx-canvas-root");
@@ -613,6 +624,7 @@ function RangeToolbar({ fixed, rect, link, setLink }: { fixed: boolean; rect: DO
           </div>
         )}
         {store.formatTargets().length > 0 && <MarkTools target={storeMarks(store, () => focusCanvas(ui))} onLink={() => setLink("range")} />}
+        <NoteButton />
         <div className="ecx-tool-group">
           <Dropdown label={labels.more} trigger={<MoreVertical className="ecx-icon" />}>
             {(close) => <RangeMenuItems close={close} />}

@@ -25,7 +25,8 @@ import { placeholders } from "./placeholders";
 import { library } from "./library";
 import { palette } from "./palette";
 import { find } from "./find";
+import { notes } from "./notes";
 import { patternOverrides } from "./pattern-overrides";
 
 /** Tiếng Anh: đủ khoá như vi/ (thiếu khoá là lỗi biên dịch) và là ngôn ngữ dự phòng của mọi ngôn ngữ khác. */
-export const en: typeof vi = { aiChat, aiReview, patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette, find };
+export const en: typeof vi = { aiChat, aiReview, patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette, find, notes };

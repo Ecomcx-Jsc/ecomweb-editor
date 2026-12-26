@@ -24,6 +24,7 @@ export const shortcuts = {
   heading: "Tiêu đề cấp 1 đến 6 / đoạn văn",
   align: "Căn trái / giữa / phải",
   autoLink: "Gõ địa chỉ web hoặc email: tự thành liên kết",
+  addNote: "Góp ý vào chỗ đang chọn",
   siteLink: "Chèn liên kết tới trang, bài viết trong website",
   dragText: "Kéo chữ đang bôi đen để chuyển chỗ; giữ phím này để nhân bản",
 };
