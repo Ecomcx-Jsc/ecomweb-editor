@@ -148,6 +148,11 @@ const host: EditorHost = {
     },
 
   } } : {}),
+  // ?links=1: tìm trang / bài viết của website
+  ...(params.get("links") ? { async searchLinks() {
+    await new Promise((r) => setTimeout(r, 60));
+    return [{ title: "Giới thiệu", url: "/gioi-thieu", type: "Trang" }, { title: "Liên hệ", url: "/lien-he", type: "Trang" }, { title: "Bảng giá 2026", url: "/bang-gia", type: "Bài viết" }];
+  } } : {}),
   // ?media=1: thư viện media giả lập (chọn / tải lên trả về ảnh mẫu)
   ...(params.get("media") ? { media: {
     async pick() { return [{ id: 7, url: `${location.origin}/sample.svg`, alt: "Ảnh thư viện", fileName: "sample.svg", mimeType: "image/svg+xml", width: 400, height: 200, webpUrl: `${location.origin}/sample.svg?f=webp`, sizes: { medium: { url: `${location.origin}/sample.svg?w=200`, width: 200, height: 100, webpUrl: `${location.origin}/sample.svg?w=200&f=webp` } } }]; },

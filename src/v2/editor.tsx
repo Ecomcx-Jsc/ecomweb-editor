@@ -17,6 +17,7 @@ import { InserterPanel, InserterPopover } from "./ui/inserter";
 import { EditorShortcuts } from "./ui/editor-shortcuts";
 import { CommandPalette } from "./ui/command-palette";
 import { FindReplace } from "./ui/find-bar";
+import { LinkSuggest } from "./ui/link-suggest";
 import { SectionAdder } from "./ui/section-adder";
 import { AiWrite } from "./ui/ai";
 import { AiReview } from "./ai/review-ui";
@@ -497,6 +498,7 @@ export function EditorOverlays() {
       <LiveRegion />
       <EditorShortcuts />
       <FindReplace />
+      <LinkSuggest />
     </>
   );
 }
