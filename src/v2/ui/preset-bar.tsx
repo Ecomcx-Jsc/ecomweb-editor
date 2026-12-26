@@ -1,5 +1,5 @@
 import { Check, ChevronDown, RotateCcw, Save, Star, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { blockControls } from "../../shared/panel-store";
 import { applyStyle, ensurePresets, localBlockPresets, onPresetsChange, pickStyle, presetsSnapshot, sameStyle, setPresets, styleKeys, type BlockPresetMap } from "../core/block-presets";
 import type { BNode } from "../core/model";
@@ -13,7 +13,7 @@ import { Button, TextInput } from "../../kit";
  * lưu kiểu hiện tại thành kiểu mới, đặt làm mặc định khi chèn khối mới, về mặc định. Chỉ đụng thuộc tính kiểu — nội dung giữ nguyên.
  */
 export function PresetBar({ block, setAttrs }: { block: BNode; setAttrs(a: Record<string, unknown>): void }) {
-  const { host } = useEditor();
+  const { host, registry } = useEditor();
   const t = useMsgs("presets");
   const map = useSyncExternalStore(onPresetsChange, presetsSnapshot, presetsSnapshot);
   const store = host.blockPresets ?? localBlockPresets;
@@ -32,9 +32,11 @@ export function PresetBar({ block, setAttrs }: { block: BNode; setAttrs(a: Recor
   const cur = pickStyle(block.attrs, keys);
   const entry = map?.[block.type] ?? {};
   const presets = entry.presets ?? [];
-  const def = entry.default ?? {};
+  // Chưa lưu mặc định riêng: mặc định = dáng của khối lúc vừa chèn (Hộp thông tin có nền, bo góc…), không phải khối trơ trụi
+  const born = useMemo(() => pickStyle(registry.create(block.type).attrs, keys), [registry, block.type]); // eslint-disable-line react-hooks/exhaustive-deps
+  const def = entry.default ?? born;
   const match = presets.find((p) => sameStyle(cur, pickStyle(p.attrs, keys)));
-  const isDefault = !match && sameStyle(cur, pickStyle(def, keys));
+  const isDefault = !match && (sameStyle(cur, pickStyle(def, keys)) || (!entry.default && sameStyle(cur, {})));
   const label = match ? match.name : t.default;
   const edited = !match && !isDefault;
   const canSave = !!store.save;

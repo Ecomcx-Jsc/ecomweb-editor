@@ -474,6 +474,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-state-tabs { border: 0; padding: 3px; background: var(--ecx-ed-subtle); }
 .ecx-state-tabs .ecx-seg-btn { color: var(--ecx-ed-muted); }
 .ecx-state-tabs .ecx-seg-btn.is-active { background: var(--ecx-ed-panel); color: var(--ecx-ed-accent); box-shadow: 0 1px 2px rgb(14 40 58 / .12); }
+/* Từ 6 lựa chọn: chữ giữ nguyên một dòng, thiếu chỗ thì xuống hàng — không bẻ đôi chữ, không dính nhau */
+.ecx-seg:has(> :nth-child(6)) { flex-wrap: wrap; }
+.ecx-seg:has(> :nth-child(6)) > .ecx-seg-btn { flex: 1 0 auto; white-space: nowrap; }
 .ecx-seg.is-text { display: flex; flex-wrap: wrap; width: 100%; }
 .ecx-seg.is-text .ecx-seg-btn { flex: 1 1 auto; font: 500 12.5px var(--ecx-ed-font); white-space: nowrap; }
 .ecx-css-input { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
@@ -622,7 +625,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-preset-row { display: flex; gap: 6px; }
 .ecx-preset-btn { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-fg); font: inherit; cursor: pointer; transition: border-color .05s linear; }
 .ecx-preset-btn:hover, .ecx-preset-btn.is-open { border-color: var(--ecx-ed-accent); }
-.ecx-preset-edited { font-style: normal; color: #b3402f; }
+.ecx-preset-edited { font-style: normal; color: var(--ecx-ed-muted); }
 .ecx-preset-reset { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--ecx-ed-line); border-radius: 8px; background: var(--ecx-ed-panel); color: var(--ecx-ed-muted); cursor: pointer; }
 .ecx-preset-reset:disabled { opacity: .4; cursor: default; }
 .ecx-preset-menu { position: absolute; z-index: 25; top: calc(100% + 6px); left: 0; right: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--ecx-ed-line); border-radius: 10px; background: var(--ecx-ed-panel); box-shadow: var(--ecx-ed-shadow); animation: ecx-pop .1s linear; }

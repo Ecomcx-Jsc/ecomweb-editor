@@ -1,3 +1,4 @@
+import { scrollerOf } from "../canvas/text-select";
 import { BlockPreviewCard } from "./block-live-preview";
 import { slideTabs } from "./sliding-tabs";
 import { freshWithDefaults } from "../core/block-presets";
@@ -131,10 +132,26 @@ function afterInsert(ctx: ReturnType<typeof useEditor>, node: BNode, variation =
   if (SELECT_SELF.has(node.type)) {
     ctx.ui.selectSelf.add(node.id);
     // Đang chờ chọn bố cục thì ô chọn giữ focus; chọn / bỏ qua xong mới chọn nguyên khối (resolvePick → focusFirstField)
-    if (!ctx.ui.pickIds.has(node.id)) setTimeout(() => ctx.store.select([node.id]), 70);
+    setTimeout(() => ctx.store.select([node.id]), ctx.ui.pickIds.has(node.id) ? 0 : 70);
   }
   else ctx.ui.focusFirstField(node.id);
   ctx.ui.markInsertAnchor(node.id);
+  setTimeout(() => {
+    // Chữ bên trong chưa hiện (Ảnh bìa đang chờ ảnh): chọn chính khối để bảng phải hiện đúng cài đặt của nó
+    const cur = ctx.store.currentIds[0];
+    if (cur && cur !== node.id && !ctx.ui.blockEl(cur) && ctx.store.locate(cur)?.ancestors.includes(node.id)) ctx.store.select([node.id]);
+    showInserted(ctx.ui.blockEl(node.id));
+  }, 150);
+}
+/** Khối vừa chèn nằm khuất (một phần hay cả khối): cuộn cho thấy. Bỏ vệt bôi đen còn lại ở khối cũ. */
+function showInserted(el: HTMLElement | null) {
+  if (!el) return;
+  const doc = el.ownerDocument, sel = doc.getSelection();
+  if (sel && !sel.isCollapsed && sel.anchorNode && !el.contains(sel.anchorNode)) sel.removeAllRanges();
+  const r = el.getBoundingClientRect(), view = scrollerOf(doc), room = view.bottom - view.top;
+  if (r.top >= view.top && r.bottom <= view.bottom) return;
+  if (r.height >= room && r.top >= view.top && r.top < view.top + room / 3) return;
+  el.scrollIntoView({ block: r.height < room - 60 ? "center" : "start", behavior: "instant" });
 }
 /** Khối chứa nhiều khối con: chèn xong chọn chính khối. Khối kiểu mục (Nhóm nút, Đánh giá, Danh sách biểu tượng, Biểu mẫu) vẫn vào mục đầu để gõ ngay. */
 const SELECT_SELF = new Set(["tabs", "accordion", "popup", "carousel", "table"]); // Nhóm và Ảnh bìa không: chèn xong gõ chữ ngay vào ô đầu là hành vi có chủ đích (e2e layout/lock/compose)
@@ -146,19 +163,16 @@ const firstTextId = (b: BNode): string | null => (b.inline ? b.id : (b.content ?
 
 /**
  * Cấp để chèn khối mới quanh khối đang chọn: trước hết cùng cấp (anh em), nếu cha của nó không nhận khối nào (mục danh sách chỉ nằm trong Danh sách,
- * cột chỉ nằm trong Cột…) thì leo lên cấp trên — chèn ngay sau khối chứa. Trước đây ở những chỗ đó bảng chỉ hiện "Không tìm thấy khối".
+ * cột chỉ nằm trong Cột, Biểu mẫu chỉ nhận ô nhập…) thì leo lên cấp trên — chèn ngay sau khối chứa.
+ * Tính riêng cho từng loại khối: đang đứng trong Biểu mẫu vẫn thấy đủ khối, khối không vào được biểu mẫu thì ra sau biểu mẫu.
  */
-function insertLevel(store: ReturnType<typeof useEditor>["store"], all: InsertOption[], curId: string | undefined): { anchor: string | undefined; options: InsertOption[] } {
+function insertLevel(store: ReturnType<typeof useEditor>["store"], all: InsertOption[], curId: string | undefined): { anchorOf(type: string): string | undefined; options: InsertOption[] } {
   const loc = curId ? store.locate(curId) : null;
-  if (!curId || !loc) return { anchor: curId, options: all.filter((o) => canContain(null, o.type)) };
+  if (!curId || !loc) return { anchorOf: () => curId, options: all.filter((o) => canContain(null, o.type)) };
   const chain = [curId, ...[...loc.ancestors].reverse()];
-  for (let i = 0; i < chain.length; i++) {
-    const parentId = loc.ancestors[loc.ancestors.length - 1 - i];
-    const parentType = parentId ? store.block(parentId)?.type ?? null : null;
-    const options = all.filter((o) => canContain(parentType, o.type));
-    if (options.length) return { anchor: chain[i], options };
-  }
-  return { anchor: curId, options: [] };
+  const parentAt = (i: number) => { const id = loc.ancestors[loc.ancestors.length - 1 - i]; return id ? store.block(id)?.type ?? null : null; };
+  const levelOf = (type: string) => chain.findIndex((_, i) => canContain(parentAt(i), type));
+  return { anchorOf: (type) => chain[levelOf(type)] ?? curId, options: all.filter((o) => levelOf(o.type) >= 0) };
 }
 
 /** Các lựa chọn đặt được ở vị trí yêu cầu. */
@@ -353,7 +367,7 @@ export function InserterPanel({ onInserted, onClose, initialQuery }: { onInserte
     const node = freshWithDefaults(o.create());
     setHover(null);
     ctx.prefs.countInsert(o.type);
-    const cur = level.anchor;
+    const cur = level.anchorOf(node.type);
     // Đoạn trống đang chọn mà chính lần chèn trước vừa tạo thì giữ lại (chèn tiếp ra sau nó); đoạn trống của người dùng thì thay như WordPress
     const curLoc0 = cur ? store.locate(cur) : null;
     // Khối rộng hết trang (Phần, Ảnh bìa hết trang) không nằm trong khối khác: đặt ngay sau khối cấp cao nhất đang chứa vùng chọn

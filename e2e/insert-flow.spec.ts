@@ -84,3 +84,22 @@ test("nhúng link ngoài danh sách: hỏi nguồn trước, từ chối thì kh
   await input.press("Enter");
   await expect.poll(() => page.evaluate(() => (window as any).__ecx.store.block("em").attrs.url)).toBe("https://example.com/widget");
 });
+
+test("chèn từ bảng: khối mới luôn nằm trong tầm nhìn, bảng phải đúng khối; trong Biểu mẫu vẫn chèn được khối khác", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const c = await open(page, "?doc=empty");
+  await page.locator(".ecx-topbar button[aria-pressed]").first().or(page.getByRole("button", { name: /Thêm khối/ })).first().click();
+  const search = page.locator(".ecx-inserter-panel .ecx-search");
+  const add = async (key: string, word: string) => { await search.fill(word); await page.locator(`.ecx-inserter-panel .ecx-block-tile[data-key="${key}"]`).first().click(); await page.waitForTimeout(400); };
+  const last = () => page.evaluate(() => { const l = (window as any).__ecx.store.getState().docs.root.blocks; return l[l.length - 1]; });
+  for (const [key, word] of [["cover", "Ảnh bìa"], ["carousel", "Trình chiếu"], ["form", "Biểu mẫu"], ["progressBar", "Thanh tiến độ"], ["columns", "Bố cục hàng"]]) {
+    await add(key, word);
+    const b = await last();
+    expect(b.type).toBe(key); // Thanh tiến độ ra sau Biểu mẫu, không kẹt trong nó
+    const el = c.locator(`[data-ecx-block="${b.id}"]`);
+    await expect(el).toBeInViewport({ ratio: 0.5 });
+    if (key === "cover" || key === "carousel") expect(await page.evaluate(() => (window as any).__ecx.store.getState().selection.ids)).toEqual([b.id]);
+    // Khối vừa chèn chưa ai chỉnh: không báo "(đã chỉnh)"
+    await expect(page.locator(".ecx-inspector .ecx-preset-edited")).toHaveCount(0);
+  }
+});

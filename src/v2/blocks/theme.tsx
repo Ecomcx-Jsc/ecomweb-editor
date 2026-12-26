@@ -44,7 +44,7 @@ function AdminButton({ target, args, children, primary }: { target: Parameters<N
   return <button type="button" className={cx("ek-btn", primary && "ek-btn--primary")} contentEditable={false} onMouseDown={(e) => e.stopPropagation()} onClick={() => host.openAdmin!(target, args)}>{children}</button>;
 }
 
-function SiteLogoEdit({ block, blockProps, editable }: BlockEditProps) {
+function SiteLogoEdit({ block, blockProps, editable, selected }: BlockEditProps) {
   const d = useDynamic();
   const { host } = useEditor();
   const tp = useMsgs("placeholders");
@@ -52,6 +52,8 @@ function SiteLogoEdit({ block, blockProps, editable }: BlockEditProps) {
   const w = Number(block.attrs.width) || 120;
   const logo = d.site?.logo || saved;
   if (logo || !editable) return <div {...merge(blockProps, "ecx-site-logo")}>{logo ? <img src={logo} alt="" width={w} draggable={false} /> : <span className="ecx-logo-placeholder" style={{ width: w }}><ImageIcon className="ecx-icon" /></span>}</div>;
+  // Chưa chọn khối: ô nhỏ cỡ logo thật, đầu trang giữ đúng chiều cao như trên website
+  if (!selected) return <div {...merge(blockProps, "ecx-site-logo")} data-ecx-placeholder="logo"><span className="ecx-logo-placeholder" style={{ width: w }} title={tp.noLogo} aria-label={tp.noLogo} role="img"><ImageIcon className="ecx-icon" /></span></div>;
   // Chưa có logo: ô thả logo — chọn xong là đổi logo cho cả website (host.setSiteLogo); không có thì nút mở Tuỳ biến
   return (
     <div {...merge(blockProps, "ecx-site-logo ecx-ph-theme is-missing")} data-ecx-placeholder="logo">

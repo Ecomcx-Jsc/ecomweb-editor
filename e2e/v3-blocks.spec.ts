@@ -646,6 +646,8 @@ test("liên kết trong đoạn văn: không gạch chân, rê chuột mới g�
 });
 
 test("hộp icon: media là ảnh — ô chọn ảnh trên khối, căn dọc chỉ hiện khi ảnh nằm bên, rộng ảnh, cao bằng ô chứa; Hộp ảnh không còn trong bảng chèn", async ({ page }) => {
+  // Ảnh có thật: ảnh hỏng thì trình duyệt vẽ chữ thay thế, bề rộng đo được là của chữ
+  await page.route("**/uploads/dich-vu.jpg", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"/>' }));
   const c = await open(page, "?doc=post");
   await page.evaluate(() => { const s = (window as any).__ecx.store; s.insert("root", null, 0, [{ id: "I", type: "iconBox", attrs: { icon: "star", title: "Dịch vụ", text: "Mô tả" } }], { focus: false }); s.select(["I"], { editing: null }); });
   await expect(insp(page).getByRole("radiogroup", { name: "Căn dọc với chữ" })).toHaveCount(0);

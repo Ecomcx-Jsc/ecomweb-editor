@@ -57,7 +57,7 @@ export function textPointAt(store: EditorStore, doc: Document, x: number, y: num
 }
 
 /** Nơi cuộn của khung soạn: chính tài liệu trong khung nếu nó cuộn, không thì tổ tiên cuộn được của iframe ở trang ngoài (admin thường để khung cao theo nội dung). */
-function scrollerOf(doc: Document): { by(dy: number): void; top: number; bottom: number } {
+export function scrollerOf(doc: Document): { by(dy: number): void; top: number; bottom: number } {
   const win = doc.defaultView!;
   const own = doc.scrollingElement as HTMLElement | null;
   const fe = win.frameElement as HTMLElement | null;

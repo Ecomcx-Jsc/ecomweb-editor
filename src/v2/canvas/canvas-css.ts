@@ -218,7 +218,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* Làm nổi khối đang sửa: các khối cấp cao nhất khác mờ đi */
 .is-spotlight > .ecx-block:not(.is-selected):not(.is-editing):not(:has(.is-selected, .is-editing)) { opacity: .3; transition: opacity .2s ease; }
 /* Ô tiêu đề bài trong khung soạn: kiểu chữ của h1 theme */
-.ecx-doc-title-wrap { margin-bottom: var(--ecx-title-gap, 0); }
+.ecx-doc-title-wrap { padding-top: 24px; margin-bottom: var(--ecx-title-gap, 0); }
 /* Khối đầu sau ô tiêu đề = khối đầu của nội dung trên website (h1 nằm ngoài vùng nội dung): không lề trên */
 /* (tiêu đề nay là anh em đứng trước vùng nội dung → khối đầu giữ lề theo luật :first-child của theme như website) */
 .ecx-doc-title { text-wrap: wrap; }
@@ -360,6 +360,7 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-ph-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font: 13px/1.4 var(--ecx-ui-font); }
 .ecx-ph-row .ek-input { min-width: 0; }
 .ecx-ph-link .ecx-ph-row .ek-input { flex: 1 1 220px; }
+.ecx-chip-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ecx-ph-label { font: 600 12px/1.4 var(--ecx-ui-font); color: #33414d; }
 .ecx-ph-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; min-width: 0; }
 .ecx-ph-field .ek-input { height: 36px; flex: none; width: 100%; box-sizing: border-box; }
@@ -428,6 +429,11 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-countdown-setup { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; padding: 8px 10px; border: 1px dashed color-mix(in srgb, currentColor 25%, transparent); border-radius: 8px; font: 12px/1.3 var(--ecx-ui-font); }
 .ecx-countdown-setup .ecx-ph-row { display: flex; align-items: center; gap: 8px; margin: 0; }
 .ecx-countdown-setup .ek-input { height: 30px; }
+.ecx-dt { display: flex; flex-direction: column; gap: 6px; }
+.ecx-dt-row, .ecx-dt-quicks { display: flex; flex-wrap: wrap; gap: 6px; }
+.ecx-dt-quick { padding: 4px 10px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 999px; background: transparent; color: inherit; font: 500 12px var(--ecx-ui-font); cursor: pointer; }
+.ecx-dt-quick:hover { border-color: currentColor; }
+.ecx-dt-zone { font: 11.5px/1.4 var(--ecx-ui-font); opacity: .75; }
 .ecx-carousel-nav .ecx-carousel-del { margin-left: 4px; color: #b42318; }
 .ecx-carousel-nav .ecx-carousel-count { margin-left: auto; opacity: .6; font-weight: 500; }
 .ecx-carousel-nav { min-width: 0; padding-top: 4px; }

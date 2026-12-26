@@ -319,7 +319,7 @@ function useCanvasBlank(doc: Document) {
   const { host, ui } = useEditor();
   useEffect(() => {
     const win = doc.defaultView;
-    if (!win) return;
+    if (!win || win.frameElement?.hasAttribute("data-ecx-preview")) return; // thẻ xem trước chỉ có một khối, chưa vẽ kịp thì không phải theme hỏng
     const id = win.setTimeout(() => ui.setCanvasBroken(canvasIsBlank(doc)), 600);
     return () => win.clearTimeout(id);
   }, [doc, ui, ui.themeCssOff, host.canvasStyles]);
@@ -513,6 +513,8 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
     const onKey = (e: KeyboardEvent) => {
       // Ô gõ (ProseMirror) đã xử lý phím này
       if (e.defaultPrevented) return;
+      // Đang đứng ở một nút trong khối (ô chọn bố cục, Tải lên, Thư viện…): Enter / phím cách là bấm nút đó, không phải lệnh cho khối
+      if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.("button, [role=radio], [role=button], input, select, textarea, summary") && (e.target as Element).ownerDocument === doc) return;
       const outer = fromTree(e);
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
