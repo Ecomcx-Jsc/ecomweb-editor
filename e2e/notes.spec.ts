@@ -71,6 +71,11 @@ test.describe("Góp ý trên bài", () => {
     const from = (await notes(page)).places.n1.anchor.from;
     await el.click({ position: await at(from + 1) });
     await expect.poll(async () => (await notes(page)).active).toBe("n1");
+    // Mở từ danh sách khi đang ở khối khác: chọn khối chứa góp ý, thanh công cụ không che chữ
+    await page.evaluate(() => { const w = window as any; w.__ecx.notes.setActive(null); w.__ecx.store.select(["ke1"], { editing: null }); });
+    await page.waitForTimeout(100);
+    await page.evaluate(() => (window as any).__ecx.notes.setActive("n1"));
+    await expect.poll(async () => (await state(page)).selection.ids).toEqual(["chu1"]);
   });
 
   test("chọn cả khối (đường kẻ) → Góp ý: khối có viền; không có nơi nhận góp ý thì không hiện nút", async ({ page }) => {

@@ -68,11 +68,11 @@ export function NoteMarks({ notes, active, onActive, onAdd, onPlaces }: NoteMark
     return () => doc.removeEventListener("click", onClick);
   }, [doc, store, ui]);
 
-  // Mở một góp ý từ danh sách: khối nằm trong thẻ / slide đang ẩn thì chọn khối để nó hiện ra, rồi cuộn tới
+  // Mở một góp ý từ danh sách: chọn khối chứa nó (thẻ / slide đang ẩn mở ra, thanh công cụ của khối khác không che chữ), rồi cuộn tới
   useEffect(() => {
     const p = active ? last.current.get(active) : undefined;
     if (!doc || !p?.found) return;
-    if (!ui.blockEl(p.id!)?.getClientRects().length) store.select([p.id!], { editing: null });
+    if (!store.currentIds.includes(p.id!)) store.select([p.id!], { editing: null });
     const timer = setTimeout(() => {
       const r = ((p.anchor.from !== undefined && domRange(doc, span(p))) || ui.blockEl(p.id!))?.getBoundingClientRect();
       if (!r) return;
