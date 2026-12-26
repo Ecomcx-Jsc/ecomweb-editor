@@ -75,7 +75,10 @@ export function commitAttrs(type: string, real: Attrs, view: Attrs, patch: Attrs
     const viaOld = group.also.find((loc) => readLoc(next, loc) !== undefined && !loc.startsWith("style:_"));
     let after = next;
     if (viaOld) after = write(next, pathOfLoc(group.at), convert(readLoc(next, viaOld), viaOld, group.at));
-    const changed = !!viaOld || !same(readLoc(view, group.at), readLoc(next, group.at)) || (group.at.startsWith("attr:") && group.at.slice(5) in patch);
+    // Bản vá xoá hẳn ô cũ (đổi bố cục trả căn chữ về mặc định): xoá luôn nơi chính
+    const cleared = !viaOld && group.also.some((loc) => loc.startsWith("attr:") && loc.slice(5) in patch && patch[loc.slice(5)] === undefined);
+    if (cleared) after = write(next, pathOfLoc(group.at), undefined);
+    const changed = cleared || !!viaOld || !same(readLoc(view, group.at), readLoc(next, group.at)) || (group.at.startsWith("attr:") && group.at.slice(5) in patch);
     for (const loc of locs) {
       const value = changed ? (loc === group.at ? readLoc(after, loc) : undefined) : readLoc(real, loc);
       if (!same(readLoc(out, loc), value)) out = write(out, pathOfLoc(loc), value);

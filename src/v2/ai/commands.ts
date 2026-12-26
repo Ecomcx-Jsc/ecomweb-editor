@@ -898,7 +898,8 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (other) {
         const why = other === "textGradient" ? "chữ chuyển màu" : other === "gradient" ? "nền chuyển màu" : "màu đặt trước đó";
         const clashes = homeOf(b.type, `style:${other}`) ?? [`style:${other}`];
-        for (const x of clashes) if (!x.startsWith("attr:") || other === "color.text" || other === "color.background") drop(parseLoc(x), why);
+        // A fill on one part (the icon) does not touch the fill of the whole block; gradient text on the block does cover the text of every part
+        if (coversBlock(b.type, l) || other === "textGradient") for (const x of clashes) if (!x.startsWith("attr:") || other === "color.text" || other === "color.background") drop(parseLoc(x), why);
         if (l.part) drop({ part: l.part, slot: "style", path: other }, why);
         // Thiết bị riêng: gỡ cả hai bản để khổ nào cũng thấy đúng
       }

@@ -71,6 +71,24 @@ test("Carousel: có 3 slide mẫu thật; thêm slide, xoá slide, đếm \"n / 
   await expect(nav.locator(".ecx-carousel-count")).toContainText("/ 3");
 });
 
+test("Icon Box: chèn ra là thẻ hoàn chỉnh; đổi bố cục sang trái thì hết căn giữa, quay lại thì căn giữa", async ({ page }) => {
+  const c = await open(page, "?doc=post");
+  await insert(page, "iconBox");
+  const box = await blockOf(page, "iconBox");
+  expect(box.attrs).toMatchObject({ iconStyle: "circle", style: { textAlign: "center" }, parts: { box: { style: { color: { background: "surface" }, padding: { base: "lg" } } } } });
+  await page.evaluate((i) => (window as any).__ecx.store.select([i]), box.id);
+  const radio = (name: string) => page.locator(".ecx-inspector .ecx-variations").getByRole("radio", { name });
+  await expect(page.locator(".ecx-inspector .ecx-variations [aria-checked=true]")).toHaveCount(1);
+  await radio("Icon trái").click();
+  // Bảng lưu căn chữ ở Kiểu dáng: kiểm theo mắt nhìn, không theo chỗ lưu
+  await expect(c.locator(".ecx-icon-box")).not.toHaveCSS("text-align", "center");
+  expect((await blockOf(page, "iconBox")).attrs.parts).toEqual(box.attrs.parts);
+  await page.evaluate((i) => (window as any).__ecx.store.setAttrs([i], { textAlign: "right" }), box.id);
+  await expect(radio("Icon trái")).toHaveAttribute("aria-checked", "true");
+  await page.locator(".ecx-inspector .ecx-variations").getByRole("radio").first().click();
+  await expect(c.locator(".ecx-icon-box")).toHaveCSS("text-align", "center");
+});
+
 // Khối nhỏ: không bật ô chọn khi chèn, nhưng bảng phải có lưới bố cục
 const INSPECTOR_ONLY: Array<[key: string, type: string, pick: string, expected: Record<string, unknown>]> = [
   ["iconBox", "iconBox", "Icon phải", { position: "right" }],

@@ -539,3 +539,27 @@ test("một plugin lạ cắm vào mọi chỗ của trình soạn: AI thấy v�
     assert.equal(B(store, "p1").attrs.acmeCampaign, "tet");
   } finally { panel.unregisterBlockPanel("acme/tracking"); panel.unregisterBlockAction("acme/tag"); motion.dropAnimation("acme-bounce"); bind.unregisterBindingSource?.("acme/stock"); }
 });
+
+test("nền chuyển màu cho riêng icon: nền của cả hộp còn nguyên; cho cả hộp thì thay nền cũ", async () => {
+  const { registry } = setup();
+  const make = () => new EditorStore({ blocks: [{ ...registry.get("iconBox")!.create!(), id: "ib" }] });
+  const box = (store: EditorStore) => (store.block("ib")!.attrs.parts as any).box.style;
+  const value = "linear-gradient(135deg, #1a597b 0%, #f26251 100%)";
+  const icon = make();
+  assert.equal((await runAiOps({ store: icon, registry }, [{ op: "block.set", id: "ib", control: "parts.icon.gradient", value }])).results?.[0]?.ok, true);
+  assert.equal(box(icon).color.background, "surface");
+  const whole = make();
+  await runAiOps({ store: whole, registry }, [{ op: "block.set", id: "ib", control: "parts.box.gradient", value }]);
+  assert.equal(box(whole).color?.background, undefined);
+  assert.ok(box(whole).gradient);
+});
+
+test("đổi bố cục Icon Box: AI ghi như bảng phải — icon trái thì hết căn giữa", async () => {
+  const { registry } = setup();
+  const store = new EditorStore({ blocks: [{ ...registry.get("iconBox")!.create!(), id: "ib" }] });
+  const run = await runAiOps({ store, registry }, [{ op: "layout", id: "ib", name: "left" }] as never);
+  assert.equal(run.applied, 1, JSON.stringify(run));
+  const { attrs } = store.block("ib")!;
+  assert.equal(attrs.position, "left");
+  assert.equal(attrs.textAlign ?? (attrs.style as any)?.textAlign, undefined);
+});

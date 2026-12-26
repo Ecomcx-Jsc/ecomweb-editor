@@ -300,8 +300,12 @@ export async function checkContract(registry: BlockTypeRegistry, list: ContractR
     if (row.op !== "block.set" || !made) continue;
     // Ô khối mẫu đã có giá trị (chữ mẫu của khối): trả về giá trị đó; còn lại là đặt về mặc định
     const control = aiControls(registry, made.type).find((c) => c.key === row.command.control)!;
-    const was = control.target === "attr" ? made.attrs[control.path ?? control.key] : control.target === "style" ? pathGet(made.attrs.style, control.path!) : undefined;
+    const partStyle = control.part && !control.state ? (made.attrs.parts as any)?.[control.part]?.style : undefined;
+    const had = control.target === "attr" ? made.attrs[control.path ?? control.key] : control.target === "style" ? pathGet(made.attrs.style, control.path!) : pathGet(partStyle, control.path!);
+    const was = (had as { base?: unknown } | undefined)?.base ?? had; // giá trị theo khổ: lệnh nhận bản máy tính
     const reset = await runAiOps(ctx, [{ ...row.command, value: was ?? null }]);
+    // Nền chuyển màu thay màu nền có sẵn của khối mẫu: trả lại cả màu nền
+    if (control.path === "gradient" && partStyle?.color?.background) await runAiOps(ctx, [{ ...row.command, control: String(row.command.control).replace(/gradient$/, "color.background"), value: partStyle.color.background }]);
     if (!reset.results?.[0]?.ok) problems.push(`${row.id} đặt lại: ${reset.results?.[0]?.reason}`);
     else if (visibleSignature(store.getState().docs.root.blocks, specs) !== before) problems.push(`${row.id}: đặt lại mặc định không về như cũ: ${JSON.stringify(find(store.getState().docs.root.blocks, id)?.attrs)}`);
   }

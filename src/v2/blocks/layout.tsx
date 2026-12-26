@@ -895,7 +895,7 @@ export function layoutBlocks(lang?: string): BlockType[] {
     {
       name: "cover", title: "Ảnh bìa", icon: ImageIcon, category: "media", keywords: "anh bia cover banner hero", kind: "container", edit: CoverEdit,
       attributes: { src: { type: "url", control: "media" }, alt: { type: "string" }, overlay: { type: "string", control: "color" }, opacity: { type: "integer", default: 50, min: 0, max: 100 }, minHeight: { type: "string", default: "400px" }, contentAlign: { type: "string", enum: ["top", "center", "bottom"], default: "center" }, fixed: { type: "boolean", default: false }, constrained: { type: "boolean", default: false }, videoSrc: { type: "url" } },
-      create: () => makeBlock("cover", { opacity: 50, minHeight: "400px" }, [makeBlock("heading", { level: 2, textAlign: "center" })]),
+      create: () => makeBlock("cover", { opacity: 50, minHeight: "400px", style: { textAlign: "center" } }, [makeBlock("heading", { level: 2 })]),
       supports: { style: true, anchor: true, className: true },
     },
     {

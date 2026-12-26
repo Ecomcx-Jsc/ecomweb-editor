@@ -36,6 +36,9 @@
 /* Thanh trên cùng */
 .ecx-topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 52px; padding: 0 10px; border-bottom: 1px solid var(--ecx-ed-line); background: var(--ecx-ed-panel); flex: none; }
 .ecx-topbar-start, .ecx-topbar-end { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* Chật chỗ: nửa trái co lại và cuộn ngang, nửa phải (có nút Lưu) luôn thấy đủ */
+.ecx-topbar-start { overflow-x: auto; scrollbar-width: none; }
+.ecx-topbar-end { flex: none; }
 .ecx-topbar .ecx-tool-group { gap: 2px; padding: 2px; border-radius: 8px; background: var(--ecx-ed-subtle); }
 .ecx-body { display: flex; flex: 1; min-height: 0; position: relative; overflow-x: clip; } /* bảng bên trượt vào (translateX) không làm trang tràn ngang lúc đầu */
 .ecx-left { width: 300px; flex: none; border-right: 1px solid var(--ecx-ed-line); overflow: auto; background: var(--ecx-ed-panel); animation: ecx-slide-r .2s var(--ecx-ed-ease); }

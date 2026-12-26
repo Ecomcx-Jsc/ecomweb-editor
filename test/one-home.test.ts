@@ -86,3 +86,12 @@ test("không có hai ô trùng tên trong một mục", () => {
 function deep(a: any, b: any): any {
   return a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(b) ? Object.keys(b).reduce((o, k) => ({ ...o, [k]: deep(a[k], b[k]) }), { ...a }) : b;
 }
+
+test("bản vá xoá hẳn ô cũ (đổi bố cục Icon Box) → căn chữ về mặc định, dù đang lưu ở đâu", () => {
+  for (const attrs of [{ textAlign: "center" }, { style: { textAlign: { base: "center" } } }]) {
+    const next = commitAttrs("iconBox", attrs, projectAttrs("iconBox", attrs), { position: "left", textAlign: undefined });
+    assert.deepEqual(pruned(next), { position: "left" });
+  }
+  const kept = { style: { textAlign: { base: "center" } } };
+  assert.deepEqual(pruned(commitAttrs("iconBox", kept, projectAttrs("iconBox", kept), { position: "left" })), { ...kept, position: "left" });
+});

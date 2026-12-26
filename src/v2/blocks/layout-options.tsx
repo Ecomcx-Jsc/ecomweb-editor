@@ -63,10 +63,10 @@ export function carouselLayouts(m: M): BlockLayout[] {
 export function iconBoxLayouts(m: M): BlockLayout[] {
   const text = (x: number, y: number, w: number) => [bar(x, y, w, 5), bar(x, y + 9, w - 6), bar(x, y + 17, w - 12)];
   return [
-    { id: "top", label: m.layoutBoxTop, attrs: { position: "top", iconStyle: "plain" }, thumb: <Thumb>{dot(44, 8)}{text(22, 26, 52)}</Thumb> },
-    { id: "circle", label: m.layoutBoxCircle, attrs: { position: "top", iconStyle: "circle" }, thumb: <Thumb><circle key="c" cx={48} cy={15} r={8} className="is-accent" />{text(22, 28, 52)}</Thumb> },
-    { id: "left", label: m.layoutBoxLeft, attrs: { position: "left" }, thumb: <Thumb>{dot(8, 12)}{text(24, 12, 62)}</Thumb> },
-    { id: "right", label: m.layoutBoxRight, attrs: { position: "right" }, thumb: <Thumb>{dot(81, 12)}{text(8, 12, 62)}</Thumb> },
+    { id: "top", label: m.layoutBoxTop, attrs: { position: "top", iconStyle: "plain", textAlign: "center" }, thumb: <Thumb>{dot(44, 8)}{text(22, 26, 52)}</Thumb> },
+    { id: "circle", label: m.layoutBoxCircle, attrs: { position: "top", iconStyle: "circle", textAlign: "center" }, thumb: <Thumb><circle key="c" cx={48} cy={15} r={8} className="is-accent" />{text(22, 28, 52)}</Thumb> },
+    { id: "left", label: m.layoutBoxLeft, attrs: { position: "left", textAlign: undefined }, thumb: <Thumb>{dot(8, 12)}{text(24, 12, 62)}</Thumb> },
+    { id: "right", label: m.layoutBoxRight, attrs: { position: "right", textAlign: undefined }, thumb: <Thumb>{dot(81, 12)}{text(8, 12, 62)}</Thumb> },
   ];
 }
 

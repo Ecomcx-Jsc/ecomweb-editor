@@ -12,9 +12,9 @@ export function Thumb({ children }: { children: ReactNode }) {
 export const bar = (x: number, y: number, w: number, h = 4, accent = false) => <rect key={`${x},${y},${w}`} x={x} y={y} width={w} height={h} rx={1.5} className={accent ? "is-accent" : undefined} />;
 export const box = (x: number, y: number, w: number, h: number, accent = false) => <rect key={`b${x},${y},${w},${h}`} x={x} y={y} width={w} height={h} rx={3} className={cx("is-box", accent && "is-accent")} />;
 
-/** Giá trị đang dùng (hoặc mặc định của thuộc tính) có khớp hết thuộc tính của bố cục không. */
+/** Giá trị đang dùng (hoặc mặc định của thuộc tính) có khớp hết thuộc tính của bố cục không. Căn chữ là lựa chọn riêng của người dùng: đổi căn chữ không làm mất dấu bố cục đang dùng. */
 export function variationMatches(type: BlockType | undefined, attrs: Record<string, unknown>, v: BlockLayout): boolean {
-  return Object.entries(v.attrs).every(([k, want]) => (attrs[k] ?? type?.attributes?.[k]?.default) === want);
+  return Object.entries(v.attrs).every(([k, want]) => k === "textAlign" || (attrs[k] ?? type?.attributes?.[k]?.default) === want);
 }
 
 /** Lưới thẻ bố cục: bấm một thẻ → áp thuộc tính của bố cục lên khối. Dùng cả ở bảng phải (đổi sau) lẫn ô chọn lúc vừa chèn. */

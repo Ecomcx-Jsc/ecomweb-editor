@@ -1,4 +1,5 @@
 import { coreControlsFor, isSafeUrl, normalizeStyle, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
+import { changedKeys, commitAttrs, projectAttrs } from "../ui/one-home";
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { cloneBlock, inlineText, kindOf, makeBlock, type BNode } from "../core/model";
 import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, topLevelOrdered } from "../core/ops";
@@ -623,11 +624,13 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       editable(b.id, true);
       const l = typeOf(b)?.layouts?.find((x) => x.id === o.name);
       if (!l) err(`bố cục "${o.name}" không có`);
-      const keys = Object.keys(l!.attrs);
+      // Written like the panel does: a value the block keeps in another place (text alignment) is replaced there
+      const patch = changedKeys(b.attrs, commitAttrs(b.type, b.attrs, projectAttrs(b.type, b.attrs), l!.attrs));
+      const keys = Object.keys(patch);
       const before = { ...b.attrs };
-      setBlockAttrs(b.id, l!.attrs);
+      setBlockAttrs(b.id, patch);
       attrsChange(b.id, b, keys, label, i);
-      return { ids: [b.id], kind: "attrs", keys, tab: "settings", before: Object.fromEntries(keys.map((k) => [k, before[k]])), after: l!.attrs };
+      return { ids: [b.id], kind: "attrs", keys, tab: "settings", before: Object.fromEntries(keys.map((k) => [k, before[k]])), after: patch };
     },
     bind(o, i, label) {
       const b = needBlock(o.id);
