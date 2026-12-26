@@ -64,3 +64,59 @@ test("the lively sections the site builder teaches are inserted as written", asy
   assert.equal(gallery.attrs.images.length, 4);
   assert.deepEqual(tabs.content.map((t: any) => t.attrs.title), ["Món nướng", "Lẩu"]);
 });
+
+/** Mẫu dựng sẵn phần dạy AI dùng khi dựng trang: chỉ gửi chữ + ảnh, dải nền và lưới thẻ do trình soạn dựng. */
+test("the presets the site builder teaches are inserted as written", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const store = new EditorStore({ blocks: [] });
+  const src = "/uploads/2026/12/a.webp";
+  const band = (rest: object) => ({ op: "block.insert", type: "group", preset: "band", to: "end", ...rest });
+  const r = await runAiOps({ store, registry, labels, colors: { primary: "#1a597b", surface: "#f3f6f7", dark: "#16262f" } } as never, [
+    { op: "block.insert", type: "cover", preset: "left", to: "end", align: "full", level: 1, src, alt: "Phòng khám", eyebrow: "Nha khoa", title: "Khám răng cho cả nhà", text: "Đặt lịch trước.", buttons: [{ text: "Đặt lịch", href: "/dat-lich" }] },
+    band({ background: "surface", title: "Dịch vụ", text: "Chọn đúng nhu cầu.", center: true, buttons: [{ text: "Xem thêm", href: "/dich-vu" }],
+      children: [{ type: "group", preset: "cards", columns: 3, items: [{ icon: "heart", title: "Trẻ em", text: "Nhẹ nhàng.", href: "/tre-em" }, { icon: "shield", title: "Người lớn", text: "Định kỳ." }, { icon: "clock", title: "Cấp cứu", text: "Nhanh." }] }] }),
+    band({ title: "Quy trình", children: [{ type: "group", preset: "steps", items: [{ title: "Gọi", text: "Báo tên." }, { title: "Đến", text: "Đúng giờ." }] }] }),
+    band({ background: "dark", title: "Hỏi chúng tôi", children: [{ type: "form", preset: "booking", submitText: "Đặt lịch" }] }),
+    band({ title: "Không gian", children: [{ type: "group", preset: "grid", columns: 2, children: [{ type: "imageOverlay", preset: "corner", src, alt: "Phòng", title: "Phòng", subtitle: "Riêng", href: "/khong-gian" }] },
+      { type: "carousel", preset: "cards", items: [{ src, title: "Một", text: "A", button: "Xem", href: "/mot" }, { title: "Hai", text: "B" }] }] }),
+    band({ children: [{ type: "columns", widths: [55, 45], children: [{ type: "column", children: [{ type: "heading", level: 2, text: "Chữ" }] }, { type: "column", children: [{ type: "iconList", attrs: { items: [{ text: "Một" }] } }] }] }] }),
+  ] as never);
+  assert.deepEqual(r.results?.map((x) => [x.reason ?? "ok", x.warnings ?? []]), Array(6).fill(["ok", []]));
+  const [cover, services, steps, booking, space] = store.getState().docs.root.blocks as any[];
+  const find = (b: any, type: string): any[] => [...(b.type === type ? [b] : []), ...(Array.isArray(b.content) ? b.content : []).flatMap((x: any) => find(x, type))];
+  assert.equal(cover.attrs.align, "full");
+  assert.equal(cover.attrs.style.textAlign.base, "left");
+  assert.deepEqual(find(cover, "heading").map((h) => h.attrs.level), [1]);
+  assert.deepEqual([services.attrs.align, services.attrs.blockStyle, services.attrs.style.color.background, services.attrs.style.padding.base.top, services.attrs.style.textAlign.base], ["full", "section", "surface", "3xl", "center"]);
+  assert.deepEqual(services.content.map((b: any) => b.type), ["heading", "paragraph", "group", "buttons"]);
+  assert.deepEqual(services.content[2].attrs.style.layout, { type: "grid", columns: { base: 3, tablet: 2, mobile: 1 } });
+  // Thẻ trên dải nền xám phải có nền trắng, không chìm vào nền
+  assert.deepEqual(find(services, "iconBox").map((b) => [b.attrs.icon, b.attrs.title, b.attrs.parts?.box?.style?.color?.background]), [["heart", "Trẻ em", "background"], ["shield", "Người lớn", "background"], ["clock", "Cấp cứu", "background"]]);
+  assert.deepEqual(find(steps, "iconBox").map((b) => [b.attrs.media, b.attrs.number, b.attrs.parts?.box?.style?.color?.background]), [["number", "1", "surface"], ["number", "2", "surface"]]);
+  assert.deepEqual(find(steps, "group")[1].attrs.style.layout.columns, { base: 2, tablet: 2, mobile: 1 });
+  assert.deepEqual(booking.attrs.style.color, { background: "dark", text: "#ffffff" });
+  // Theme không có màu "dark": vẫn phải là nền tối, không phải chữ trắng trên nền trắng
+  await runAiOps({ store, registry, labels, colors: { primary: "#1a597b" } } as never, [band({ background: "dark", title: "Gọi" })] as never);
+  assert.equal((store.getState().docs.root.blocks as any[]).at(-1).attrs.style.color.background, "#16262f");
+  assert.equal(find(booking, "formField").length, 5);
+  assert.deepEqual([find(space, "imageOverlay")[0].attrs.title, find(space, "imageOverlay")[0].attrs.vAlign], ["Phòng", "bottom"]);
+  assert.equal(find(space, "carousel")[0].content.length, 2);
+});
+
+test("a row of cards that all carry the same icon, or none, is made without icons", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const medias = async (items: unknown[], preset = "cards") => {
+    const store = new EditorStore({ blocks: [] });
+    const r = await runAiOps({ store, registry, labels, colors: {} } as never, [{ op: "block.insert", type: "group", preset, to: "end", items }] as never);
+    assert.deepEqual(r.results?.map((x) => x.reason ?? "ok"), ["ok"]);
+    const found: unknown[] = [], walk = (list?: any) => { if (Array.isArray(list)) for (const b of list) { if (b.type === "iconBox") found.push(b.attrs.media); walk(b.content); } };
+    walk(store.getState().docs.root.blocks);
+    return found;
+  };
+  assert.deepEqual(await medias([{ title: "A", icon: "star" }, { title: "B", icon: "star" }]), ["none", "none"]);
+  assert.deepEqual(await medias([{ title: "A" }, { title: "B" }]), ["none", "none"]);
+  assert.ok(!(await medias([{ title: "A", icon: "users" }, { title: "B", icon: "clock" }])).includes("none"));
+  assert.deepEqual(await medias([{ title: "A" }, { title: "B" }], "steps"), ["number", "number"]);
+});

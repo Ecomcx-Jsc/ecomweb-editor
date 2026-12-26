@@ -1,6 +1,6 @@
 import { focusFrame } from "../text/rich-text";
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import type { BlockType, BlockLayout } from "../core/registry";
+import { styleLayouts, type BlockLayout, type BlockType } from "../core/registry";
 import { useMsgs } from "../i18n";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
@@ -14,12 +14,12 @@ export const box = (x: number, y: number, w: number, h: number, accent = false) 
 
 /** Giá trị đang dùng (hoặc mặc định của thuộc tính) có khớp hết thuộc tính của bố cục không. Căn chữ là lựa chọn riêng của người dùng: đổi căn chữ không làm mất dấu bố cục đang dùng. */
 export function variationMatches(type: BlockType | undefined, attrs: Record<string, unknown>, v: BlockLayout): boolean {
-  return Object.entries(v.attrs).every(([k, want]) => k === "textAlign" || (attrs[k] ?? type?.attributes?.[k]?.default) === want);
+  return !v.create && Object.entries(v.attrs).every(([k, want]) => k === "textAlign" || (attrs[k] ?? type?.attributes?.[k]?.default) === want);
 }
 
 /** Lưới thẻ bố cục: bấm một thẻ → áp thuộc tính của bố cục lên khối. Dùng cả ở bảng phải (đổi sau) lẫn ô chọn lúc vừa chèn. */
-export function VariationGrid({ type, attrs, onPick, className }: { type?: BlockType; attrs: Record<string, unknown>; onPick(v: BlockLayout): void; className?: string }) {
-  const vs = type?.layouts ?? [];
+export function VariationGrid({ type, attrs, onPick, className, inserting }: { type?: BlockType; attrs: Record<string, unknown>; onPick(v: BlockLayout): void; className?: string; /** Vừa chèn: có cả mẫu dựng sẵn kèm nội dung. */ inserting?: boolean }) {
+  const vs = inserting ? type?.layouts ?? [] : styleLayouts(type);
   if (!vs.length) return null;
   /** Mũi tên di chuyển giữa các thẻ (như nhóm nút chọn chuẩn): thẻ đang được tick giữ tabindex 0, các thẻ còn lại -1. */
   const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -60,7 +60,7 @@ export function VariationChooser({ type, attrs, onPick, onSkip, blockProps }: { 
   return (
     <div {...blockProps} ref={ref} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onSkip(); } }} className={cx((blockProps as { className?: string }).className, "ecx-variation-chooser")} contentEditable={false}>
       <strong className="ecx-variation-title">{t.chooseLayout}</strong>
-      <VariationGrid type={type} attrs={attrs} onPick={onPick} />
+      <VariationGrid type={type} attrs={attrs} onPick={onPick} inserting />
       <button type="button" className="ecx-variation-skip" onMouseDown={(e) => e.preventDefault()} onClick={onSkip}>{t.skipLayout}</button>
     </div>
   );

@@ -1,11 +1,12 @@
-import { coreControlsFor, isSafeUrl, normalizeStyle, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
+import { coreControlsFor, isSafeUrl, normalizeParts, normalizeStyle, partsFor, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
+import { blockControls } from "../../shared/panel-store";
 import { changedKeys, commitAttrs, projectAttrs } from "../ui/one-home";
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { cloneBlock, inlineText, kindOf, makeBlock, type BNode } from "../core/model";
 import { findBlock, flatten, insertBlocks, mapBlock, moveBlocks, removeBlocks, topLevelOrdered } from "../core/ops";
 import { canContain, leavesItem, ruleOf } from "../core/structure";
 import type { EditorStore } from "../core/store";
-import type { BlockTypeRegistry } from "../core/registry";
+import { styleLayouts, type BlockTypeRegistry } from "../core/registry";
 import { RESPONSIVE, pathGet, pathSet } from "../ui/device-style";
 import { bindingSources, CORE_BINDABLE } from "../core/bindings";
 import { AI_COMMAND_NAMES, attrNames, blockSetTargets, colorAttrPath, commandHandlers, commandTargets, resolveCommandRefs, validCommandAlias, readInline, textOfBlock } from "./commands";
@@ -281,6 +282,12 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
           if (clean?.[group] !== undefined) out.style = { ...(isObj(out.style) ? out.style : isObj(priorStyle) ? priorStyle : {}), [group]: clean[group] };
           else if (!styleAttr(type, group, value, out, priorStyle)) warnings.push(`${type}.style.${group}: giá trị không hợp lệ`);
         }
+        continue;
+      }
+      // Kiểu của từng phần trong khối (hộp, nút, tiêu đề…): chỉ nhận ở khối có khai phần, qua cùng bộ lọc với bảng phải
+      if (k === "parts" && partsFor(blockControls(), type).length) {
+        const parts = normalizeParts(v);
+        if (parts && Object.keys(parts).length) out.parts = parts; else warnings.push(`${type}.parts: giá trị không hợp lệ`);
         continue;
       }
       if (k === "style" || k === "bindings" || k === "lock" || k === "templateLock") { warnings.push(`${type}.${k}: dùng op riêng`); continue; }
@@ -631,7 +638,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     layout(o, i, label) {
       const b = needBlock(o.id);
       editable(b.id, true);
-      const l = typeOf(b)?.layouts?.find((x) => x.id === o.name);
+      const l = styleLayouts(typeOf(b)).find((x) => x.id === o.name);
       if (!l) err(`bố cục "${o.name}" không có`);
       // Written like the panel does: a value the block keeps in another place (text alignment) is replaced there
       const patch = changedKeys(b.attrs, commitAttrs(b.type, b.attrs, projectAttrs(b.type, b.attrs), l!.attrs));

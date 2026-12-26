@@ -14,6 +14,7 @@ test.describe("bố cục + hiệu ứng", () => {
     const c = await open(page, "?doc=post");
     await clickEnd(c, "Đoạn thứ hai.");
     await insertVia(page, "anh bia");
+    await c.locator(".ecx-variation-skip").click();
     const cover = c.locator('[data-type="cover"]');
     await expect(cover).toBeVisible();
     await cover.locator(".ecx-chip-swatch").first().click();

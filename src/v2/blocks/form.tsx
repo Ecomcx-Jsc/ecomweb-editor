@@ -4,6 +4,7 @@ import { useEffect, type CSSProperties } from "react";
 import { InnerBlocks } from "../canvas/block-list";
 import { makeBlock } from "../core/model";
 import type { BlockEditProps, BlockType } from "../core/registry";
+import { formTemplates } from "./templates";
 import { useMsgs } from "../i18n";
 import { messages } from "../../i18n";
 import { RichText } from "../text/rich-text";
@@ -113,7 +114,7 @@ export function formBlocks(lang?: string): BlockType[] {
       name: "form", title: "Form", icon: ClipboardList, category: "widgets", keywords: "form lien he contact dang ky gui bieu mau", kind: "container", edit: FormEdit,
       attributes: { ...spec("form"), formId: { type: "string" } },
       structure: { allowedChildren: ["formField", "paragraph", "heading"] },
-      create: () => makeBlock("form", { formId: newFormId() }, [
+      layouts: formTemplates(m, newFormId), create: () => makeBlock("form", { formId: newFormId() }, [
         field("text", "name", m.fieldName, { required: true, width: "half" }),
         field("tel", "phone", m.fieldPhone, { required: true, width: "half" }),
         field("email", "email", m.fieldEmail),

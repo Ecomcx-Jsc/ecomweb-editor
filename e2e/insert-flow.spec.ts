@@ -1,6 +1,6 @@
 // Dựng trang như người dùng thật (chỉ qua bảng chèn): khối chèn liên tiếp nằm cùng cấp, không lồng vào nhau; Slider căn giữa như khối khác; Image Overlay trống đọc được.
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers";
+import { canvas, open } from "./helpers";
 
 async function insert(page: import("@playwright/test").Page, key: string, query: string) {
   const search = page.locator(".ecx-inserter-panel .ecx-search, .ecx-inserter-popover .ecx-search").first();
@@ -8,6 +8,9 @@ async function insert(page: import("@playwright/test").Page, key: string, query:
   await search.fill(query);
   await page.locator(`.ecx-inserter-popover [data-key="${key}"], .ecx-inserter-panel [data-key="${key}"]`).first().click();
   await page.waitForTimeout(900); // người dùng thật mất hơn thế mới chèn khối kế tiếp
+  // Ô chọn mẫu: các bài dưới kiểm khối mặc định
+  const skip = canvas(page).locator(".ecx-variation-skip");
+  if (await skip.count()) { await skip.first().click(); await page.waitForTimeout(600); }
 }
 const tops = (page: import("@playwright/test").Page) => page.evaluate(() => (window as any).__ecx.store.getState().docs.root.blocks.map((b: any) => b.type));
 

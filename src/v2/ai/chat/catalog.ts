@@ -2,7 +2,7 @@ import { CORE_BLOCK_STYLES, CORE_NODES, DYNAMIC_NODES, coreControlsFor } from "@
 import { registeredBlocks } from "../../../shared/block-defs";
 import { patternNodes, registeredPatterns } from "../../../shared/patterns";
 import { coreBlockTypes } from "../../blocks";
-import { BlockTypeRegistry, type BlockType } from "../../core/registry";
+import { BlockTypeRegistry, styleLayouts, type BlockType } from "../../core/registry";
 import { canContain } from "../../core/structure";
 import type { DynamicData } from "../../core/host";
 import { labelsV2 } from "../../labels";
@@ -20,6 +20,8 @@ export interface CatalogBlock {
   supports: { style: false | { groups: string[]; fields: string[]; responsive: string[]; devices: string[]; states: string[] }; align?: unknown; anchor: boolean; className: boolean };
   hiddenAttrs: string[]; variations: { name: string; title: string; attrs?: Record<string, unknown> }[];
   transforms: string[]; layouts: { name: string; title: string; attrs: Record<string, unknown> }[];
+  /** Mẫu dựng sẵn khi chèn: block.insert "preset". */
+  presets?: { name: string; title: string }[];
   blockStyle: string[]; bindable: readonly string[];
 }
 export interface CatalogPattern { name: string; title: string; category: string; description?: string; content: unknown[] }
@@ -148,7 +150,8 @@ export function catalogBlock(type: BlockType, source: string, options: CatalogOp
     variations: (type.variations ?? []).filter((item) => !item.legacy)
       .map(({ name, title, attrs }) => ({ name, title, attrs })),
     transforms: (type.transforms ?? []).map(({ to }) => to),
-    layouts: (type.layouts ?? []).map(({ id, label, attrs }) => ({ name: id, title: label, attrs })),
+    layouts: styleLayouts(type).map(({ id, label, attrs }) => ({ name: id, title: label, attrs })),
+    ...(type.layouts?.some((l) => l.create) ? { presets: type.layouts.filter((l) => l.create).map(({ id, label }) => ({ name: id, title: label })) } : {}),
     blockStyle: type.supports?.style === false || type.supports?.blockStyle === false ? [] :
       [...new Set([...(CORE_BLOCK_STYLES[type.name] ?? []), ...(options.blockStyles?.[type.name] ?? []).map(({ name }) => name)])],
     bindable: type.bindable ?? CORE_BINDABLE[type.name] ?? [],

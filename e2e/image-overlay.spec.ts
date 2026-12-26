@@ -1,12 +1,15 @@
 // Ảnh phủ chữ: chèn có mẫu, chữ gõ được, ô cài đặt hiện theo điều kiện, lớp màu + tỉ lệ + hiệu ứng áp thật, rê chuột đổi lớp màu.
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers";
+import { canvas, open } from "./helpers";
 
 async function insert(page: import("@playwright/test").Page, key: string) {
   await page.getByRole("button", { name: /Thêm khối/ }).first().click();
   await page.locator(".ecx-inserter-panel .ecx-search, .ecx-inserter-popover .ecx-search").first().fill(key);
   await page.locator(`.ecx-inserter-popover [data-key="${key}"], .ecx-inserter-panel [data-key="${key}"]`).first().click();
   await page.waitForTimeout(500);
+  // Ô chọn mẫu: các bài dưới kiểm khối mặc định
+  const skip = canvas(page).locator(".ecx-variation-skip");
+  if (await skip.count()) { await skip.first().click(); await page.waitForTimeout(600); }
 }
 const blockOf = (page: import("@playwright/test").Page, type: string) => page.evaluate((t) => {
   const find = (list: any[]): any => { for (const b of list) { if (b.type === t) return b; const r = b.content && find(b.content); if (r) return r; } };
@@ -48,7 +51,7 @@ test("ảnh phủ chữ: gõ đè chữ mẫu; ô cài đặt hiện theo điề
   await expect(insp.getByText("Khoảng viền khung")).toHaveCount(0);
   await insp.getByRole("radio", { name: "Đen trắng" }).click();
   await insp.getByRole("radio", { name: "16/9" }).click();
-  await insp.getByRole("radio", { name: "Dưới" }).click();
+  await insp.getByRole("radio", { name: "Dưới", exact: true }).click();
   const a = (await blockOf(page, "imageOverlay")).attrs;
   expect(a).toMatchObject({ frame: false, imageEffect: "grayscale", ratio: "16/9", vAlign: "bottom" });
   await expect(c.locator(".ecx-image-overlay").first()).toHaveClass(/is-fx-grayscale.*is-v-bottom|is-v-bottom.*is-fx-grayscale/);

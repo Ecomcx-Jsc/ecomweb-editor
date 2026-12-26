@@ -303,6 +303,68 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     : Array.isArray(value) ? value.some((x) => hasWords(x) || typeof x === "number") : isObjLike(value) && Object.values(value as object).some(hasWords);
 
   /** Chuẩn hóa mọi cách viết tắt thành cùng một cây trước khi kiểm cấu trúc. */
+  /** Khung trang cho AI: dải nền rộng và lưới, để AI không phải viết lại kiểu dáng ở mỗi phần. Người dùng dựng bằng khối Nhóm sẵn có nên không hiện thành mẫu. */
+  const FRAMES = ["band", "grid", "cards", "steps"];
+  const frame = (o: any, warnings: string[], here: string, parent?: string, inserting = true): AiTreeSpec => {
+    const { preset, background, columns, items, title, text, level, center, buttons, eyebrow, children, attrs, ...rest } = o;
+    const own = isObjLike(attrs) ? attrs : {};
+    const merge = (style: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ ...rest, type: "group", attrs: { ...more, ...own, style: { ...style, ...(isObjLike(own.style) ? own.style : {}) } } });
+    const kids: any[] = Array.isArray(children) ? children : [];
+    const kind = fold(str(preset));
+    if (kind !== "band") {
+      const cards = (Array.isArray(items) ? items : []).map((x: any, i: number) => {
+        const { type: _t, attrs: a, ...rest } = isObjLike(x) ? x : { title: str(x) } as any;
+        return { type: "iconBox", attrs: { ...(kind === "steps" ? { media: "number", number: String(i + 1) } : {}), ...rest, ...(isObjLike(a) ? a : {}) } };
+      });
+      // Cả hàng thẻ cùng một biểu tượng (hay không nêu) là hình trang trí vô nghĩa lặp lại: bỏ hẳn, để chữ nói
+      if (cards.length > 1 && new Set(cards.map((c) => c.attrs.icon)).size === 1) for (const c of cards) if (!c.attrs.media && !c.attrs.src && !c.attrs.number) c.attrs.media = "none";
+      const all = [...cards, ...kids];
+      if (!all.length) err(`${here}.items: cần danh sách nội dung của từng thẻ`);
+      const n = Math.min(6, Math.max(1, Math.round(Number(columns)) || (all.length % 3 === 0 || all.length > 4 ? 3 : all.length)));
+      return spec({ ...merge({ layout: { type: "grid", columns: { base: n, tablet: Math.min(n, 2), mobile: 1 } }, gap: { base: "lg" } }), children: all }, warnings, here, parent, inserting);
+    }
+    const asked = str(background).trim(), dark = asked === "primary" || asked === "dark";
+    // Theme không có màu "dark" thì chữ trắng nằm trên nền trắng: dùng nền tối của mẫu
+    const tone = asked === "dark" && !k.brand?.dark ? "#16262f" : asked;
+    // Thẻ trên nền xám cần nền sáng riêng, không thì chìm vào dải (màu thẻ nằm ở phần "box" của khối)
+    const box = (registry.get("iconBox")?.create?.() as BNode | undefined)?.attrs.parts as Record<string, any> | undefined;
+    const bright = { ...box, box: { ...box?.box, style: { ...box?.box?.style, color: { background: "background" } } } };
+    const lift = (x: any) => { if (x.type === "iconBox" && !x.attrs?.parts && !x.attrs?.style?.color?.background) x.attrs = { ...x.attrs, parts: bright }; x.children?.forEach(lift); };
+    const made = spec({ ...merge({ padding: { base: { top: "3xl", bottom: "3xl" }, mobile: { top: "2xl", bottom: "2xl" } },
+      ...(tone ? { color: { background: tone, ...(dark ? { text: "#ffffff" } : {}) } } : {}), ...(center === true ? { textAlign: "center" } : {}) }, { align: "full", blockStyle: "section" }),
+      children: [...(str(eyebrow).trim() ? [{ type: "paragraph", text: eyebrow, attrs: { style: { fontSize: "sm", fontWeight: "600", margin: { bottom: "xs" }, ...(dark ? {} : { color: { text: "primary" } }) } } }] : []),
+        ...(str(title).trim() ? [{ type: "heading", attrs: { level: Number(level) || 2 }, text: title }] : []), ...(str(text).trim() ? [{ type: "paragraph", text }] : []),
+        ...kids,
+        ...(Array.isArray(buttons) && buttons.length ? [{ type: "buttons", ...(center === true ? { attrs: { align: "center" } } : {}), children: buttons.map((b: any, i: number) => ({ type: "button", variant: i ? "outline" : "primary", ...(isObjLike(b) ? b : { text: str(b) }) })) }] : [])] }, warnings, here, parent, inserting);
+    if (tone && tone !== "background" && !dark) lift(made);
+    return made;
+  };
+
+  /** Mẫu dựng sẵn: AI chỉ nêu tên mẫu + chữ, ảnh; bố cục và kiểu dáng do mẫu lo. */
+  const fromPreset = (o: any, type: string, warnings: string[], here: string, parent?: string, inserting = true): AiTreeSpec => {
+    if (type === "group" && FRAMES.includes(fold(str(o.preset)))) return frame(o, warnings, here, parent, inserting);
+    const list = registry.get(type)?.layouts ?? [];
+    const layout = list.find((l) => l.id === fold(str(o.preset)));
+    if (!layout) return err(list.length ? `${here}: không có mẫu "${str(o.preset)}"; mẫu có: ${list.map((l) => l.id).join(", ")}` : `${here}: khối này không có mẫu dựng sẵn`, "invalid_value");
+    const { preset: _preset, attrs, ...rest } = o;
+    const own = isObjLike(attrs) ? attrs : {};
+    if (!layout.create) return spec({ ...rest, attrs: { ...layout.attrs, ...own } }, warnings, here, parent, inserting);
+    const given = { ...own, ...rest } as Record<string, unknown>;
+    const text = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : undefined;
+    const link = (v: unknown) => text(v) && isSafeUrl(v) ? text(v) : undefined;
+    const list_ = (v: unknown) => Array.isArray(v) ? v.map((x) => isObjLike(x) ? { ...(isObjLike(x.attrs) ? x.attrs : {}), ...x } as Record<string, unknown> : { title: str(x), text: str(x) } as Record<string, unknown>) : undefined;
+    const one = (x: Record<string, unknown>) => ({ title: text(x.title), text: text(x.text), src: link(x.src), alt: text(x.alt) });
+    const known = ["type", "eyebrow", "title", "text", "src", "alt", "submitText", "triggerText", "buttons", "items", "level", ...PRESET_ROOT];
+    for (const key of Object.keys(given)) if (!known.includes(key)) warnings.push(`${here}.${key}: mẫu không nhận trường này; chỉnh sau bằng block.set`);
+    const made = layout.create({ ...one(given), eyebrow: text(given.eyebrow), submitText: text(given.submitText), triggerText: text(given.triggerText),
+      buttons: list_(given.buttons)?.flatMap((b) => text(b.text) ? [{ text: text(b.text)!, href: link(b.href) }] : []),
+      items: list_(given.items)?.map((x) => ({ ...one(x), button: text(x.button), href: link(x.href) })) ?? (type === "carousel" ? err(`${here}.items: cần danh sách nội dung của từng slide`) : undefined) });
+    // Phần mở đầu trang: tiêu đề của mẫu là tiêu đề chính
+    const first = (node: any): any => node.type === "heading" ? node : node.children?.map(first).find(Boolean);
+    const main = first(made), level = Number(given.level);
+    if (main && level >= 1 && level <= 6) main.attrs = { ...main.attrs, level };
+    return { ...made, attrs: { ...made.attrs, ...Object.fromEntries(PRESET_ROOT.filter((key) => given[key] !== undefined).map((key) => [key, given[key]])) } } as AiTreeSpec;
+  };
   const spec = (o: any, warnings: string[] = [], path = "", parent?: string, inserting = true): AiTreeSpec => {
     if (typeof o === "string") {
       if (parent === "column" && /^\s*\{[\s\S]*"type"[\s\S]*\}\s*$/.test(o)) {
@@ -341,9 +403,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     }
     if (role === "table" && Array.isArray(o.rows) && Array.isArray(o.children) && !(o.rows.length && o.children.length))
       o = { ...o, [o.rows.length ? "children" : "rows"]: undefined };
+    const here = path || type;
+    if (o.preset !== undefined) return fromPreset(o, type, warnings, here, parent, inserting);
     o = liftTreeAttrs(o, type, registry);
     const kind = kindOf(type);
-    const here = path || type;
     if (role === "table" && inserting && o.header !== false && (o.rows ?? o.children)?.length === 1) warnings.push(`${here}: bảng mới chỉ có hàng tiêu đề, chưa có dòng nào để điền; thêm dòng bằng table.add_row`);
     if (parent === "column" && role === "paragraph" && Object.keys(o).every((key) => key === "type" || key === "text")
         && typeof o.text === "string" && /^\s*(?:[-*•]|\d+[.)])\s+/.test(o.text)) {
@@ -2388,6 +2451,8 @@ export function commandTargets(o: Record<string, unknown>): string[] {
 /** "__PREV__" / "$prev": khối vừa thêm trong lượt (lệnh tự tra lúc chạy). */
 const PREV_REF = /^(_*prev(ious)?_*|\$prev|\$last|last_?inserted|_*new_*|\$new)$/i;
 
+/** Thuộc tính của khối ngoài cùng mà AI được kèm theo mẫu. */
+const PRESET_ROOT = ["align", "anchor"];
 const TREE_KEYS = ["children", "columns", "tabs", "items", "rows", "buttons"];
 const TREE_SHORTCUTS = [...TREE_KEYS, "widths", "count", "header", "text", "title", "summary", "name", "level", "href"];
 
