@@ -32,6 +32,7 @@ export { PrefsStore, localPrefsStorage, usePrefs, DEFAULT_PREFS, type EditorPref
 export { NoteMarks, type NoteMark, type NoteMarksProps } from "./ui/notes";
 export type { NoteAnchor } from "./core/notes";
 export { DocTitle } from "./ui/doc-title";
+export { registerIcons } from "./ui/icon-svg";
 export { registerBindingSource, unregisterBindingSource, bindingSources, BindingsPanel, BoundText, useBindingPreview, CORE_BINDABLE, type EditorBindingSource, type Binding } from "./ui/bindings";
 export { storeAnimation as registerAnimation, dropAnimation as unregisterAnimation, pluginAnimations, type MotionEffect } from "../shared/animation-store";
 export { defineBlock, type BlockDefinition } from "@ecomcx/ecomweb-content";

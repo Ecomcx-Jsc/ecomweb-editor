@@ -3,7 +3,7 @@ import { ChatProbe } from "./chat";
 import { createRoot } from "react-dom/client";
 import contentCss from "@ecomcx/ecomweb-content/style.css?url";
 import "../src/v2/editor.css";
-import { BlockEditor, NoteMarks, type NoteMark, ChangePreview, DocTitle, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, AiKey, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
+import { BlockEditor, NoteMarks, type NoteMark, ChangePreview, DocTitle, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, AiKey, registerBlock, registerBlockPanel, registerIcons, registerPattern, type EditorHost } from "../src/v2";
 import { defineBlock } from "@ecomcx/ecomweb-content";
 import { registerBindingSource } from "../src/v2/ui/bindings";
 
@@ -245,7 +245,7 @@ function check(): string[] {
   }
   return errors;
 }
-(window as unknown as { __ecx: unknown }).__ecx = { content: () => contentFromBlocks(store.getState().docs.root.blocks), store, saves, queries, uploads, registerAnimation, check, get changes() { return changes; } };
+(window as unknown as { __ecx: unknown }).__ecx = { content: () => contentFromBlocks(store.getState().docs.root.blocks), store, saves, queries, uploads, registerAnimation, registerIcons, check, get changes() { return changes; } };
 
 function PreviewExample() {
   const { store, labels } = useEditor();

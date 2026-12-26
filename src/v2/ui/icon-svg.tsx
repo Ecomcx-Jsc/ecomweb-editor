@@ -1,9 +1,28 @@
-import { createElement, type ReactNode } from "react";
-import { registerIconLibrary, resolveIcon, type SvgIconNode } from "@ecomcx/ecomweb-content";
+import { createElement, useSyncExternalStore, type ReactNode } from "react";
+import { registerIconLibrary, resolveIcon, toSvgIconValue, type SvgIconNode } from "@ecomcx/ecomweb-content";
 import { ICON_LIBRARY } from "@ecomcx/ecomweb-content/icon-library";
 
 // ≈1.900 icon của thư viện: nạp một lần khi trình soạn khởi động (cùng thư viện với website)
 registerIconLibrary(ICON_LIBRARY);
+
+let extra: ReadonlyArray<{ name: string; value: string }> = [];
+const extraListeners = new Set<() => void>();
+/**
+ * Bộ icon của tiện ích / theme (tên → mã SVG), hiện trong thư viện của ô chọn icon. Bài lưu thẳng hình của icon (`svg:…`, đã lọc) nên gỡ tiện ích thì
+ * icon đã chọn vẫn còn. SVG không hợp lệ bị bỏ; trả về các tên bị bỏ. Đăng ký lại cùng `set` thì thay bộ cũ.
+ */
+export function registerIcons(set: string, icons: Record<string, string>): string[] {
+  const bad: string[] = [], added: Array<{ name: string; value: string }> = [];
+  for (const [name, svg] of Object.entries(icons)) {
+    const value = toSvgIconValue(svg);
+    if (value) added.push({ name: `${set}/${name}`, value }); else bad.push(name);
+  }
+  extra = [...extra.filter((i) => !i.name.startsWith(`${set}/`)), ...added];
+  extraListeners.forEach((l) => l());
+  return bad;
+}
+export const registeredIcon = (value: unknown) => extra.some((i) => i.value === value);
+export const useRegisteredIcons = () => useSyncExternalStore((l) => { extraListeners.add(l); return () => { extraListeners.delete(l); }; }, () => extra, () => extra);
 
 const camel = (props: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(props).map(([k, v]) => [k.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()), v]));
 const node = (n: SvgIconNode, key: number): ReactNode => createElement(n.tag, { key, ...camel(n.props) }, ...n.children.map(node));

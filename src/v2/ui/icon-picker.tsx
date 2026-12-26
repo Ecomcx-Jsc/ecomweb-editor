@@ -3,7 +3,7 @@ import { ChevronDown, Upload, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { rovingKeys } from "./roving";
 import { useMsgs } from "../i18n";
-import { IconSvg } from "./icon-svg"; // đồng thời nạp thư viện icon
+import { IconSvg, registeredIcon, useRegisteredIcons } from "./icon-svg"; // đồng thời nạp thư viện icon
 import { cx } from "./style-controls";
 import { Button, TextInput, Textarea } from "../../kit";
 
@@ -47,7 +47,7 @@ export function IconPicker({ value, onChange, label, allowNone, defaultLabel, no
 /** Hộp chọn icon: tab Thư viện (tìm + lưới) / SVG riêng — dùng trong ô chọn icon của bảng phải và trong thanh công cụ của khối. */
 export function IconGrid({ value, onPick, label, allowNone, defaultLabel, noneValue, className }: { value?: string; onPick(v: string | undefined): void; label: string; allowNone?: boolean; defaultLabel?: string; noneValue?: string; className?: string }) {
   const t = useMsgs("controls");
-  const [tab, setTab] = useState<"library" | "svg">(isSvgIconValue(value) ? "svg" : "library");
+  const [tab, setTab] = useState<"library" | "svg">(isSvgIconValue(value) && !registeredIcon(value) ? "svg" : "library");
   const uid = useId();
   return (
     <div className={className}>
@@ -76,20 +76,26 @@ function LibraryTab({ value, onPick, label, allowNone, defaultLabel, noneValue }
     return [...starts, ...has];
   }, [q, all]);
   useEffect(() => setShown(PAGE), [q]);
-  const has = !!value && !!resolveIcon(value) && !isSvgIconValue(value);
+  // Icon của tiện ích đứng trước thư viện
+  const mine = useRegisteredIcons();
+  const own = useMemo(() => { const k = q.trim().toLowerCase().replace(/[\s_]+/g, "-"); return k ? mine.filter((i) => i.name.toLowerCase().includes(k)) : mine; }, [q, mine]);
+  const has = !!value && !!resolveIcon(value) && (!isSvgIconValue(value) || mine.some((i) => i.value === value));
   const none = (noneValue ?? "") !== "" && value === noneValue;
   return (
     <>
-      <TextInput autoFocus placeholder={`${t.searchIcons} (${all.length})`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t.searchIcons} />
+      <TextInput autoFocus placeholder={`${t.searchIcons} (${all.length + mine.length})`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t.searchIcons} />
       <div className="ecx-icon-grid" role="listbox" aria-label={label}>
         {defaultLabel && <button type="button" role="option" aria-selected={!value} title={defaultLabel} className={cx("ecx-icon-cell", !value && "is-active")} onClick={() => onPick(undefined)}><span className="ecx-icon-cell-text">{defaultLabel}</span></button>}
         {(allowNone || noneValue) && <button type="button" role="option" aria-selected={defaultLabel ? none : !has} title={t.noIcon} className={cx("ecx-icon-cell", (defaultLabel ? none : !has) && "is-active")} onClick={() => onPick(noneValue)}><X className="ecx-icon" /></button>}
+        {own.map((i) => (
+          <button key={i.name} type="button" role="option" aria-selected={value === i.value} title={i.name} className={cx("ecx-icon-cell", value === i.value && "is-active")} onClick={() => onPick(i.value)}><IconSvg name={i.value} /></button>
+        ))}
         {names.slice(0, shown).map((n) => (
           <button key={n} type="button" role="option" aria-selected={value === n} title={n} className={cx("ecx-icon-cell", value === n && "is-active")} onClick={() => onPick(n)}><IconSvg name={n} /></button>
         ))}
       </div>
       {names.length > shown && <button type="button" className="ecx-link-btn" onClick={() => setShown(shown + PAGE * 3)}>{t.iconMore.replace("{n}", String(names.length - shown))}</button>}
-      {!names.length && <p className="ecx-pop-hint">{t.noIconFound}</p>}
+      {!names.length && !own.length && <p className="ecx-pop-hint">{t.noIconFound}</p>}
       {all.length <= ICON_CORE_COUNT && <p className="ecx-pop-hint">{t.iconLibraryLoading}</p>}
     </>
   );

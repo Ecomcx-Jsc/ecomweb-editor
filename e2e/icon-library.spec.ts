@@ -115,3 +115,23 @@ test("Đánh giá: icon thay ảnh đại diện khi không có ảnh; có ảnh
   await expect(c.locator('[data-ecx-block="x"] .ecx-testimonial-icon')).toHaveCount(0);
   await expect(c.locator('[data-ecx-block="x"] img.ecx-testimonial-avatar')).toHaveCount(1);
 });
+
+test("Bộ icon của tiện ích đứng đầu thư viện, tìm được, bài lưu thẳng hình; SVG hỏng bị bỏ", async ({ page }) => {
+  const c = await setup(page, { id: "x", type: "iconBox", attrs: { title: "T", text: "N", icon: "star" } });
+  const bad = await page.evaluate((svg) => (window as any).__ecx.registerIcons("ship", { truck: svg, broken: "<div>x</div>" }), SVG);
+  expect(bad).toEqual(["broken"]);
+  const insp = page.locator(".ecx-inspector");
+  const button = insp.getByRole("button", { name: /^Icon$/ }).first();
+  await button.click();
+  const pop = insp.locator(".ecx-icon-pop");
+  await expect(pop.locator('[role=option][title="ship/truck"]')).toBeVisible();
+  await pop.getByPlaceholder(/Tìm icon/).fill("truck");
+  await pop.locator('[role=option][title="ship/truck"]').click();
+  const saved = (await blockAttrs(page, "x")).icon as string;
+  expect(saved).toMatch(/^svg:/);
+  expect(saved).not.toContain("script");
+  await expect(c.locator('[data-ecx-block="x"] .ecx-widget-icon path').first()).toHaveAttribute("d", /^M256 8/);
+  // Mở lại: vẫn ở tab Thư viện, icon đang dùng được đánh dấu
+  await button.click();
+  await expect(pop.locator('[role=option][title="ship/truck"]')).toHaveAttribute("aria-selected", "true");
+});
