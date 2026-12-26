@@ -1,8 +1,9 @@
-import { Check, ChevronRight, Code2, Copy, Keyboard, MoreVertical, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronRight, Code2, Copy, Keyboard, MoreVertical, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { rovingKeys, tab0 } from "./roving";
 import { serializeBlocks } from "../core/clipboard";
 import { useEditor, useEditorState } from "../context";
+import { countWords } from "../core/find";
 import { useMsgs } from "../i18n";
 import type { BNode } from "../core/model";
 import { blocksFromCode, blocksToCode, sameCodeBlocks } from "../core/code";
@@ -34,6 +35,7 @@ function PrefItem({ name, label, hint, close }: { name: BoolPref; label: string;
 export function MoreMenu({ extra }: { extra?: (close: () => void) => ReactNode }) {
   const { prefs, labels, store, ui } = useEditor();
   const p = usePrefs(prefs);
+  const tf = useMsgs("find");
   const [modal, setModal] = useState<"prefs" | "shortcuts" | null>(null);
   const copyAll = async () => {
     const root = store.getState().docs[store.getState().rootId].blocks;
@@ -63,6 +65,7 @@ export function MoreMenu({ extra }: { extra?: (close: () => void) => ReactNode }
             ))}
             <div className="ecx-menu-sep" />
             <div className="ecx-menu-group-label">{labels.tools}</div>
+            {p.mode === "visual" && ui.openFind && <MenuItem icon={Search} label={tf.title} shortcut={isMac ? "⌘⇧H" : "Ctrl+H"} onClick={() => { close(); ui.openFind?.(true); }} />}
             <MenuItem icon={Keyboard} label={labels.shortcuts} shortcut={isMac ? "⌃⌥H" : "Shift+Alt+H"} onClick={() => { close(); setModal("shortcuts"); }} />
             <MenuItem icon={Copy} label={labels.copyAll} onClick={() => { close(); void copyAll(); }} />
             {extra?.(close)}
@@ -190,7 +193,8 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
   const rows: Array<[string, string]> = [
     [`${MOD}+Z / ${MOD}+⇧+Z`, t.undo], [`${MOD}+S`, t.save], ["/", t.insert], ["Enter / ⇧+Enter", t.split], ["Tab / ⇧+Tab", t.indent], ["Esc", t.esc],
     [`${MOD}+A ×2`, t.selectAll], [`${MOD}+⇧+D`, t.duplicate], ["⇧+⌥+Z", t.remove], [`${MOD}+⌥+T / Y`, t.around], [`${MOD}+⇧+⌥+T / Y`, t.move],
-    ["Alt+F10", t.toolbar], ["Ctrl+` / Ctrl+Shift+`", t.regions], [`${MOD}+B / I / U`, t.marks], [`${MOD}+K`, t.link], [`${MOD}+E`, t.code], ["## · - · 1. · > · ``` · ---", t.markdown],
+    [`${MOD}+F`, t.find], [isMac ? "⌘+⇧+H" : "Ctrl+H", t.replace], [`${MOD}+${isMac ? "⌥" : "Alt"}+1…6 / 0`, t.heading], [`${MOD}+⇧+L / E / R`, t.align],
+    [`${MOD}`, t.pick], [isMac ? "⌥" : "Alt", t.duplicateDrag], ["Alt+F10", t.toolbar], ["Ctrl+` / Ctrl+Shift+`", t.regions], [`${MOD}+B / I / U`, t.marks], [`${MOD}+K`, t.link], [`${MOD}+E`, t.code], ["## · - · 1. · > · ``` · ---", t.markdown], [isMac ? "␣ / ↩" : "Space / Enter", t.autoLink],
   ];
   return (
     <Modal title={labels.shortcuts} onClose={onClose}>
@@ -247,6 +251,8 @@ export function Breadcrumbs() {
   const doc = loc ? store.doc(loc.docId) : null;
   // Chưa chọn khối: gốc đường dẫn là tên tài liệu gốc (host đặt, vd tên loại nội dung), không có thì "Tài liệu"
   const rootTitle = useEditorState((s) => s.docs[s.rootId]?.title);
+  const blocks = useEditorState((s) => s.docs[s.focus[s.focus.length - 1] ?? s.rootId]?.blocks);
+  const words = useMemo(() => countWords(blocks ?? []), [blocks]);
   return (
     <nav className="ecx-breadcrumbs" aria-label={labels.showBreadcrumbs}>
       <button type="button" onClick={() => store.clearSelection()}>{doc?.title ?? rootTitle ?? labels.documentRoot}</button>
@@ -255,6 +261,7 @@ export function Breadcrumbs() {
           <button type="button" aria-current={i === chain.length - 1 ? "true" : undefined} onClick={() => store.select([b.id], { editing: null })}>{blockLabel(b, registry.get(b.type)).split(" · ")[0]}</button>
         </span>
       ))}
+      <span className="ecx-word-count">{labels.wordCount.replace("{n}", words.toLocaleString())}</span>
     </nav>
   );
 }

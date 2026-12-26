@@ -10,10 +10,12 @@ export interface PaletteActions {
   save(): void;
   toggleList(): void;
   toggleSettings(): void;
+  find(): void;
   openInserter(query?: string): void;
 }
 interface Command { id: string; group: string; title: string; hint?: string; keywords?: string; run(): void }
 
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
 const plain = (b: { inline?: Array<{ type: string; text?: string }> }) => (b.inline ?? []).map((n) => (n.type === "text" ? n.text ?? "" : "")).join("").trim();
 
@@ -24,7 +26,7 @@ const plain = (b: { inline?: Array<{ type: string; text?: string }> }) => (b.inl
 export function CommandPalette({ open, onClose, actions }: { open: boolean; onClose(): void; actions: PaletteActions }) {
   const ctx = useEditor();
   const { store, ui, labels } = ctx;
-  const t = useMsgs("palette");
+  const t = useMsgs("palette"), tf = useMsgs("find");
   const blocks = useInsertOptions();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -41,6 +43,7 @@ export function CommandPalette({ open, onClose, actions }: { open: boolean; onCl
       act(t.save, actions.save, "⌘S", "luu save"),
       act(t.undo, () => store.undo(), "⌘Z", "hoan tac undo"),
       act(t.redo, () => store.redo(), "⌘⇧Z", "lam lai redo"),
+      act(tf.title, actions.find, isMac ? "⌘⇧H" : "Ctrl+H", "tim thay the find replace search"),
     ];
     if (loc?.parent) list.push(act(t.selectParent, () => store.select([loc.parent!.id], { editing: null }), "", "khoi cha parent"));
     if (first) {

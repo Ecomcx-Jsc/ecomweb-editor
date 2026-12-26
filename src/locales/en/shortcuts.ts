@@ -17,4 +17,11 @@ export const shortcuts = {
   link: "Link",
   code: "Inline code",
   markdown: "Shortcuts: heading, list, quote, code, separator",
+  duplicateDrag: "Hold while dragging a block: duplicate it",
+  pick: "Click: add separate blocks to the selection",
+  find: "Find in this content",
+  replace: "Find and replace",
+  heading: "Heading 1 to 6 / paragraph",
+  align: "Align left / center / right",
+  autoLink: "Type a web or email address: turns into a link",
 };

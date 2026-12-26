@@ -708,6 +708,14 @@ export class EditorStore {
     });
   }
 
+  /** Kéo thả giữ Alt: đặt bản sao tại (parentId, index), khối gốc giữ nguyên. */
+  copyTo(ids: string[], docId: string, parentId: string | null, index: number) {
+    const src = this.locate(ids[0]);
+    if (!src) return;
+    const copies = topLevelOrdered(this.state.docs[src.docId].blocks, ids).map((id) => cloneBlock(this.locate(id)!.block));
+    this.insert(docId, parentId, index, copies, { focus: false });
+  }
+
   /** Bọc các khối vào một khối chứa (nhóm, cột…). */
   wrap(ids: string[], type: string, attrs: Record<string, unknown> = {}) {
     const loc = this.locate(ids[0]);

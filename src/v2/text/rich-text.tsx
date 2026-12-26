@@ -13,6 +13,7 @@ import { charToPos, docToInline, inlineToDoc, sameInline, type SchemaKind } from
 import type { BlockProps } from "../core/registry";
 import type { EditorStore } from "../core/store";
 import { aiAppliedDiff, aiDecorations } from "./ai-decoration";
+import { autoLink, linkBefore } from "./auto-link";
 import { pasteIntoBlock } from "./paste";
 import { leaveFields } from "./range-focus";
 import { extendSelection, isPlaced, type Unit } from "./range-keys";
@@ -384,6 +385,7 @@ function richKeymap(store: EditorStore, ui: EditorUi, pr: PropsRef, keepCaret: (
         now(() => store.replace(p.blockId, [hr, para], { select: { ids: [], editing: para.id }, caret: { id: para.id, offset: 0 } }));
         return true;
       }
+      if (view && state.selection.empty && !p.plain) autoLink(view, store, state.selection.from);
       now(() => store.splitText(p.blockId, state.selection.from, state.selection.to));
       return true;
     }),
@@ -474,7 +476,14 @@ const PREFIX_RULES: Array<{ re: RegExp; make(rest: RichNode[]): { blocks: BNode[
 function inputRule(view: EditorView, store: EditorStore, p: RichTextProps, from: number, to: number, text: string): boolean {
   if (p.onChange || p.plain) return false;
   const blk = store.block(p.blockId);
-  if (!blk || blk.type !== "paragraph") return false;
+  if (!blk) return false;
+  // Địa chỉ web / email vừa gõ xong → liên kết (mọi khối chữ)
+  if (text === " " && from === to && linkBefore(view.state.doc.textBetween(0, from, "\n", "￼"))) {
+    view.dispatch(view.state.tr.insertText(" ", from));
+    autoLink(view, store, from);
+    return true;
+  }
+  if (blk.type !== "paragraph") return false;
   const before = view.state.doc.textBetween(0, from, "\n", "￼");
   if (text === " " && from === to) {
     const rule = PREFIX_RULES.find((r) => r.re.test(before));

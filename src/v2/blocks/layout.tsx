@@ -486,17 +486,16 @@ function CarouselEdit({ block, blockProps, editable }: BlockEditProps) {
       <div className="ecx-carousel-track" ref={track} onScroll={() => { measure(); if (pending.current != null) settle(); }}>
         <InnerBlocks parent={block} />
       </div>
-      <div contentEditable={false} onMouseDown={(e) => e.preventDefault()}>
-        {c.arrows && many && <>
-          <button type="button" className="ecx-carousel-arrow is-prev" aria-label={tp.prevSlide} disabled={!c.loop && pos.index <= 0} onClick={prev}>{chev("m15 18-6-6 6-6")}</button>
-          <button type="button" className="ecx-carousel-arrow is-next" aria-label={tp.nextSlide} disabled={!c.loop && pos.index >= last} onClick={next}>{chev("m9 18 6-6-6-6")}</button>
-        </>}
-        {c.dots && many && (
-          <div className="ecx-carousel-dots">
-            {Array.from({ length: last + 1 }, (_, i) => <button key={i} type="button" className="ecx-carousel-dot" aria-label={`${tp.slide} ${i + 1}`} aria-current={i === pos.index ? "true" : undefined} onClick={() => goTo(i)} />)}
-          </div>
-        )}
-      </div>
+      {/* Mũi tên và chấm nằm thẳng trong băng chuyền như website: CSS chung (tránh đè chữ, chừa chỗ) dựa vào đúng cấu trúc này */}
+      {c.arrows && many && <>
+        <button type="button" className="ecx-carousel-arrow is-prev" contentEditable={false} onMouseDown={(e) => e.preventDefault()} aria-label={tp.prevSlide} disabled={!c.loop && pos.index <= 0} onClick={prev}>{chev("m15 18-6-6 6-6")}</button>
+        <button type="button" className="ecx-carousel-arrow is-next" contentEditable={false} onMouseDown={(e) => e.preventDefault()} aria-label={tp.nextSlide} disabled={!c.loop && pos.index >= last} onClick={next}>{chev("m9 18 6-6-6-6")}</button>
+      </>}
+      {c.dots && many && (
+        <div className="ecx-carousel-dots" contentEditable={false} onMouseDown={(e) => e.preventDefault()}>
+          {Array.from({ length: last + 1 }, (_, i) => <button key={i} type="button" className="ecx-carousel-dot" aria-label={`${tp.slide} ${i + 1}`} aria-current={i === pos.index ? "true" : undefined} onClick={() => goTo(i)} />)}
+        </div>
+      )}
       {/* Hàng thao tác chỉ có trên khung soạn (website không vẽ): thêm / nhân đôi / xoá slide + vị trí */}
       <div className="ecx-carousel-nav" contentEditable={false} onMouseDown={(e) => e.preventDefault()}>
         {editable && <AddChild block={block} label={tp.addSlide} make={() => makeBlock("group", {}, [makeBlock("heading", { level: 3 }), makeBlock("paragraph")])} />}

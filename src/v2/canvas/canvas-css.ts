@@ -305,6 +305,11 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 ::highlight(ecx-range) { background-color: color-mix(in srgb, var(--ecx-ui) 50%, transparent); }
 .ecx-no-native-select *, .ecx-text-selecting * { user-select: none !important; -webkit-user-select: none !important; }
 .has-text-range [data-ecx-rich] { user-select: none; -webkit-user-select: none; caret-color: transparent; }
+::highlight(ecx-find) { background-color: color-mix(in srgb, var(--ecx-ui-nested) 28%, transparent); }
+::highlight(ecx-find-now) { background-color: color-mix(in srgb, var(--ecx-ui-nested) 70%, transparent); }
+.ecx-find-rect, .ecx-find-now-rect { position: absolute; pointer-events: none; z-index: 5; background: color-mix(in srgb, var(--ecx-ui-nested) 28%, transparent); }
+.ecx-find-now-rect { background: color-mix(in srgb, var(--ecx-ui-nested) 45%, transparent); }
+.is-find-now { outline: 2px solid var(--ecx-ui-nested); outline-offset: 3px; }
 .ecx-range-rect { position: absolute; pointer-events: none; z-index: 5; background: color-mix(in srgb, var(--ecx-ui) 40%, transparent); }
 /* Màn cảm ứng: hai tay nắm của vùng chữ chọn qua nhiều đoạn (vùng chạm 44px, chấm 20px treo dưới dòng chữ) */
 .ecx-range-handle { position: absolute; z-index: 60; width: 44px; height: 44px; touch-action: none; user-select: none; -webkit-user-select: none; }

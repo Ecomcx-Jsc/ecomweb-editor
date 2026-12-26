@@ -17,4 +17,11 @@ export const shortcuts = {
   link: "Liên kết",
   code: "Mã trong dòng",
   markdown: "Gõ tắt: tiêu đề, danh sách, trích dẫn, mã, đường kẻ",
+  duplicateDrag: "Kéo khối và giữ phím này: nhân bản",
+  pick: "Bấm chuột: chọn thêm từng khối rời nhau",
+  find: "Tìm trong bài",
+  replace: "Tìm và thay thế",
+  heading: "Tiêu đề cấp 1 đến 6 / đoạn văn",
+  align: "Căn trái / giữa / phải",
+  autoLink: "Gõ địa chỉ web hoặc email: tự thành liên kết",
 };

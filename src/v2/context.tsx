@@ -192,6 +192,8 @@ export class EditorUi {
   announce(text: string) { this.announcement = ""; this.bump(); setTimeout(() => { this.announcement = text; this.bump(); }, 30); }
   /** Alt+F10: đưa bàn phím lên thanh công cụ của khối. */
   focusToolbar() { document.querySelector<HTMLElement>(".ecx-toolbar button:not(:disabled)")?.focus(); }
+  /** Mở thanh tìm (true = kèm ô thay thế); trình soạn đầy đủ gắn vào. */
+  openFind: ((replace: boolean) => void) | null = null;
   setDrag(d: DragState | null) { this.drag = d; this.bump(); }
   /** Menu chuột phải đang mở: vị trí theo toạ độ trang ngoài + các khối áp dụng. */
   contextMenu: { x: number; y: number; ids: string[]; range?: boolean } | null = null;
@@ -221,6 +223,8 @@ export interface DragState {
   x: number;
   y: number;
   target: DropTarget | null;
+  /** Đang giữ Alt: thả là đặt bản sao. */
+  copy?: boolean;
 }
 export interface DropTarget { docId: string; parentId: string | null; index: number; rect: { left: number; top: number; width: number; height: number }; horizontal: boolean }
 

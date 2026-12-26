@@ -50,10 +50,12 @@ export function useBlockProps(block: BNode, state: { selected: boolean; editing:
       return;
     }
     if (store.modeOf(block.id) === "disabled") return;
+    // Ctrl+bấm (Mac: ⌘; Ctrl+bấm trên Mac là menu chuột phải): thêm / bớt khối khỏi vùng chọn, kể cả bấm trúng chữ
+    const adding = !e.shiftKey && (e.metaKey || (e.ctrlKey && !isMac));
     const rich = target.closest<HTMLElement>("[data-ecx-rich]");
-    if (rich && rich.isContentEditable && !e.shiftKey) return; // bấm vào chữ: ProseMirror đặt con trỏ, focus báo đang gõ
+    if (rich && rich.isContentEditable && !e.shiftKey && !adding) return; // bấm vào chữ: ProseMirror đặt con trỏ, focus báo đang gõ
     // Ô nhập / nút thật của khối đặt chỗ tự xử lý; riêng vùng đánh dấu data-ecx-inert (bản xem trước không bấm được, vd khối Tìm kiếm) thì bấm vào là chọn khối
-    if (target.closest("input, textarea, select, button, [contenteditable=true]") && !target.closest("[data-ecx-inert]") && !e.shiftKey) return;
+    if (target.closest("input, textarea, select, button, [contenteditable=true]") && !target.closest("[data-ecx-inert]") && !e.shiftKey && !(adding && rich)) return;
     // Bấm vào phần đệm của ô bảng: con trỏ vào chữ trong ô (như bấm vào ô của Word / WordPress), không chọn cả ô
     if ((block.type === "tableCell" || block.type === "tableHeader") && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       const text = block.content?.find((b) => b.inline);
@@ -64,8 +66,10 @@ export function useBlockProps(block: BNode, state: { selected: boolean; editing:
     const active = own.ownerDocument.activeElement as HTMLElement | null;
     if (active?.isContentEditable) active.blur();
     if (e.shiftKey) store.selectRange(block.id);
-    else if (e.metaKey || e.ctrlKey) {
-      const ids = store.getState().selection.ids;
+    else if (adding) {
+      // Đang gõ ở một khối thì khối đó là khối đầu của vùng chọn
+      const { ids: chosen, editing } = store.getState().selection;
+      const ids = chosen.length || !editing || editing === block.id ? chosen : [editing];
       store.select(ids.includes(block.id) ? ids.filter((x) => x !== block.id) : [...ids, block.id], { editing: null });
     } else store.select([block.id], { editing: null });
     if (own.isContentEditable) own.ownerDocument.querySelector<HTMLElement>(".ecx-canvas-root")?.focus({ preventScroll: true });
@@ -107,6 +111,8 @@ export function useBlockProps(block: BNode, state: { selected: boolean; editing:
     ...(grab ? { onPointerDown, "data-ecx-grab": "" } : {}),
   };
 }
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 class BlockBoundary extends Component<{ id: string; type: string; children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };

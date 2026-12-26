@@ -40,6 +40,8 @@ function begin(ctx: EditorContextValue, e: ReactPointerEvent, src: Source) {
   const { x: sx, y: sy } = toParent(ctx, e.nativeEvent);
   const handle = e.currentTarget as HTMLElement;
   let started = false;
+  // Giữ Alt (Mac: Option) lúc thả: đặt bản sao ở chỗ mới, khối cũ nằm yên
+  let copy = false, at = { x: sx, y: sy };
   let scrollTimer = 0;
   const pointerId = e.pointerId;
 
@@ -51,12 +53,17 @@ function begin(ctx: EditorContextValue, e: ReactPointerEvent, src: Source) {
       try { handle.setPointerCapture(pointerId); } catch { /* đã thả */ }
       document.body.classList.add("is-dragging");
       ui.canvasDoc?.body.classList.add("is-dragging");
-      for (const id of src.ids) ui.blockEl(id)?.classList.add("is-dragging-source");
     }
-    const target = unlocked(store, findTarget(ctx, x, y, src));
-    ui.setDrag({ ids: src.ids, newType: src.newType, x, y, target });
-    markParent(target?.parentId ?? null);
+    at = { x, y };
+    copy = ev.altKey && src.ids.length > 0;
+    show();
     autoScroll(ctx, y);
+  };
+  const show = () => {
+    const target = unlocked(store, findTarget(ctx, at.x, at.y, src));
+    for (const id of src.ids) ui.blockEl(id)?.classList.toggle("is-dragging-source", !copy);
+    ui.setDrag({ ids: src.ids, newType: src.newType, x: at.x, y: at.y, target, copy });
+    markParent(target?.parentId ?? null);
   };
   // Khối chứa sắp nhận khối thả (cột, nhóm…) báo nền nhẹ (CSS trễ 100ms: lướt qua không nháy)
   let parentEl: HTMLElement | null = null;
@@ -71,11 +78,13 @@ function begin(ctx: EditorContextValue, e: ReactPointerEvent, src: Source) {
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
     document.removeEventListener("keydown", key, true);
+    document.removeEventListener("keyup", key, true);
     document.removeEventListener("pointercancel", cancel);
     window.removeEventListener("blur", cancel);
     ui.canvasDoc?.removeEventListener("pointermove", move);
     ui.canvasDoc?.removeEventListener("pointerup", up);
     ui.canvasDoc?.removeEventListener("keydown", key, true);
+    ui.canvasDoc?.removeEventListener("keyup", key, true);
     document.body.classList.remove("is-dragging");
     ui.canvasDoc?.body.classList.remove("is-dragging");
     for (const id of src.ids) ui.blockEl(id)?.classList.remove("is-dragging-source");
@@ -95,12 +104,15 @@ function begin(ctx: EditorContextValue, e: ReactPointerEvent, src: Source) {
       store.insert(target.docId, target.parentId, target.index, nodes);
       if (nodes.length > 1) store.select([nodes[0].id]);
     }
+    else if (ev.altKey) store.copyTo(src.ids, target.docId, target.parentId, target.index);
     else store.moveTo(src.ids, target.docId, target.parentId, target.index);
     // Không để click sau khi thả chèn thêm khối (thư viện khối)
     handle.addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true });
   };
   const key = (ev: KeyboardEvent) => {
-    if (ev.key !== "Escape") return;
+    // Bấm / nhả Alt khi chuột đứng yên: đổi ngay giữa chuyển và nhân bản (chặn để Windows không nhảy lên thanh menu)
+    if (ev.key === "Alt" && started) { ev.preventDefault(); copy = ev.type === "keydown" && src.ids.length > 0; show(); return; }
+    if (ev.key !== "Escape" || ev.type !== "keydown") return;
     ev.preventDefault();
     cleanup();
     ui.setDrag(null);
@@ -113,8 +125,10 @@ function begin(ctx: EditorContextValue, e: ReactPointerEvent, src: Source) {
   document.addEventListener("pointermove", move);
   document.addEventListener("pointerup", up);
   document.addEventListener("keydown", key, true);
+  document.addEventListener("keyup", key, true);
   ui.canvasDoc?.addEventListener("pointermove", move);
   ui.canvasDoc?.addEventListener("pointerup", up);
+  ui.canvasDoc?.addEventListener("keyup", key, true);
   ui.canvasDoc?.addEventListener("keydown", key, true); // focus thường nằm trong iframe khung soạn (vừa bấm khối) → Escape bắn ở đó
 
   function autoScroll(c: EditorContextValue, y: number) {

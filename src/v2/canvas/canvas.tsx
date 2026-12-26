@@ -23,6 +23,8 @@ import { useMoveAnimation } from "./move-animation";
 import { clearCells, deleteRow, cellsInRect, selectedCellRect, tableContext } from "../core/tables";
 import { focusFrame, insertSibling, now, richViews } from "../text/rich-text";
 import { extendKey, extendSelection, markKey } from "../text/range-keys";
+import { blockKey } from "../text/block-keys";
+import { paintRanges } from "./paint-ranges";
 
 export type Device = "desktop" | "tablet" | "mobile";
 export const DEVICE_WIDTH: Record<Device, number | null> = { desktop: FRAME_WIDTH.desktop, tablet: FRAME_WIDTH.tablet, mobile: FRAME_WIDTH.mobile };
@@ -500,7 +502,7 @@ const typing = (el: Element | null) => !!el && ((el as HTMLElement).isContentEdi
 
 /** Phím khi đang chọn khối (không gõ chữ): xoá, nhân bản, di chuyển, chép/cắt/dán, hoàn tác. */
 function useCanvasKeys(doc: Document, readOnly?: boolean) {
-  const { store, ui } = useEditor();
+  const { store, ui, registry } = useEditor();
   useEffect(() => {
     if (readOnly) return;
     // Phím gõ khi focus ở Cây khối (trang ngoài, không phải iframe): cũng chạy như trong khung soạn
@@ -525,6 +527,9 @@ function useCanvasKeys(doc: Document, readOnly?: boolean) {
       if (mod && (k === "z" || k === "y") && (e.target as Element | null)?.closest?.(".ecx-doc-title")) return; // target thuộc iframe: không dùng instanceof
       if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return; }
       if (mod && k === "y") { e.preventDefault(); store.redo(); return; }
+      // Cấp tiêu đề, căn lề: cả khi đang gõ trong ô chữ của khối (không phải ô tiêu đề bài / ô nhập khác)
+      const field = outer ? null : doc.activeElement;
+      if ((!typing(field ?? (e.target as Element)) || field?.hasAttribute("data-ecx-rich")) && blockKey(store, e, (type) => !!registry.get(type)?.attributes?.textAlign)) { e.preventDefault(); return; }
       if (typing(outer ? (e.target as Element) : doc.activeElement)) return;
       // Phím điều hướng của trình duyệt khi không gõ chữ (Safari: ⌘← / ⌘→ = quay lại / tới trang; Backspace ở trình duyệt cũ)
       // → chặn, không thì rời trình soạn và mất bài đang sửa
@@ -748,41 +753,9 @@ function useRangeHighlight(doc: Document): boolean {
   const state = useEditorState(s => s);
   const range = state.range;
   useLayoutEffect(() => {
-    const win = doc.defaultView as (Window & { Highlight?: new (...r: Range[]) => unknown; CSS: { highlights?: Map<string, unknown> } }) | null;
     const marked: HTMLElement[] = [];
-    const overlay: HTMLElement[] = [];
     const info = range ? store.rangeInfo() : null;
-    const selected = store.selectedText();
-    const highlights = win?.CSS?.highlights;
-    const ranges = selected.flatMap(({ id, from, to }) => {
-      const view = richViews.get(id);
-      if (!view || !highlights || !win?.Highlight) return [];
-      try {
-        const r = doc.createRange();
-        const start = view.domAtPos(Math.min(from, view.state.doc.content.size));
-        const end = view.domAtPos(Math.min(to, view.state.doc.content.size));
-        r.setStart(start.node, start.offset);
-        r.setEnd(end.node, end.offset);
-        return [r];
-      } catch { return []; }
-    });
-    if (ranges.length && win?.Highlight) highlights?.set("ecx-range", new win.Highlight(...ranges));
-    // Trình duyệt chưa có Highlight (Firefox cũ): vẽ lớp tô theo từng dòng chữ đã chọn, không tô cả khối
-    if (range && !(highlights && win?.Highlight)) for (const part of selected) {
-      const view = richViews.get(part.id);
-      if (!view) continue;
-      const r = doc.createRange();
-      const start = view.domAtPos(Math.min(part.from, view.state.doc.content.size)), end = view.domAtPos(Math.min(part.to, view.state.doc.content.size));
-      r.setStart(start.node, start.offset);
-      r.setEnd(end.node, end.offset);
-      for (const box of r.getClientRects()) {
-        const el = doc.createElement("div");
-        el.className = "ecx-range-rect";
-        el.style.cssText = `left:${box.left + doc.defaultView!.scrollX}px;top:${box.top + doc.defaultView!.scrollY}px;width:${box.width}px;height:${box.height}px`;
-        doc.documentElement.appendChild(el);
-        overlay.push(el);
-      }
-    }
+    const unpaint = paintRanges(doc, "ecx-range", store.selectedText(), !range);
     // Khối nằm trọn giữa vùng chọn mà không có chữ (ảnh, khoảng cách…) thì đóng khung; khối chữ đã được tô chữ
     const bare = (info?.whole ?? []).flatMap((id) => { const b = store.block(id); return b ? flatten([b]) : []; }).filter((b) => !b.inline && !b.content?.length);
     for (const { id } of bare) {
@@ -790,9 +763,8 @@ function useRangeHighlight(doc: Document): boolean {
       if (el) { el.classList.add("is-in-range"); marked.push(el); }
     }
     return () => {
-      win?.CSS?.highlights?.delete("ecx-range");
+      unpaint();
       for (const el of marked) el.classList.remove("is-in-range");
-      for (const el of overlay) el.remove();
     };
   }, [state, range, doc, store, ui, tick]);
   return !!range;

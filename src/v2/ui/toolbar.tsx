@@ -940,7 +940,7 @@ export function DropIndicator() {
         // Tên khối đang kéo (nhiều khối: số lượng); không có chỗ thả hợp lệ → mờ đi
         const type = registry.get(ui.drag.newType ?? store.block(ui.drag.ids[0] ?? "")?.type ?? "");
         const Icon = type?.icon;
-        return <>{Icon && <Icon className="ecx-icon ecx-icon-sm" />}{ui.drag.ids.length > 1 ? `${ui.drag.ids.length} ${labels.blocks}` : type?.title ?? labels.drag}</>;
+        return <>{ui.drag.copy ? <CopyPlus className="ecx-icon ecx-icon-sm" /> : Icon && <Icon className="ecx-icon ecx-icon-sm" />}{ui.drag.copy && `${labels.duplicate}: `}{ui.drag.ids.length > 1 ? `${ui.drag.ids.length} ${labels.blocks}` : type?.title ?? labels.drag}</>;
       })()}</div>
     </>
   );

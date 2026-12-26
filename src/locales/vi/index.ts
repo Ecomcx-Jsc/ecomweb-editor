@@ -29,6 +29,7 @@ import { shortcuts } from "./shortcuts";
 import { placeholders } from "./placeholders";
 import { library } from "./library";
 import { palette } from "./palette";
+import { find } from "./find";
 import { patternOverrides } from "./pattern-overrides";
 
-export const vi = { aiChat, aiReview, patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette };
+export const vi = { aiChat, aiReview, patternOverrides, v2, legacy, attrs, background, bindings, blockStyle, blockDesc, blockTitles, blocks, controls, columns, hints, parts, presets, layout, legacyBasic, legacyDynamic, motion, library, patternLib, placeholders, shortcuts, palette, find };

@@ -16,6 +16,7 @@ import { previewDynamic } from "./core/block-examples";
 import { InserterPanel, InserterPopover } from "./ui/inserter";
 import { EditorShortcuts } from "./ui/editor-shortcuts";
 import { CommandPalette } from "./ui/command-palette";
+import { FindBar, type FindRequest } from "./ui/find-bar";
 import { SectionAdder } from "./ui/section-adder";
 import { AiWrite } from "./ui/ai";
 import { AiReview } from "./ai/review-ui";
@@ -39,6 +40,7 @@ import { Breadcrumbs, CodeEditor, MoreMenu } from "./ui/options";
 import { isPhone, useKeyboardHeight, usePhone } from "./ui/use-phone";
 import { EditorStore, type DocRecord } from "./core/store";
 import { BlockContextMenu, BlockToolbar, DropIndicator, MenuItem, ToolButton } from "./ui/toolbar";
+import { richViews } from "./text/rich-text";
 import { Button, ensureKitStyles } from "../kit";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
@@ -254,6 +256,17 @@ function EditorShell({ className, onSave, header, actions, mobileActions, menuEx
   const { store, labels } = ctx;
   const p = usePrefs(ctx.prefs);
   const [palette, setPalette] = useState(false);
+  const [find, setFind] = useState<FindRequest | null>(null);
+  const openFind = (replace: boolean) => {
+    // Chữ đang bôi đen trong một khối = chữ cần tìm
+    const view = store.getState().selection.editing ? richViews.get(store.getState().selection.editing!) : undefined;
+    const sel = view?.state.selection;
+    const query = sel && !sel.empty ? view!.state.doc.textBetween(sel.from, sel.to, "\n") : "";
+    setFind((f) => ({ at: (f?.at ?? 0) + 1, replace, query: query.includes("\n") ? "" : query }));
+  };
+  const openFindRef = useRef(openFind);
+  openFindRef.current = openFind;
+  useEffect(() => { ctx.ui.openFind = (replace) => openFindRef.current(replace); return () => { ctx.ui.openFind = null; }; }, [ctx.ui]);
   const [inserterQuery, setInserterQuery] = useState<string | undefined>(undefined);
   const [left, setLeft] = useState<"inserter" | "list" | null>(() => (ctx.prefs.get().showListView ? "list" : null));
   useEffect(() => { ctx.ui.browseAll = () => setLeft("inserter"); return () => { ctx.ui.browseAll = null; }; }, [ctx.ui]);
@@ -303,10 +316,15 @@ function EditorShell({ className, onSave, header, actions, mobileActions, menuEx
     return () => { saveHandle.current = null; };
   }, [saveHandle]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Khung soạn sẵn sàng sau lần vẽ đầu: theo dõi để ⌘S, ⌘F, ⌘K trong khung chạy ngay, không đợi lần sửa đầu tiên
+  const canvasDoc = useSyncExternalStore(ctx.ui.subscribe, () => ctx.ui.canvasDoc, () => null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => void saveRef.current(), 30); }
+      // Tìm (Ctrl+F) / thay thế (Ctrl+H; Mac ⌘⇧H vì ⌘H là ẩn ứng dụng). Đang ở ô tìm mà bấm nữa thì nhường ô tìm của trình duyệt.
+      const k = e.key.toLowerCase();
+      if (mod && !e.altKey && ctx.prefs.get().mode === "visual" && !(e.target as Element | null)?.closest?.("[data-ecx-find], [role=dialog]") && ((k === "f" && !e.shiftKey) || (k === "h" && e.shiftKey === e.metaKey))) { e.preventDefault(); openFindRef.current(k === "h"); return; }
       // Bảng lệnh: ⌘⇧P luôn mở; ⌘K chỉ khi không đang gõ chữ (trong ô chữ ⌘K là chèn liên kết)
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -315,10 +333,9 @@ function EditorShell({ className, onSave, header, actions, mobileActions, menuEx
       if (mod && ((e.shiftKey && e.key.toLowerCase() === "p") || (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !typing && !linking))) { e.preventDefault(); setPalette(true); }
     };
     document.addEventListener("keydown", onKey);
-    const frameDoc = ctx.ui.canvasDoc;
-    frameDoc?.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); frameDoc?.removeEventListener("keydown", onKey); };
-  }, [ctx.ui.canvasDoc, ctx.ui.tick]);
+    canvasDoc?.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); canvasDoc?.removeEventListener("keydown", onKey); };
+  }, [canvasDoc]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (dirty && saving === "saved") setSaving("idle"); }, [dirty, saving]);
 
   const dirtyDocs = store.dirtyDocs();
@@ -389,13 +406,14 @@ function EditorShell({ className, onSave, header, actions, mobileActions, menuEx
       </div>
       <CommandPalette open={palette} onClose={() => setPalette(false)} actions={{
         save: () => void saveRef.current(), toggleList: () => setLeft((l) => (l === "list" ? null : "list")), toggleSettings: () => setRight((r) => !r),
+        find: () => openFind(true),
         openInserter: (q) => { setInserterQuery(q); setLeft("inserter"); },
       }} />
       {error && <div className="ecx-notice is-error" role="alert">{error}</div>}
       {p.fixedToolbar && p.mode === "visual" && <div className="ecx-fixed-toolbar"><BlockToolbar placement="fixed" /></div>}
       <div className="ecx-body">
         {left && !p.distractionFree && <aside className="ecx-left" data-ecx-region="list" tabIndex={-1} aria-label={left === "list" ? labels.listView : labels.addBlock}>{left === "inserter" ? <InserterPanel key={inserterQuery ?? ""} initialQuery={inserterQuery} onClose={() => setLeft(null)} onInserted={() => { /* Điện thoại: bảng đè lên canvas nên chèn xong thì đóng để tiếp tục soạn */ if (isPhone()) setLeft(null); }} /> : <ListView onClose={() => setLeft(null)} />}</aside>}
-        <main className="ecx-main" data-ecx-region="canvas" tabIndex={-1} aria-label={labels.canvas}>{canvasOverride ?? (p.mode === "code" ? <CodeEditor header={canvasHeader} /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
+        <main className="ecx-main" data-ecx-region="canvas" tabIndex={-1} aria-label={labels.canvas}>{find && !canvasOverride && p.mode === "visual" && <FindBar request={find} onClose={() => setFind(null)} />}{canvasOverride ?? (p.mode === "code" ? <CodeEditor header={canvasHeader} /> : <Canvas before={canvasBefore} header={canvasHeader} fluid={canvasFluid} stylePreviewCss={canvasStylePreview} />)}</main>
         {right && !p.distractionFree && <aside className="ecx-right" data-ecx-region="settings" tabIndex={-1} aria-label={labels.settings} onKeyDown={(e) => { rovingKeys(e); numberKeys(e); }}><Inspector blockStyles={blockStyles} />{chat?.port && <div ref={setReviewSlot} className="ecx-right-foot" />}</aside>}
         {chatShown && <aside ref={setChatSlot} className="ecx-right ecx-right--chat" data-ecx-region="settings" data-ecx-ai-cover="" tabIndex={-1} />}
         {chat?.port && <AiChatPanel {...chat} closable open={chatShown} mount={chatSlot} waiting={!chatSlot} reviewMount={reviewSlot} onOpenChange={setChatOpen}
