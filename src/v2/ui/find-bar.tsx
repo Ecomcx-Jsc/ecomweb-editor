@@ -1,26 +1,61 @@
 import { CaseSensitive, ChevronDown, ChevronRight, ChevronUp, X } from "lucide-react";
 import { CORE_NODES, type NodeSpec } from "@ecomcx/ecomweb-content";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { domRange, paintRanges, type TextSpan } from "../canvas/paint-ranges";
 import { scrollerOf } from "../canvas/text-select";
-import { useEditor, useEditorState } from "../context";
+import { useEditor, useEditorState, useUiTick } from "../context";
 import { findText, hitFrom, replaceHits, type TextHit } from "../core/find";
 import { flatten } from "../core/ops";
 import { useMsgs } from "../i18n";
-import { focusFrame } from "../text/rich-text";
+import { usePrefs } from "../prefs";
+import { focusFrame, richViews } from "../text/rich-text";
 import { Button } from "../../kit";
 import { ToolButton } from "./toolbar";
 
 const span = (h: TextHit): TextSpan => ({ id: h.id, from: h.from, to: h.to, ...(h.path ? { field: h.path.split(".").slice(1).join(".") } : {}) });
 
 /** Mở thanh tìm: `at` = lần mở (bấm phím lần nữa thì đưa con trỏ về ô tìm). */
-export interface FindRequest { at: number; replace: boolean; query: string }
+interface FindRequest { at: number; replace: boolean; query: string }
+
+/** Phím Ctrl+F / Ctrl+H và thanh tìm. Nằm trong EditorOverlays nên mọi khung ghép trình soạn (bài viết, trình dựng, mẫu thư) đều có; thanh nổi trên khung soạn. */
+export function FindReplace() {
+  const { store, ui, prefs } = useEditor();
+  const visual = usePrefs(prefs).mode === "visual";
+  const [request, setRequest] = useState<FindRequest | null>(null);
+  useUiTick();
+  const { canvasDoc, canvasFrame } = ui;
+  useEffect(() => {
+    if (!canvasDoc || !visual) return;
+    const open = (replace: boolean) => {
+      // Chữ đang bôi đen trong một khối = chữ cần tìm
+      const view = richViews.get(store.getState().selection.editing ?? "");
+      const sel = view?.state.selection;
+      const query = view && sel && !sel.empty ? view.state.doc.textBetween(sel.from, sel.to, "\n") : "";
+      setRequest((r) => ({ at: (r?.at ?? 0) + 1, replace, query: query.includes("\n") ? "" : query }));
+    };
+    // Mac: ⌘⇧H vì ⌘H là ẩn ứng dụng. Đang ở ô tìm mà bấm nữa thì nhường ô tìm của trình duyệt.
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey || (e.target as Element | null)?.closest?.("[data-ecx-find], [role=dialog]")) return;
+      if (!(k === "f" && !e.shiftKey) && !(k === "h" && e.shiftKey === e.metaKey)) return;
+      e.preventDefault();
+      open(k === "h");
+    };
+    ui.openFind = open;
+    const docs = [document, canvasDoc];
+    for (const d of docs) d.addEventListener("keydown", onKey);
+    return () => { ui.openFind = null; for (const d of docs) d.removeEventListener("keydown", onKey); };
+  }, [canvasDoc, store, ui, visual]);
+  const host = canvasFrame?.closest(".ecx-canvas-wrap")?.parentElement;
+  return request && visual && host ? createPortal(<FindBar request={request} onClose={() => setRequest(null)} />, host) : null;
+}
 
 /**
  * Tìm và thay thế trong bài đang soạn (Ctrl+F / Ctrl+H), như Word và Google Docs: mọi chỗ khớp được tô, chỗ hiện tại đậm hơn và cuộn vào tầm nhìn.
  * Tìm cả chữ nằm ở thuộc tính của khối (tiêu đề hộp, chữ trên nút, mô tả ảnh…). Thay tất cả là một bước hoàn tác.
  */
-export function FindBar({ request, onClose }: { request: FindRequest; onClose(): void }) {
+function FindBar({ request, onClose }: { request: FindRequest; onClose(): void }) {
   const { store, ui, registry } = useEditor();
   const t = useMsgs("find");
   const [query, setQuery] = useState(request.query);

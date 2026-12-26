@@ -192,7 +192,7 @@ export class EditorUi {
   announce(text: string) { this.announcement = ""; this.bump(); setTimeout(() => { this.announcement = text; this.bump(); }, 30); }
   /** Alt+F10: đưa bàn phím lên thanh công cụ của khối. */
   focusToolbar() { document.querySelector<HTMLElement>(".ecx-toolbar button:not(:disabled)")?.focus(); }
-  /** Mở thanh tìm (true = kèm ô thay thế); trình soạn đầy đủ gắn vào. */
+  /** Mở thanh tìm (true = kèm ô thay thế); FindReplace gắn vào. */
   openFind: ((replace: boolean) => void) | null = null;
   setDrag(d: DragState | null) { this.drag = d; this.bump(); }
   /** Menu chuột phải đang mở: vị trí theo toạ độ trang ngoài + các khối áp dụng. */

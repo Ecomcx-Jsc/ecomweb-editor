@@ -46,6 +46,7 @@
 .ecx-right--chat { width: 340px; display: flex; overflow: hidden; }
 .ecx-right-foot { position: sticky; bottom: 0; z-index: 2; background: var(--ecx-ed-panel); }
 /* Thanh tìm và thay thế: nổi ở góc phải trên của khung soạn, không đẩy nội dung */
+:has(> .ecx-find) { position: relative; }
 .ecx-find { position: absolute; z-index: 30; top: 10px; right: 18px; display: grid; gap: 6px; width: min(420px, calc(100% - 36px)); padding: 8px; border: 1px solid var(--ecx-ed-line); border-radius: 10px; background: var(--ecx-ed-panel); box-shadow: var(--ecx-ed-shadow); }
 /* Điện thoại: nằm dưới để không che dòng đầu bài */
 @media (max-width: 767px) { .ecx-find { top: auto; bottom: 10px; right: 10px; width: calc(100% - 20px); } }
@@ -53,7 +54,7 @@
 .ecx-find-row .ecx-search { flex: 1; width: 0; min-width: 0; }
 .ecx-find-replace { gap: 6px; padding-left: 34px; }
 .ecx-find-count { flex: none; min-width: 44px; padding: 0 8px; color: var(--ecx-ed-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
-.ecx-main { position: relative; flex: 1; min-width: 0; display: flex; background: var(--ecx-ed-bg); }
+.ecx-main { flex: 1; min-width: 0; display: flex; background: var(--ecx-ed-bg); }
 .ecx-canvas-wrap { flex: 1; display: flex; justify-content: center; align-items: stretch; overflow: auto; background: var(--ecx-ed-bg); }
 .ecx-canvas-frame { display: block; height: 100%; border: 0; background: #fff; transition: transform .25s var(--ecx-ed-ease), opacity .25s var(--ecx-ed-ease); }
 @media (prefers-reduced-motion: reduce) { .ecx-canvas-frame { transition: none; } }
