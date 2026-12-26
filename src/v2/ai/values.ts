@@ -1,10 +1,11 @@
+import { fold } from "../core/fold";
 import { ICON_NAMES, normalizeGradient, resolveIcon } from "@ecomcx/ecomweb-content";
 import { motion as motionVi } from "../../locales/vi/motion";
 import { motion as motionEn } from "../../locales/en/motion";
 import type { AiControl } from "./controls";
 
 // ---------------------------------------------------------------- chuẩn hoá giá trị
-export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export { fold };
 export const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 export const isObjLike = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
 const COLOR_WORDS: Record<string, string> = {

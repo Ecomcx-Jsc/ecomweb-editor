@@ -194,6 +194,22 @@ export class EditorUi {
   focusToolbar() { document.querySelector<HTMLElement>(".ecx-toolbar button:not(:disabled)")?.focus(); }
   /** Mở thanh tìm (true = kèm ô thay thế); FindReplace gắn vào. */
   openFind: ((replace: boolean) => void) | null = null;
+  /** Đang gõ `@…` / `[[…` để chèn liên kết trang; `from` = chỗ bắt đầu của ký hiệu trong ô chữ. */
+  linkAt: LinkRequest | null = null;
+  /** LinkSuggest nhận phím mũi tên, Enter, Esc qua đây. */
+  linkKey: ((key: string) => boolean) | null = null;
+  private linkOff: string | null = null;
+  setLinkAt(r: LinkRequest | null) {
+    if (!r) this.linkOff = null;
+    else if (this.linkOff === `${r.blockId}:${r.from}`) return;
+    if (r || this.linkAt) { this.linkAt = r; this.bump(); }
+  }
+  /** Esc: thôi gợi ý cho ký hiệu này, gõ tiếp như chữ thường. */
+  dismissLink() {
+    const at = this.linkAt;
+    this.setLinkAt(null);
+    if (at) this.linkOff = `${at.blockId}:${at.from}`;
+  }
   setDrag(d: DragState | null) { this.drag = d; this.bump(); }
   /** Menu chuột phải đang mở: vị trí theo toạ độ trang ngoài + các khối áp dụng. */
   contextMenu: { x: number; y: number; ids: string[]; range?: boolean } | null = null;
@@ -202,6 +218,8 @@ export class EditorUi {
     if (m || this.contextMenu) { this.contextMenu = m; this.bump(); }
   }
 }
+
+export interface LinkRequest { blockId: string; from: number; query: string; rect: InserterRequest["rect"] }
 
 export interface InserterRequest {
   /** "slash" = gõ "/" trong đoạn trống (chữ sau "/" là từ khoá), "appender" = nút "+", "between" = chèn giữa hai khối. */

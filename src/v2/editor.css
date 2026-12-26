@@ -165,6 +165,11 @@
 .ecx-inserter-list button .ecx-icon { color: var(--ecx-ed-muted); }
 .ecx-inserter-list button.is-active { background: var(--ecx-ed-accent-soft); color: var(--ecx-ed-accent); }
 .ecx-inserter-list button.is-active .ecx-icon { color: var(--ecx-ed-accent); }
+.ecx-link-suggest .ecx-inserter-list { max-height: 280px; }
+.ecx-link-suggest .ecx-inserter-list button { height: auto; min-height: 44px; padding: 5px 8px; }
+.ecx-link-suggest button > span { flex: 1; min-width: 0; display: grid; }
+.ecx-link-suggest b, .ecx-link-suggest span small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ecx-link-suggest small { color: var(--ecx-ed-muted); font-size: 11px; }
 .ecx-inserter-list .ecx-muted { padding: 12px 8px; text-align: center; }
 .ecx-link-popover { padding: 10px; gap: 8px; height: auto; max-height: none; }
 .ecx-popover-actions { display: flex; justify-content: flex-end; gap: 6px; }

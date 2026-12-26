@@ -24,4 +24,6 @@ export const shortcuts = {
   heading: "Heading 1 to 6 / paragraph",
   align: "Align left / center / right",
   autoLink: "Type a web or email address: turns into a link",
+  siteLink: "Insert a link to a page or post on this website",
+  dragText: "Drag selected text to move it; hold this key to copy",
 };

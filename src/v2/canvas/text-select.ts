@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { useEditor } from "../context";
 import type { EditorStore, TextPoint } from "../core/store";
+import { moveText } from "../core/move-text";
 import { cellTable } from "../core/tables";
 import { leaveFields } from "../text/range-focus";
-import { richViews, syncSelection } from "../text/rich-text";
+import { now, richViews, syncSelection } from "../text/rich-text";
+import { domRange } from "./paint-ranges";
 
 /**
  * Bôi đen chữ bằng chuột, theo dõi ở CẤP KHUNG SOẠN: bấm ở đâu (lề, khe giữa khối, ảnh, vùng trống, tiêu đề bài) cũng lấy chỗ chữ
@@ -104,6 +106,12 @@ export function inTextRange(store: EditorStore, doc: Document, x: number, y: num
   return !(to.id === info.from.id && to.offset < info.from.offset) && !(to.id === info.to.id && to.offset > info.to.offset);
 }
 
+/** Chuột nằm đúng trên chữ đang bôi đen (không tính khoảng trống cạnh dòng). */
+function onSelectedText(store: EditorStore, doc: Document, x: number, y: number): boolean {
+  if (!store.getState().range) syncSelection(richViews.get(store.getState().selection.editing ?? ""));
+  return store.selectedText().some((s) => [...(domRange(doc, s)?.getClientRects() ?? [])].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom));
+}
+
 export function useTextSelect(doc: Document, readOnly?: boolean) {
   const { store, ui } = useEditor();
   useEffect(() => {
@@ -176,6 +184,65 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
       stop = end;
     };
 
+    /** Kéo chữ đang bôi đen sang chỗ khác (giữ Alt / Ctrl = nhân bản). Nhả tại chỗ = đặt con trỏ như bấm thường. */
+    const dragText = (start: { x: number; y: number }, docId: string) => {
+      const root = doc.documentElement, outer = doc.defaultView?.frameElement?.ownerDocument;
+      let to: TextPoint | null = null, moved = false, last = start, raf = 0;
+      const mark = doc.createElement("div");
+      mark.className = "ecx-text-drop";
+      mark.setAttribute("data-ecx-ui", "");
+      const place = (x: number, y: number) => {
+        to = textPointAt(store, doc, x, y, docId);
+        const view = to && richViews.get(to.id), win = doc.defaultView!;
+        if (!to || !view) return mark.remove();
+        const c = view.coordsAtPos(to.offset);
+        mark.style.cssText = `left:${c.left + win.scrollX}px;top:${c.top + win.scrollY}px;height:${c.bottom - c.top}px`;
+        root.appendChild(mark);
+      };
+      const tick = () => {
+        raf = 0;
+        const y = edgeScroll(doc, last.y);
+        if (y != null) { place(last.x, y); raf = requestAnimationFrame(tick); }
+      };
+      const copying = (e: MouseEvent | KeyboardEvent) => e.altKey || e.ctrlKey;
+      const move = (e: MouseEvent) => {
+        if (!(e.buttons & 1)) return end();
+        if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < THRESHOLD) return;
+        if (!moved) { moved = true; ui.setSelecting(true); root.classList.add("ecx-text-dragging"); }
+        e.preventDefault();
+        last = { x: e.clientX, y: e.clientY };
+        root.classList.toggle("is-copy", copying(e));
+        place(last.x, last.y);
+        if (!raf) raf = requestAnimationFrame(tick);
+      };
+      const up = (e: MouseEvent) => {
+        const target = to, dragged = moved;
+        end();
+        if (dragged) { if (target) now(() => moveText(store, target, copying(e))); return; }
+        const p = textPointAt(store, doc, e.clientX, e.clientY, docId);
+        if (p) store.focusText(p.id, p.offset);
+      };
+      const key = (e: KeyboardEvent) => {
+        if (e.key === "Escape" && e.type === "keydown") { e.preventDefault(); e.stopPropagation(); return end(); }
+        root.classList.toggle("is-copy", moved && copying(e));
+      };
+      const listen = (on: "addEventListener" | "removeEventListener") => {
+        doc[on]("mousemove", move as EventListener);
+        doc[on]("mouseup", up as EventListener);
+        for (const d of [doc, outer]) for (const type of ["keydown", "keyup"]) d?.[on](type, key as EventListener, true);
+      };
+      const end = () => {
+        if (raf) cancelAnimationFrame(raf);
+        listen("removeEventListener");
+        root.classList.remove("ecx-text-dragging", "is-copy");
+        mark.remove();
+        stop = null;
+        if (moved) ui.setSelecting(false);
+      };
+      listen("addEventListener");
+      stop = end;
+    };
+
     const down = (e: MouseEvent) => {
       stop?.();
       // Chuột phải trong vùng bôi đen: không để ô chữ nhận focus (sẽ mất vùng chọn)
@@ -196,6 +263,13 @@ export function useTextSelect(doc: Document, readOnly?: boolean) {
       // Ô nhập khác trong khung (khối plugin…) giữ cách chọn riêng
       if (!inField && !title && target.closest("[contenteditable=true], [contenteditable=plaintext-only]")) return;
       const start = { x: e.clientX, y: e.clientY };
+      // Bấm đúp / bấm ba lần để chọn từ, chọn đoạn vẫn là việc của trình duyệt
+      if (!e.shiftKey && e.detail < 2 && onSelectedText(store, doc, start.x, start.y)) {
+        const loc = store.locate(store.selectedText()[0].id)!;
+        e.preventDefault();
+        e.stopPropagation();
+        return dragText(start, loc.docId);
+      }
       const own = inField ? fieldOf(store, inField) : null;
       if (inField && !own) return;
 

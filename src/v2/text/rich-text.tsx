@@ -14,6 +14,7 @@ import type { BlockProps } from "../core/registry";
 import type { EditorStore } from "../core/store";
 import { aiAppliedDiff, aiDecorations } from "./ai-decoration";
 import { autoLink, linkBefore } from "./auto-link";
+import { linkQuery } from "./link-trigger";
 import { pasteIntoBlock } from "./paste";
 import { leaveFields } from "./range-focus";
 import { extendSelection, isPlaced, type Unit } from "./range-keys";
@@ -106,6 +107,7 @@ function RichTextEditor(props: RichTextProps) {
         const next = v.state.apply(tr);
         v.updateState(next);
         syncEmpty(v);
+        if (ui.linkAt && !tr.docChanged) detectLink(v, ui, propsRef.current);
         if (!tr.docChanged || tr.getMeta("external")) return;
         ui.fresh.delete(propsRef.current.blockId);
         const inline = docToInline(next.doc);
@@ -115,6 +117,7 @@ function RichTextEditor(props: RichTextProps) {
         else {
           store.setInline(p.blockId, inline, { id: p.blockId, offset: next.selection.from, to: next.selection.to });
           detectSlash(v, store, ui, p);
+          if (ctx.host.searchLinks) detectLink(v, ui, p);
         }
       },
       handleTextInput: (v, from, to, text) => inputRule(v, store, propsRef.current, from, to, text),
@@ -318,7 +321,7 @@ function richKeymap(store: EditorStore, ui: EditorUi, pr: PropsRef, keepCaret: (
   // Tuỳ chọn "Giữ con trỏ trong khối": mũi tên ở đầu/cuối khối không nhảy sang khối khác
   const nav = (view: EditorView, dir: -1 | 1) => !keepCaret() && focusNeighbor(store, ui, view, dir);
   const textMode = () => !pr.current.onChange;
-  const slashKey = (key: string) => () => (ui.inserter?.mode === "slash" && ui.inserter.blockId === pr.current.blockId && ui.inserterKey ? ui.inserterKey(key) : false);
+  const slashKey = (key: string) => () => (ui.linkAt?.blockId === pr.current.blockId && ui.linkKey?.(key)) || (ui.inserter?.mode === "slash" && ui.inserter.blockId === pr.current.blockId && ui.inserterKey ? ui.inserterKey(key) : false);
   /** Lệnh dùng vùng chọn mới nhất (đọc lại từ DOM). */
   const fresh = (cmd: (state: EditorState, dispatch: EditorView["dispatch"] | undefined, view: EditorView | undefined) => boolean) =>
     (state: EditorState, dispatch?: EditorView["dispatch"], view?: EditorView) => {
@@ -534,9 +537,18 @@ function detectSlash(view: EditorView, store: EditorStore, ui: EditorUi, p: Rich
   } else if (open) ui.openInserter(null);
 }
 
-/** Toạ độ con trỏ theo trang ngoài (popover neo vào đây). */
-export function caretRect(view: EditorView, ui: EditorUi) {
-  const c = view.coordsAtPos(view.state.selection.from);
+/** Con trỏ đứng ngay sau `@…` / `[[…` → mở gợi ý trang; rời khỏi đó → đóng. */
+function detectLink(view: EditorView, ui: EditorUi, p: RichTextProps) {
+  const { selection: s, doc, schema } = view.state;
+  const found = !p.onChange && schema.marks.link && s.empty && !s.$from.marks().some((m) => m.type.name === "code" || m.type.name === "link")
+    ? linkQuery(doc.textBetween(0, s.from, "\n", "￼")) : null;
+  if (found) ui.setLinkAt({ blockId: p.blockId, ...found, rect: caretRect(view, ui, found.from) });
+  else ui.setLinkAt(null);
+}
+
+/** Toạ độ con trỏ (hoặc của vị trí `pos`) theo trang ngoài (popover neo vào đây). */
+export function caretRect(view: EditorView, ui: EditorUi, pos = view.state.selection.from) {
+  const c = view.coordsAtPos(pos);
   const f = ui.canvasFrame?.getBoundingClientRect();
   const scale = f && ui.canvasFrame ? f.width / (ui.canvasFrame.offsetWidth || f.width) || 1 : 1;
   const ox = f?.left ?? 0, oy = f?.top ?? 0;
