@@ -565,7 +565,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .ecx-ai-error { margin: 0; color: #b42318; }
 .ecx-ai-note { margin: 0; font-size: 12px; color: var(--ecx-ed-muted, #667085); }
 @keyframes ecx-ai-pulse { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .ecx-ai-wait { animation: none; } }
 
 /* Ảnh nền (tab Kiểu dáng) */
 .ecx-bg-image { display: grid; gap: 8px; }
@@ -985,6 +984,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 
 .ecx-chat-status { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 13px; color: var(--ecx-ed-muted); }
 .ecx-chat-spin { width: 16px; height: 16px; flex: none; color: var(--ecx-ed-muted); animation: ecx-chat-spin 1s linear infinite; }
+@keyframes ecx-calm-wait { 50% { opacity: .35; } }
 @keyframes ecx-chat-spin { to { transform: rotate(360deg); } }
 .ecx-chat-status-text { animation: ecx-chat-fade .2s cubic-bezier(.22, 1, .36, 1); }
 @keyframes ecx-chat-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -992,7 +992,8 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-chat-dots i:nth-child(2) { animation-delay: .2s; }
 .ecx-chat-dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes ecx-chat-dot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ecx-chat-spin, .ecx-chat-status-text, .ecx-chat-dots i { animation: none; } }
+/* Giảm chuyển động: chỉ báo đang chạy sáng / mờ tại chỗ, không xoay; đứng im thì tưởng treo */
+@media (prefers-reduced-motion: reduce) { .ecx-chat-status-text { animation: none; } .ecx-chat-spin { animation: ecx-calm-wait 1.6s ease-in-out infinite; } }
 
 .ecx-chat-scope.ecx-chat-plan { margin: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 8px; background: var(--ecx-ed-subtle); font-size: 13px; }
 .ecx-chat-plan li { display: flex; gap: 8px; margin: 0; padding: 0; }
