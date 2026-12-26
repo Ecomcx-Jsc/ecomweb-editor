@@ -188,13 +188,13 @@ export function PreferencesModal({ onClose }: { onClose(): void }) {
 
 /** Bảng phím tắt. */
 export function ShortcutsModal({ onClose }: { onClose(): void }) {
-  const { labels } = useEditor();
+  const { labels, ui } = useEditor();
   const t = useMsgs("shortcuts");
   const rows: Array<[string, string]> = [
     [`${MOD}+Z / ${MOD}+⇧+Z`, t.undo], [`${MOD}+S`, t.save], ["/", t.insert], ["Enter / ⇧+Enter", t.split], ["Tab / ⇧+Tab", t.indent], ["Esc", t.esc],
     [`${MOD}+A ×2`, t.selectAll], [`${MOD}+⇧+D`, t.duplicate], ["⇧+⌥+Z", t.remove], [`${MOD}+⌥+T / Y`, t.around], [`${MOD}+⇧+⌥+T / Y`, t.move],
     [`${MOD}+F`, t.find], [isMac ? "⌘+⇧+H" : "Ctrl+H", t.replace], [`${MOD}+${isMac ? "⌥" : "Alt"}+1…6 / 0`, t.heading], [`${MOD}+⇧+L / E / R`, t.align],
-    [`${MOD}`, t.pick], [isMac ? "⌥" : "Alt", t.duplicateDrag], ["Alt+F10", t.toolbar], ["Ctrl+` / Ctrl+Shift+`", t.regions], [`${MOD}+B / I / U`, t.marks], [`${MOD}+K`, t.link], [`${MOD}+E`, t.code], ["## · - · 1. · > · ``` · ---", t.markdown], [isMac ? "␣ / ↩" : "Space / Enter", t.autoLink], ["@ / [[", t.siteLink], [isMac ? "⌥" : "Ctrl", t.dragText],
+    [`${MOD}`, t.pick], [isMac ? "⌥" : "Alt", t.duplicateDrag], ["Alt+F10", t.toolbar], ["Ctrl+` / Ctrl+Shift+`", t.regions], [`${MOD}+B / I / U`, t.marks], [`${MOD}+K`, t.link], [`${MOD}+E`, t.code], ["## · - · 1. · > · ``` · ---", t.markdown], [isMac ? "␣ / ↩" : "Space / Enter", t.autoLink], ["@ / [[", t.siteLink], ...(ui.addNote ? [[`${MOD}+${isMac ? "⌥" : "Alt"}+M`, t.addNote] as [string, string]] : []), [isMac ? "⌥" : "Ctrl", t.dragText],
   ];
   return (
     <Modal title={labels.shortcuts} onClose={onClose}>

@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChatProbe } from "./chat";
 import { createRoot } from "react-dom/client";
 import contentCss from "@ecomcx/ecomweb-content/style.css?url";
 import "../src/v2/editor.css";
-import { BlockEditor, ChangePreview, DocTitle, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, AiKey, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
+import { BlockEditor, NoteMarks, type NoteMark, ChangePreview, DocTitle, makeBlock, useEditor, type ChangeDecisions, type ChangeMarks, EditorStore, blocksFromContent, contentFromBlocks, fixTree, flatten, inlineText, registerAnimation, AiKey, registerBlock, registerBlockPanel, registerPattern, type EditorHost } from "../src/v2";
 import { defineBlock } from "@ecomcx/ecomweb-content";
 import { registerBindingSource } from "../src/v2/ui/bindings";
 
@@ -277,9 +277,19 @@ function AiProbe() {
   return null;
 }
 
+/** ?notes=1: góp ý (cột góp ý thật nằm ở ứng dụng). */
+function NotesProbe() {
+  const [notes, setNotes] = useState<NoteMark[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+  const places = useRef<unknown>(null);
+  Object.assign((window as unknown as { __ecx: Record<string, unknown> }).__ecx, { notes: { list: notes, active, setActive, get places() { return Object.fromEntries(places.current as Map<string, unknown>); } } });
+  return <NoteMarks notes={notes} active={active} onActive={setActive} onPlaces={(p) => { places.current = p; }}
+    onAdd={(anchor) => { const id = `n${notes.length + 1}`; setNotes([...notes, { id, anchor }]); setActive(id); }} />;
+}
+
 createRoot(document.getElementById("root")!).render(
   <BlockEditor canvasFluid={params.has("fluid")} canvasHeader={params.has("title") ? <PlaygroundTitle /> : undefined} store={store} host={host} lang={params.get("lang") === "en" ? "en" : "vi"} dynamicBlocks frame={frame} canvasOverride={params.has("changePreview") && store.doc("root")!.blocks.length > 1 ? <PreviewExample /> : undefined}
     onChange={() => { changes++; }}
     onSave={async (content) => { await new Promise((r) => setTimeout(r, 30)); saves.push({ kind: "root", ref: null, content }); }}
-    header={<><AiProbe />{params.get("aiChat") ? <ChatProbe noPort={params.get("aiChat") === "noport"} /> : null}<strong style={{ padding: "0 8px" }}>Trang chủ</strong></>} />,
+    header={<><AiProbe />{params.has("notes") && <NotesProbe />}{params.get("aiChat") ? <ChatProbe noPort={params.get("aiChat") === "noport"} /> : null}<strong style={{ padding: "0 8px" }}>Trang chủ</strong></>} />,
 );

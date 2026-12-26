@@ -29,6 +29,8 @@ export { registerLocale, availableLocales, type Messages } from "../i18n";
 export type { EditorHost, LinkHit, DocumentHost, DynamicData, DynamicPost, QueryArgs, Choice, ChoiceKind, NestedDocRef, LoadedDoc, SavedContent } from "./core/host";
 export { MoreMenu, PreferencesModal, ShortcutsModal, CodeEditor, Breadcrumbs } from "./ui/options";
 export { PrefsStore, localPrefsStorage, usePrefs, DEFAULT_PREFS, type EditorPrefs, type PrefsStorage } from "./prefs";
+export { NoteMarks, type NoteMark, type NoteMarksProps } from "./ui/notes";
+export type { NoteAnchor } from "./core/notes";
 export { DocTitle } from "./ui/doc-title";
 export { registerBindingSource, unregisterBindingSource, bindingSources, BindingsPanel, BoundText, useBindingPreview, CORE_BINDABLE, type EditorBindingSource, type Binding } from "./ui/bindings";
 export { storeAnimation as registerAnimation, dropAnimation as unregisterAnimation, pluginAnimations, type MotionEffect } from "../shared/animation-store";

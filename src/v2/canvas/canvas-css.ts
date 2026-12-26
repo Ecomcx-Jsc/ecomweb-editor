@@ -313,6 +313,13 @@ img[data-ecx-bound] { outline: 2px solid color-mix(in srgb, var(--ecx-ui) 45%, t
 .ecx-find-rect, .ecx-find-now-rect { position: absolute; pointer-events: none; z-index: 5; background: color-mix(in srgb, var(--ecx-ui-nested) 28%, transparent); }
 .ecx-find-now-rect { background: color-mix(in srgb, var(--ecx-ui-nested) 45%, transparent); }
 .is-find-now { outline: 2px solid var(--ecx-ui-nested); outline-offset: 3px; }
+/* Góp ý: nền nhạt và gạch chân; góp ý đang mở đậm hơn */
+::highlight(ecx-note) { background-color: color-mix(in srgb, #f26251 18%, transparent); text-decoration: underline 2px #f26251; }
+::highlight(ecx-note-now) { background-color: color-mix(in srgb, #f26251 38%, transparent); text-decoration: underline 2px #f26251; }
+.ecx-note-rect, .ecx-note-now-rect { position: absolute; pointer-events: none; z-index: 5; background: color-mix(in srgb, #f26251 18%, transparent); border-bottom: 2px solid #f26251; }
+.ecx-note-now-rect { background: color-mix(in srgb, #f26251 38%, transparent); }
+[data-ecx-note] { outline: 2px solid color-mix(in srgb, #f26251 70%, transparent) !important; outline-offset: 3px !important; }
+[data-ecx-note="now"] { outline: 3px solid #f26251 !important; }
 .ecx-range-rect { position: absolute; pointer-events: none; z-index: 5; background: color-mix(in srgb, var(--ecx-ui) 40%, transparent); }
 /* Màn cảm ứng: hai tay nắm của vùng chữ chọn qua nhiều đoạn (vùng chạm 44px, chấm 20px treo dưới dòng chữ) */
 .ecx-range-handle { position: absolute; z-index: 60; width: 44px; height: 44px; touch-action: none; user-select: none; -webkit-user-select: none; }

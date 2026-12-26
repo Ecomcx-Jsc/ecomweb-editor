@@ -73,6 +73,8 @@ export class EditorUi {
   activeRich: string | null = null;
   /** Mở hộp sửa liên kết cho ô gõ (khoá richViews). */
   openLink: ((viewKey: string) => void) | null = null;
+  /** Góp ý vào chỗ đang chọn; null = nơi soạn này không có góp ý (ẩn nút). NoteMarks gán. */
+  addNote: (() => void) | null = null;
   /** Mở hộp "Viết bằng AI": chèn ở vị trí (khối chứa lệnh /ai thì thay khối đó). */
   openAiWrite: ((at: AiWriteLocation) => void) | null = null;
   openAiText: ((id: string, task?: AiTextRequest) => void) | null = null;
