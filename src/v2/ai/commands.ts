@@ -328,7 +328,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       }
       return spec({ ...merge({ layout: { type: "grid", columns: { base: n, tablet: Math.min(n, 2), mobile: 1 } }, gap: { base: "lg" } }), children: all }, warnings, here, parent, inserting);
     }
-    const asked = str(background).trim(), dark = asked === "primary" || asked === "dark";
+    // Màu ngoài bộ dạy cho AI: biết mã màu thì chọn chữ theo độ sáng, tên lạ ("success"…) thì về nền xám cho chữ luôn đọc được
+    const wish = str(background).trim(), hex = /^#[0-9a-f]{6}$/i.exec(/^#/.test(wish) ? wish : k.brand?.[wish] ?? "")?.[0];
+    const asked = !wish || ["primary", "dark", "surface", "background"].includes(wish) || hex ? wish : "surface";
+    const luma = hex ? [1, 3, 5].reduce((sum, at, i) => sum + parseInt(hex.slice(at, at + 2), 16) * [0.299, 0.587, 0.114][i]!, 0) : 255;
+    const dark = asked === "primary" || asked === "dark" || (!["surface", "background"].includes(asked) && luma < 150);
     // Theme không có màu "dark" thì chữ trắng nằm trên nền trắng: dùng nền tối của mẫu
     const tone = asked === "dark" && !k.brand?.dark ? "#16262f" : asked;
     // Thẻ trên nền xám cần nền sáng riêng, không thì chìm vào dải (màu thẻ nằm ở phần "box" của khối)

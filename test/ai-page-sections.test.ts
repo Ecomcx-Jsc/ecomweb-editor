@@ -141,3 +141,18 @@ test("form fields the assistant names with dashes or twice still reach the websi
   assert.equal(fields[2].attrs.showIf, "ho_ten=A-B");
   assert.ok(!all.some((b) => b.attrs?.style?.color?.text === "muted"), "chữ nhạt không nằm trên dải đậm");
 });
+
+test("a band in a colour outside the taught set keeps readable words", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const color = async (background: string) => {
+    const store = new EditorStore({ blocks: [] });
+    await runAiOps({ store, registry, labels, colors: { primary: "#1a597b", accent: "#8a4b12" } } as never, [{ op: "block.insert", type: "group", preset: "band", background, to: "end", title: "A" }] as never);
+    const c = (store.getState().docs.root.blocks as any[]).at(-1).attrs.style.color;
+    return [c.background, c.text];
+  };
+  assert.deepEqual(await color("success"), ["surface", undefined]);
+  assert.deepEqual(await color("accent"), ["accent", "#ffffff"]);
+  assert.deepEqual(await color("#0a7a3a"), ["#0a7a3a", "#ffffff"]);
+  assert.deepEqual(await color("#fff3d6"), ["#fff3d6", undefined]);
+});
