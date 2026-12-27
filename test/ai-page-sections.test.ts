@@ -125,3 +125,34 @@ test("a row of cards that all carry the same icon, or none, is made without icon
   const made = store.getState().docs.root.blocks.at(-1) as any;
   assert.deepEqual(made.content.map((b: any) => b.type), ["heading", "paragraph", "group"]);
 });
+
+test("form fields the assistant names with dashes or twice still reach the website", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const store = new EditorStore({ blocks: [] });
+  const r = await runAiOps({ store, registry, labels, colors: { primary: "#1a597b" } } as never, [{ op: "block.insert", type: "group", preset: "band", background: "primary", to: "end", title: "Báo giá", children: [
+    { type: "form", children: [{ type: "formField", attrs: { kind: "text", name: "ho-ten", label: "Họ tên" } }, { type: "formField", attrs: { kind: "text", name: "ho_ten", label: "Tên khác" } },
+      { type: "formField", attrs: { kind: "text", label: "Công ty", showIf: "ho-ten=A-B" } }] }, { type: "form", preset: "contact", title: "Liên hệ", text: "Lời dẫn" }] }] as never);
+  assert.deepEqual(r.results?.map((x) => x.reason ?? "ok"), ["ok"]);
+  const all: any[] = [], walk = (b: any): void => { all.push(b); (Array.isArray(b.content) ? b.content : []).forEach(walk); };
+  (store.getState().docs.root.blocks as any[]).forEach(walk);
+  const fields = all.filter((b) => b.type === "formField").slice(0, 3);
+  assert.deepEqual(fields.map((f) => f.attrs.name), ["ho_ten", "ho_ten_2", "text"]);
+  assert.equal(fields[2].attrs.showIf, "ho_ten=A-B");
+  assert.ok(!all.some((b) => b.attrs?.style?.color?.text === "muted"), "chữ nhạt không nằm trên dải đậm");
+});
+
+test("a band in a colour outside the taught set keeps readable words", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const color = async (background: string) => {
+    const store = new EditorStore({ blocks: [] });
+    await runAiOps({ store, registry, labels, colors: { primary: "#1a597b", accent: "#8a4b12" } } as never, [{ op: "block.insert", type: "group", preset: "band", background, to: "end", title: "A" }] as never);
+    const c = (store.getState().docs.root.blocks as any[]).at(-1).attrs.style.color;
+    return [c.background, c.text];
+  };
+  assert.deepEqual(await color("success"), ["surface", undefined]);
+  assert.deepEqual(await color("accent"), ["accent", "#ffffff"]);
+  assert.deepEqual(await color("#0a7a3a"), ["#0a7a3a", "#ffffff"]);
+  assert.deepEqual(await color("#fff3d6"), ["#fff3d6", undefined]);
+});

@@ -1,5 +1,6 @@
-import { coreControlsFor, isSafeUrl, normalizeParts, normalizeStyle, partsFor, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
+import { FORM_FIELD_NAME, coreControlsFor, isSafeUrl, normalizeParts, normalizeStyle, partsFor, scopeCustomCss, withDevice, type RichNode } from "@ecomcx/ecomweb-content";
 import { blockControls } from "../../shared/panel-store";
+import { fieldNameFrom } from "../core/field-name";
 import { changedKeys, commitAttrs, projectAttrs } from "../ui/one-home";
 import type { BlockAttrSpec } from "@ecomcx/ecomweb-content";
 import { cloneBlock, inlineText, kindOf, makeBlock, type BNode } from "../core/model";
@@ -222,6 +223,20 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     return dedicated.length !== 1 || !dedicated[0].hidden || dedicated[0].name === type;
   };
 
+  /** Hai ô trùng tên trong một biểu mẫu thì chỉ một ô được gửi đi: ô sau lấy tên khác. */
+  const distinctFields = (form: BNode): BNode => {
+    const taken: string[] = [];
+    const walk = (b: BNode): BNode => {
+      if (b.type === "formField") {
+        const own = typeof b.attrs.name === "string" ? b.attrs.name : "", name = own && !taken.includes(own) ? own : fieldNameFrom(own || String(b.attrs.label ?? ""), taken);
+        taken.push(name);
+        return name === own ? b : { ...b, attrs: { ...b.attrs, name } };
+      }
+      return b.content?.length ? { ...b, content: b.content.map(walk) } : b;
+    };
+    return walk(form);
+  };
+
   /** Dựng khối từ mô tả (đệ quy), kiểm cha / con + thuộc tính. */
   const build = (spec: AiTreeSpec, parentType: string | null, warnings: string[], existing?: (id: string) => BNode, path = spec?.type ?? "block"): BNode => {
     const accepts = (type: string) => acceptsChild(parentType, type);
@@ -248,6 +263,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
       if (!Array.isArray(spec.children) || kind !== "container") err(`${path}.children: cần danh sách khối con của khối chứa`);
       node = { ...node, content: spec.children.map((c, i) => build(c, spec.type, warnings, existing, `${path}.children[${i}]`)) };
     }
+    if (spec.type === "form") node = distinctFields(node);
     return node;
   };
 
@@ -274,7 +290,10 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     const specs = { ...added, ...registry.get(type)?.attributes } as Record<string, BlockAttrSpec>;
     const out: Record<string, unknown> = {};
     if (!isObj(input)) return out;
-    for (const [k, v] of Object.entries(input)) {
+    for (const [k, given] of Object.entries(input)) {
+      // Tên ô sai dạng ("ho-ten") thì website bỏ cả ô: đổi về dạng hợp lệ, điều kiện hiện ô đổi theo
+      const v = type === "formField" && typeof given === "string" && given && (k === "name" || k === "showIf")
+        ? given.replace(/^[^=!]+/, (name) => FORM_FIELD_NAME.test(name) ? name : fieldNameFrom(name)) : given;
       // Kiểu dáng viết gộp ({padding, layout, color…}): từng nhóm được làm sạch; nhóm không đọc được thì thử như ô rời rồi mới báo
       if (k === "style" && isObj(v) && registry.get(type)?.supports?.style !== false) {
         const clean = normalizeStyle(v as never) as Record<string, unknown> | undefined;
