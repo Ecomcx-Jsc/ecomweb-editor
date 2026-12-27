@@ -3,10 +3,15 @@ import { open, state } from "./helpers";
 
 const notes = (page: Page) => page.evaluate(() => { const n = (window as any).__ecx.notes; return { list: n.list, active: n.active, places: JSON.parse(JSON.stringify(n.places)) }; });
 const add = (page: Page) => page.locator(".ecx-toolbar").getByRole("button", { name: /^Góp ý/ });
-/** Chữ đang được tô (theo lớp tô của trình duyệt). */
+/** Chữ đang được tô (theo lớp tô của trình duyệt; trình duyệt chưa có Highlight: chữ nằm dưới lớp phủ). */
 const painted = (c: FrameLocator, name: string) => c.locator("body").evaluate((b, n) => {
-  const h = (b.ownerDocument.defaultView as any).CSS.highlights?.get(n);
-  return h ? [...h].map(String) : [];
+  const d = b.ownerDocument as any, w = d.defaultView as any;
+  if (w.CSS.highlights) return [...(w.CSS.highlights.get(n) ?? [])].map(String);
+  return [...d.querySelectorAll(`.${n}-rect`)].map((el: Element) => {
+    const r = el.getBoundingClientRect(), y = r.top + r.height / 2, from = d.caretPositionFromPoint(r.left + 1, y), to = d.caretPositionFromPoint(r.right - 1, y);
+    const range = d.createRange(); range.setStart(from.offsetNode, from.offset); range.setEnd(to.offsetNode, to.offset);
+    return String(range);
+  });
 }, name);
 /** Bôi đen `word` trong khối thứ i, bằng đúng đường của trình soạn. */
 async function pick(page: Page, i: number, word: string) {
