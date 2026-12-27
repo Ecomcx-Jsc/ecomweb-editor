@@ -341,6 +341,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
         ...(str(title).trim() ? [{ type: "heading", attrs: { level: Number(level) || 2 }, text: title }] : []), ...(str(text).trim() ? [{ type: "paragraph", text }] : []),
         ...kids,
         ...(Array.isArray(buttons) && buttons.length ? [{ type: "buttons", ...(center === true ? { attrs: { align: "center" } } : {}), children: buttons.map((b: any, i: number) => ({ type: "button", variant: i ? "outline" : "primary", ...(isObjLike(b) ? b : { text: str(b) }) })) }] : [])] }, warnings, here, parent, inserting);
+    // Chữ phụ màu nhạt của mẫu con chìm hẳn trên dải đậm: để nó theo màu chữ của dải
+    const plain = (x: any) => { if (x.attrs?.style?.color?.text === "muted") { const { text: _m, ...color } = x.attrs.style.color; x.attrs = { ...x.attrs, style: { ...x.attrs.style, color } }; } x.children?.forEach(plain); };
+    if (dark) plain(made);
     if (tone && tone !== "background" && !dark) lift(made);
     return made;
   };

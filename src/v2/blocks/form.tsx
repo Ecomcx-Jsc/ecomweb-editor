@@ -2,6 +2,7 @@ import { CORE_NODES, FORM_FIELD_NAME, blockShell, formClass } from "@ecomcx/ecom
 import { ClipboardList, TextCursorInput } from "lucide-react";
 import { useEffect, type CSSProperties } from "react";
 import { InnerBlocks } from "../canvas/block-list";
+import { fieldNameFrom } from "../core/field-name";
 import { makeBlock } from "../core/model";
 import type { BlockEditProps, BlockType } from "../core/registry";
 import { formTemplates } from "./templates";
@@ -18,14 +19,6 @@ const merge = (bp: BlockEditProps["blockProps"], className: string, style?: CSSP
 /** Mã form: máy chủ tìm lại định nghĩa form (các ô) theo mã này trong trang / template chứa nó. */
 export const newFormId = () => `f_${Math.random().toString(36).slice(2, 10)}`;
 const optionsOf = (a: Record<string, unknown>): string[] => (Array.isArray(a.options) ? a.options.filter((x): x is string => typeof x === "string") : []);
-
-/** Tên ô hợp lệ (khoá trong bài gửi) từ nhãn: bỏ dấu, chữ thường, gạch dưới. */
-export function fieldNameFrom(label: string, taken: string[] = []): string {
-  const base = label.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "f_$1").slice(0, 32) || "field";
-  let name = FORM_FIELD_NAME.test(base) ? base : "field", n = 2;
-  while (taken.includes(name)) name = `${base}_${n++}`;
-  return name;
-}
 
 function FormEdit({ block, blockProps, setAttrs, editable }: BlockEditProps) {
   const t = useMsgs("blocks");
