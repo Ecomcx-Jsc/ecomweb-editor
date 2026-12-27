@@ -3,6 +3,7 @@ import type { Device } from "@ecomcx/ecomweb-content";
 import { slideTabs } from "./sliding-tabs";
 import { DateTimeField } from "./date-time-field";
 import { VariationGrid } from "../canvas/variation-picker";
+import { styleLayouts } from "../core/registry";
 import { CONTAINER_TAGS, CORE_BLOCK_STYLES, controlValue, optionValue } from "@ecomcx/ecomweb-content";
 import { Blocks, Info, LayoutPanelTop, Paintbrush, SlidersHorizontal } from "lucide-react";
 import { useDeferredValue, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -118,7 +119,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
           {shownTab === "settings" ? (
             <div className="ecx-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t-${shownTab}`}>
               {single && first.type === "group" && <GroupWidthSection attrs={view} setAttrs={setAttrs} />}
-              {single && type?.layouts?.length && !disabled && (type.layoutsWhen?.(view) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type} attrs={view} onPick={(v) => setAttrs(v.attrs)} /></div>}
+              {single && styleLayouts(type).length > 0 && !disabled && (type!.layoutsWhen?.(view) ?? true) && <div className="ecx-layout-section"><span className="ecx-field-label">{tb.layoutLabel}</span><VariationGrid type={type!} attrs={view} onPick={(v) => setAttrs(v.attrs)} /></div>}
               {same && type && <AttrForm type={type} attrs={view} onChange={setAttrs} />}
               {single && styled && <BlockStyleSections tab="settings" type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}
               {styled && single && BG_IN_SETTINGS.has(first.type) && <BackgroundControl key={first.id} type={first.type} attrs={view} setAttrs={setAttrs} device={device} />}

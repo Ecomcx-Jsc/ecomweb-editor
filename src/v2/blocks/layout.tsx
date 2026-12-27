@@ -12,6 +12,8 @@ import { withoutOverridden } from "./inline-style";
 import { makeBlock, type BNode } from "../core/model";
 import { messages } from "../../i18n";
 import { accordionLayouts, carouselLayouts, tabsLayouts } from "./layout-options";
+import { newFormId } from "./form";
+import { carouselTemplates, coverTemplates, popupTemplates } from "./templates";
 import type { BlockEditProps, BlockType } from "../core/registry";
 import { RichText } from "../text/rich-text";
 import { BoundText, useBindingPreview } from "../ui/bindings";
@@ -814,6 +816,11 @@ export function layoutBlocks(lang?: string): BlockType[] {
       name: "buttons", title: "Nút", icon: MousePointerClick, category: "design", keywords: "nut button cta lien ket", kind: "container", edit: ButtonsEdit,
       attributes: { align: { type: "string", enum: ["left", "center", "right", "space-between"] }, orientation: { type: "string", enum: ["horizontal", "vertical"], default: "horizontal" } },
       create: () => makeBlock("buttons", {}, [makeBlock("button", { variant: "primary", text: m.sampleButton })]), contextToolbar: ButtonsTools,
+      variations: [
+        { name: "pair", title: m.tplButtonPair, standalone: true, icon: MousePointerClick, keywords: "nut hai nut doi cta button pair two", create: () => makeBlock("buttons", {}, [makeBlock("button", { variant: "primary", text: m.tplContact }), makeBlock("button", { variant: "outline", text: m.tplPrices })]) },
+        { name: "arrow", title: m.tplButtonArrow, standalone: true, icon: MousePointerClick, keywords: "nut mui ten button arrow", create: () => makeBlock("buttons", {}, [makeBlock("button", { variant: "primary", text: m.tplProjects, icon: "arrow-right", iconPosition: "right" })]) },
+        { name: "text", title: m.tplButtonText, standalone: true, icon: MousePointerClick, keywords: "nut chu mui ten lien ket text button link", create: () => makeBlock("buttons", {}, [makeBlock("button", { variant: "outline", text: m.tplProjects, icon: "arrow-right", iconPosition: "right", style: { border: { width: "0" }, padding: { base: "0" }, color: { background: "transparent", text: "primary" } } })]) },
+      ],
       supports: { style: true, anchor: true, className: true },
     },
     {
@@ -834,7 +841,7 @@ export function layoutBlocks(lang?: string): BlockType[] {
     {
       name: "popup", title: "Popup", icon: PanelTop, category: "design", keywords: "popup hop thoai modal cua so noi bat nut mo dialog lightbox", kind: "container", edit: PopupEdit,
       attributes: { ...CORE_NODES.popup.attrs, align: { type: "string", enum: ["wide", "full"], control: "hidden" }, triggerText: { type: "string", control: "hidden" }, label: { type: "string" } },
-      create: () => makeBlock("popup", { triggerText: m.samplePopupButton }, [makeBlock("heading", { level: 3 }, m.samplePopupTitle), p(m.samplePopupText)]),
+      layouts: popupTemplates(m, newFormId), create: () => makeBlock("popup", { triggerText: m.samplePopupButton }, [makeBlock("heading", { level: 3 }, m.samplePopupTitle), p(m.samplePopupText)]),
       supports: { style: true, anchor: true, className: true },
     },
     {
@@ -874,7 +881,7 @@ export function layoutBlocks(lang?: string): BlockType[] {
         heightMode: { type: "string", enum: ["auto", "ratio", "min"], default: "auto" }, ratio: { type: "string", enum: ["16/9", "4/3", "3/2", "1/1", "21/9", "3/1"], default: "16/9" }, minHeight: { type: "string" },
         arrowStyle: { type: "string", enum: ["circle", "square", "plain", "light"], default: "circle" }, dotStyle: { type: "string", enum: ["dot", "line", "light"], default: "dot" },
         arrowPos: { type: "string", enum: ["center", "bottom"], default: "center" }, hoverPause: { type: "boolean", default: true } },
-      layouts: carouselLayouts(m), contextToolbar: CarouselTools,
+      layouts: [...carouselLayouts(m), ...carouselTemplates(m)], contextToolbar: CarouselTools,
       // Slider ảnh bìa (hero): mờ dần, tự chạy, nút + chấm trắng; mỗi slide là Nhóm có nền màu thương hiệu — đổi sang ảnh ở Kiểu dáng › Nền
       variations: [{ name: "hero", title: "Hero Slider", standalone: true, icon: Columns3, keywords: "slider hero banner anh bia trinh chieu mo dan",
         create: () => makeBlock("carousel", { slidesPerView: 1, effect: "fade", heightMode: "min", minHeight: "26rem", autoplay: true, interval: 6, arrowStyle: "light", dotStyle: "light" },
@@ -894,7 +901,7 @@ export function layoutBlocks(lang?: string): BlockType[] {
     {
       name: "cover", title: "Ảnh bìa", icon: ImageIcon, category: "media", keywords: "anh bia cover banner hero", kind: "container", edit: CoverEdit,
       attributes: { src: { type: "url", control: "media" }, alt: { type: "string" }, overlay: { type: "string", control: "color" }, opacity: { type: "integer", default: 50, min: 0, max: 100 }, minHeight: { type: "string", default: "400px" }, contentAlign: { type: "string", enum: ["top", "center", "bottom"], default: "center" }, fixed: { type: "boolean", default: false }, constrained: { type: "boolean", default: false }, videoSrc: { type: "url" } },
-      create: () => makeBlock("cover", { opacity: 50, minHeight: "400px", style: { textAlign: "center" } }, [makeBlock("heading", { level: 2 })]),
+      layouts: coverTemplates(m), create: () => makeBlock("cover", { opacity: 50, minHeight: "400px", style: { textAlign: "center" } }, [makeBlock("heading", { level: 2 })]),
       supports: { style: true, anchor: true, className: true },
     },
     {

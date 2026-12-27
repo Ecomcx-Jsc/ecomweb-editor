@@ -285,3 +285,40 @@ test("Cột: 'Thứ tự trên điện thoại' đưa cột lên đầu / xuốn
   expect(await top("co1")).toBeLessThan(await top("co2"));
   expect(JSON.stringify(await page.evaluate(() => (window as any).__ecx.store.block("co2").attrs.style ?? {}))).not.toContain("order");
 });
+
+const READY: Array<[key: string, pick: string, root: string, words: string]> = [
+  ["cover", "Chữ bên trái", "cover", "Làm kỹ từ việc nhỏ"],
+  ["carousel", "Dãy thẻ", "carousel", "Thiết kế nội thất"],
+  ["form", "Đặt lịch", "group", "Đặt lịch hẹn"],
+  ["popup", "Khuyến mãi có ảnh", "popup", "Ưu đãi khi đặt trước"],
+];
+for (const [key, pick, root, words] of READY) {
+  test(`mẫu dựng sẵn ${key} "${pick}": thế chỗ khối, được chọn, hoàn tác một lần là hết mẫu`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const c = await open(page, "?doc=post");
+    await insert(page, key);
+    await c.locator(".ecx-variation-chooser").getByRole("radio", { name: pick, exact: true }).click();
+    await expect(c.locator(".ecx-variation-chooser")).toHaveCount(0);
+    const made = c.locator(`[data-type="${root}"]`).filter({ hasText: words }).first();
+    await expect(made).toBeVisible();
+    const selected = await page.evaluate(() => { const s = (window as any).__ecx.store; return s.block(s.getState().selection.ids[0])?.type; });
+    expect(selected).toBe(root);
+    // Bảng phải không mời áp mẫu lên khối đã có nội dung
+    await expect(page.locator(".ecx-inspector .ecx-variations").getByRole("radio", { name: pick, exact: true })).toHaveCount(0);
+    expect(await c.locator("body").evaluate((b) => b.scrollWidth <= b.ownerDocument.documentElement.clientWidth + 1)).toBe(true);
+    await page.evaluate(() => (window as any).__ecx.store.undo());
+    await expect(c.getByText(words, { exact: true })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("ảnh phủ chữ: đổi mẫu ở bảng phải, chữ và ảnh giữ nguyên", async ({ page }) => {
+  const c = await open(page, "?doc=post");
+  await insert(page, "imageOverlay");
+  await c.locator(".ecx-variation-chooser").getByRole("radio", { name: "Chữ góc dưới" }).click();
+  const id = (await blockOf(page, "imageOverlay")).id;
+  await page.evaluate((i) => { const s = (window as any).__ecx.store; s.setAttrs([i], { title: "Chữ của tôi" }); s.select([i]); }, id);
+  await page.locator(".ecx-inspector .ecx-variations").getByRole("radio", { name: "Chữ giữa, có khung" }).click();
+  expect((await blockOf(page, "imageOverlay")).attrs).toMatchObject({ title: "Chữ của tôi", vAlign: "center", frame: true });
+});

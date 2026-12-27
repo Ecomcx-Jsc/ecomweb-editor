@@ -11,7 +11,7 @@ import { startDrag } from "./dnd";
 import { docIdOf, type NestedDocRef } from "../core/host";
 import { blocksFromDoc, makeBlock, type BNode } from "../core/model";
 import { flatten } from "../core/ops";
-import type { BlockEditProps, BlockProps } from "../core/registry";
+import { templateBlock, type BlockEditProps, type BlockLayout, type BlockProps } from "../core/registry";
 import type { EditingMode } from "../core/store";
 
 const cx = (...c: unknown[]) => c.filter((x): x is string => typeof x === "string" && x !== "").join(" ");
@@ -139,8 +139,18 @@ export const Block = memo(function Block({ node }: { node: BNode }) {
   const loop = useContext(LoopPostContext);
   const Edit = type?.edit ?? FallbackEdit;
   const props: BlockEditProps = { block: node, attrs: node.attrs, setAttrs, blockProps, selected: selected || editing, editable: scope.mode !== "disabled", labels };
+  const pick = (v: BlockLayout) => {
+    if (v.create) {
+      const made = templateBlock(v);
+      const mark = (n: BNode) => { ui.fresh.add(n.id); n.content?.forEach(mark); };
+      mark(made);
+      store.replace(node.id, [made], { select: { ids: [made.id], editing: null }, caret: null });
+      ui.markInsertAnchor(made.id);
+    } else setAttrs(v.attrs);
+    ui.resolvePick(node.id);
+  };
   if (picking && type?.layouts?.length && scope.mode !== "disabled")
-    return <BlockBoundary id={node.id} type={node.type}><VariationChooser type={type} attrs={node.attrs} blockProps={blockProps as unknown as Record<string, unknown>} onPick={(v) => { setAttrs(v.attrs); ui.resolvePick(node.id); }} onSkip={() => ui.resolvePick(node.id, true)} /></BlockBoundary>;
+    return <BlockBoundary id={node.id} type={node.type}><VariationChooser type={type} attrs={node.attrs} blockProps={blockProps as unknown as Record<string, unknown>} onPick={pick} onSkip={() => ui.resolvePick(node.id, true)} /></BlockBoundary>;
   // editWhenSelected: đang chọn → ô giữ chỗ của trình soạn; vẫn đi qua ServerBlock để ô nhập không bị dựng lại (mất focus) khi chọn / bỏ chọn
   if (type?.serverRender && host.renderBlock && !loop)
     return <BlockBoundary id={node.id} type={node.type}><ServerBlock node={node} blockProps={blockProps} fallback={<Edit {...props} />} live={!(type.editWhenSelected && (selected || editing) && scope.mode !== "disabled")} /></BlockBoundary>;

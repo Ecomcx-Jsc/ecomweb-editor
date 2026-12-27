@@ -114,8 +114,9 @@ test("duyệt mọi khối trong registry: thuộc tính, biến thể, bố c�
       if (!accepted(r)) problems.push(`${t.name} biến thể ${v.name}: ${r.skipped[0]?.reason}`);
     }
     for (const l of t.layouts ?? []) {
-      const store = new EditorStore({ blocks: mount() });
-      const r = await runAiOps({ store, registry }, [{ op: "layout", id: "t", name: l.id }]);
+      // Mẫu dựng sẵn kèm nội dung: chỉ có lúc chèn, như người dùng
+      const store = new EditorStore({ blocks: l.create ? [] : mount() });
+      const r = await runAiOps({ store, registry }, [l.create ? { op: "block.insert", type: t.name, preset: l.id, title: "A", items: [{ title: "A" }], to: "end" } as never : { op: "layout", id: "t", name: l.id }]);
       if (!accepted(r)) problems.push(`${t.name} bố cục ${l.id}: ${r.skipped[0]?.reason}`);
     }
     // 3) đổi loại: op phải nhận (không được báo "không đổi … thành")

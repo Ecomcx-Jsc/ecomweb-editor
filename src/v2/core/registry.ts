@@ -143,7 +143,25 @@ export interface BlockType {
 }
 
 /** Một bố cục chọn sẵn của khối: áp `attrs` lên khối; `thumb` là bản vẽ thu nhỏ (xem ui/variation-picker). */
-export interface BlockLayout { id: string; label: string; attrs: Record<string, unknown>; thumb: ReactNode }
+export interface BlockLayout {
+  id: string; label: string; attrs: Record<string, unknown>; thumb: ReactNode;
+  /**
+   * Mẫu dựng sẵn: tạo khối kèm nội dung, chỉ dùng lúc chèn (không áp lên khối đã có, để không đè chữ của người dùng).
+   * Không truyền `fill` = nội dung mẫu để người dùng sửa; có `fill` (trợ lý AI) = chỉ những gì được đưa, thiếu phần nào bỏ phần đó.
+   */
+  create?(fill?: TemplateFill): TemplateSpec;
+}
+export interface TemplateSpec { type: string; attrs?: Record<string, unknown>; text?: string; children?: TemplateSpec[] }
+export interface TemplateItem { title?: string; text?: string; src?: string; alt?: string; button?: string; href?: string }
+export interface TemplateFill { eyebrow?: string; title?: string; text?: string; src?: string; alt?: string; submitText?: string; triggerText?: string; buttons?: Array<{ text: string; href?: string }>; items?: TemplateItem[] }
+
+/** Khối thật của một mẫu, với nội dung mẫu. */
+export function templateBlock(layout: BlockLayout): BNode {
+  const make = (s: TemplateSpec): BNode => makeBlock(s.type, s.attrs, s.children ? s.children.map(make) : s.text);
+  return make(layout.create!());
+}
+/** Bố cục chỉ đổi cách trình bày: dùng được cho khối đã có nội dung. */
+export const styleLayouts = (type: BlockType | undefined) => (type?.layouts ?? []).filter((l) => !l.create);
 
 export class BlockTypeRegistry {
   private types = new Map<string, BlockType>();

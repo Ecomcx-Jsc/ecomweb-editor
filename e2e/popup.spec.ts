@@ -1,12 +1,15 @@
 // Popup: chèn có nút + nội dung mẫu, sửa chữ nút ngay trên khối, dựng nội dung trong khung, ô cài đặt hiện theo điều kiện.
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers";
+import { canvas, open } from "./helpers";
 
 async function insert(page: import("@playwright/test").Page, key: string) {
   await page.getByRole("button", { name: /Thêm khối/ }).first().click();
   await page.locator(".ecx-inserter-panel .ecx-search, .ecx-inserter-popover .ecx-search").first().fill(key);
   await page.locator(`.ecx-inserter-popover [data-key="${key}"], .ecx-inserter-panel [data-key="${key}"]`).first().click();
   await page.waitForTimeout(500);
+  // Ô chọn mẫu: các bài dưới kiểm khối mặc định
+  const skip = canvas(page).locator(".ecx-variation-skip");
+  if (await skip.count()) { await skip.first().click(); await page.waitForTimeout(600); }
 }
 const blockOf = (page: import("@playwright/test").Page, type: string) => page.evaluate((t) => {
   const find = (list: any[]): any => { for (const b of list) { if (b.type === t) return b; const r = b.content && find(b.content); if (r) return r; } };
