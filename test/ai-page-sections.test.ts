@@ -119,4 +119,9 @@ test("a row of cards that all carry the same icon, or none, is made without icon
   assert.deepEqual(await medias([{ title: "A" }, { title: "B" }]), ["none", "none"]);
   assert.ok(!(await medias([{ title: "A", icon: "users" }, { title: "B", icon: "clock" }])).includes("none"));
   assert.deepEqual(await medias([{ title: "A" }, { title: "B" }], "steps"), ["number", "number"]);
+  // Tiêu đề, lời dẫn viết ngay trên hàng thẻ không được mất
+  const store = new EditorStore({ blocks: [] });
+  await runAiOps({ store, registry, labels, colors: {} } as never, [{ op: "block.insert", type: "group", preset: "cards", to: "end", title: "Dịch vụ", text: "Lời dẫn", items: [{ title: "A" }] }] as never);
+  const made = store.getState().docs.root.blocks.at(-1) as any;
+  assert.deepEqual(made.content.map((b: any) => b.type), ["heading", "paragraph", "group"]);
 });

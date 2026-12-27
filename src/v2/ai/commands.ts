@@ -321,6 +321,11 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       const all = [...cards, ...kids];
       if (!all.length) err(`${here}.items: cần danh sách nội dung của từng thẻ`);
       const n = Math.min(6, Math.max(1, Math.round(Number(columns)) || (all.length % 3 === 0 || all.length > 4 ? 3 : all.length)));
+      if ([title, text, eyebrow].some((x) => str(x).trim()) || (Array.isArray(buttons) && buttons.length)) {
+        const { eyebrow: _e, title: _t, text: _x, buttons: _b, ...grid } = o;
+        return spec({ ...rest, type: "group", children: [...(str(title).trim() ? [{ type: "heading", attrs: { level: Number(level) || 2 }, text: title }] : []),
+          ...(str(text).trim() ? [{ type: "paragraph", text }] : []), { ...grid, type: "group" }, ...(Array.isArray(buttons) && buttons.length ? [{ type: "buttons", children: buttons.map((b: any) => ({ type: "button", ...b })) }] : [])] }, warnings, here, parent, inserting);
+      }
       return spec({ ...merge({ layout: { type: "grid", columns: { base: n, tablet: Math.min(n, 2), mobile: 1 } }, gap: { base: "lg" } }), children: all }, warnings, here, parent, inserting);
     }
     const asked = str(background).trim(), dark = asked === "primary" || asked === "dark";
