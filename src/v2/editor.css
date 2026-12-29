@@ -74,6 +74,12 @@
   .ecx-right, .ecx-left { position: absolute; top: 0; bottom: 0; z-index: 20; box-shadow: var(--ecx-ed-shadow); }
   .ecx-right { right: 0; } .ecx-left { left: 0; }
 }
+/* Màn hẹp: nút Thư viện mẫu còn biểu tượng (chữ vẫn đọc được bằng trình đọc màn hình) để thanh trên không bị cắt chồng */
+@media (max-width: 1280px) {
+  .ecx-topbar .ecx-lib-open { font-size: 0; gap: 0; padding: 0 8px; }
+  .ecx-topbar .ecx-lib-open svg { font-size: 14px; }
+}
+
 /* Điện thoại: thanh trên cuộn ngang (không tràn trang, không chồng nút), bảng hai bên rộng tối đa 92% màn hình */
 @media (max-width: 640px) {
   .ecx-topbar { padding: 0 6px; gap: 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; justify-content: flex-start; }

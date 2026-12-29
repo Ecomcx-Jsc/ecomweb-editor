@@ -2,7 +2,7 @@ import type { RichNode } from "@ecomcx/ecomweb-content";
 import { toggleMark } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
 import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
-import { EditorView } from "prosemirror-view";
+import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { createElement, useLayoutEffect, useRef, type CSSProperties, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { useEditor, useEditorState, type EditorUi } from "../context";
@@ -100,6 +100,15 @@ function RichTextEditor(props: RichTextProps) {
     const view = new EditorView({ mount: el }, {
       state,
       editable: () => propsRef.current.editable !== false,
+      // Ô được vẽ dạng danh sách (nằm trong phần tử có data-list): đánh dấu đầu mỗi dòng sau lần xuống dòng để CSS vẽ chấm / số cho từng dòng
+      decorations: (state) => {
+        if (!el.closest("[data-list]")) return null;
+        const marks: Decoration[] = [];
+        state.doc.descendants((node, pos) => {
+          if (node.type.name === "hardBreak") marks.push(Decoration.widget(pos + 1, (view) => { const mark = view.dom.ownerDocument.createElement("span"); mark.className = "ecx-line-start"; return mark; }, { side: -1 }));
+        });
+        return DecorationSet.create(state.doc, marks);
+      },
       attributes: { role: "textbox", "aria-multiline": propsRef.current.onChange ? "false" : "true" },
       dispatchTransaction(tr) {
         const v = viewRef.current;
