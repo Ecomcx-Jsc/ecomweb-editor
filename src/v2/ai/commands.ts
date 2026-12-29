@@ -89,7 +89,10 @@ export const textOfBlock = (b: BNode | undefined): string => {
 };
 /** Chữ AI viết → nội dung khối. Thẻ thông tin tự bịa thì từ chối: gửi đi sẽ thành chỗ trống. */
 export function readInline(registry: BlockTypeRegistry, md: string, err: (reason: string, code?: string) => never): RichNode[] {
-  const nodes = registry.inlineNodes(md);
+  // A line break the model wrote is a real line of the block (each line of a list, of an address…), as Shift+Enter is for a person.
+  const written = md.replace(/\r\n?/g, "\n").replace(/[^\S\n]*\n[^\S\n]*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const nodes = registry.inlineNodes(written).flatMap((node): RichNode[] => node.type !== "text" || !node.text?.includes("\n") ? [node]
+    : node.text.split("\n").flatMap((line, at) => [...(at ? [{ type: "hardBreak" }] : []), ...(line ? [{ ...node, text: line }] : [])]));
   const unknown = nodes.find((node) => !registry.knowsToken(node));
   return unknown ? err(`tài liệu này không có thẻ ${inlineNodeText(unknown)}; chỉ dùng thẻ đã có`, "invalid_value") : nodes;
 }
@@ -613,7 +616,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     return null;
   };
   const writeText = (b: BNode, text: string, label: string, i: number): string => {
-    if (kindOf(b.type) === "text") { setInline(b, readInline(registry, text.replace(/\s*\n+\s*/g, " ").trim(), err), label, i); return b.id; }
+    if (kindOf(b.type) === "text") { setInline(b, readInline(registry, text, err), label, i); return b.id; }
     const key = kindOf(b.type) === "atom" ? mainTextKey(registry, b.type) : undefined;
     if (key) { k.ops.set({ id: b.id, attrs: { [key]: text } }, i, label); return b.id; }
     const t = firstText(b);

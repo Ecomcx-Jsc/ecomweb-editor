@@ -179,7 +179,7 @@ export function checkAttr(spec: BlockAttrSpec, v: unknown): { value: unknown } |
 
 export function createRunner(ctx: AiRunContext, session = new AiSession()) {
   const { store, registry } = ctx;
-  const inlineOf = (md: string): RichNode[] => readInline(registry, md.replace(/\s*\n+\s*/g, " ").trim(), (reason, code) => err(reason, code));
+  const inlineOf = (md: string): RichNode[] => readInline(registry, md, (reason, code) => err(reason, code));
   let seq = 0;
   const err = (reason: string, code?: string): never => { throw Object.assign(new Error(reason), code ? { code } : {}); };
 
