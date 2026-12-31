@@ -326,8 +326,13 @@ function useCanvasBlank(doc: Document) {
   useEffect(() => {
     const win = doc.defaultView;
     if (!win || win.frameElement?.hasAttribute("data-ecx-preview")) return; // thẻ xem trước chỉ có một khối, chưa vẽ kịp thì không phải theme hỏng
-    const id = win.setTimeout(() => ui.setCanvasBroken(canvasIsBlank(doc)), 600);
-    return () => win.clearTimeout(id);
+    let id = 0;
+    const check = () => { win.clearTimeout(id); id = win.setTimeout(() => ui.setCanvasBroken(canvasIsBlank(doc)), 600); };
+    check();
+    // Khung vẽ chậm (CSS tải lâu, khung đang ẩn) đo ra 0×0: đo lại khi kích thước đổi để cảnh báo tự mất.
+    const watch = win.ResizeObserver && new win.ResizeObserver(check);
+    for (const el of [doc.body, doc.querySelector(".ecx-canvas-root")]) if (el) watch?.observe(el);
+    return () => { win.clearTimeout(id); watch?.disconnect(); };
   }, [doc, ui, ui.themeCssOff, host.canvasStyles]);
 }
 
