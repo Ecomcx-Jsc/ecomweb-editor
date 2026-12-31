@@ -18,11 +18,8 @@ const POSITIONS = ["0% 0%", "50% 0%", "100% 0%", "0% 50%", "50% 50%", "100% 50%"
 type Kind = "color" | "gradient" | "image";
 
 /**
- * Ô Nền thống nhất (như nhóm Background của Elementor): thẻ Thường / Rê chuột, loại Màu | Chuyển màu | Ảnh.
- * Không có kho riêng — ghi vào trường sẵn có: style.color.background, style.gradient, style.background (ảnh theo khổ, cách phủ,
- * điểm lấy nét, lặp, cố định, lớp phủ), style.hover.color.background. Khối bìa: ảnh / lớp phủ / cố định là attrs của khối
- * (src, overlay, opacity, fixed, focal) — ảnh bìa là <img> phủ kín, chữ nằm trên. Nhóm có màu nền cũ (attrs.background) được
- * hiện và chuyển sang style khi sửa.
+ * Ô Nền chung (Màu / Chuyển màu / Ảnh), ghi vào trường style sẵn có; khối bìa ghi vào attrs.
+ * Màu nền cũ của Nhóm chuyển sang style khi sửa.
  */
 export function BackgroundControl({ type, attrs, setAttrs, device }: { type: string; attrs: Record<string, any>; setAttrs(a: Record<string, unknown>): void; device: Device }) {
   const { host, registry } = useEditor();

@@ -1,11 +1,8 @@
 import type { RichMark, RichNode } from "@ecomcx/ecomweb-content";
 
 /**
- * Mô hình của trình soạn v2: cây khối (không phải một tài liệu văn bản liền như ProseMirror).
- * - Khối "text" (đoạn, tiêu đề, mã…): `inline` là chữ có định dạng — mỗi khối một ProseMirror nhỏ để gõ.
- * - Khối "container" (nhóm, cột, danh sách, ô bảng…): `content` là các khối con.
- * - Khối "atom" (ảnh, đường kẻ, khối động…): chỉ có thuộc tính; `raw` giữ nguyên nội dung con không hiểu được.
- * Đọc/ghi đúng định dạng lưu trữ RichNode của @ecomcx/ecomweb-content → website, máy chủ không đổi gì.
+ * Mô hình trình soạn: cây khối. "text" mang chữ (một ProseMirror nhỏ), "container" chứa khối, "atom" chỉ có thuộc tính.
+ * Đọc/ghi đúng định dạng RichNode.
  */
 export type BlockKind = "text" | "container" | "atom";
 

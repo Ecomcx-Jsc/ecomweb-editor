@@ -81,10 +81,7 @@ export interface EditorHost {
   blockPresets?: { load(): Promise<Record<string, unknown>>; save?(map: Record<string, unknown>): Promise<Record<string, unknown>> };
   /** Chữ "%khoá%" của plugin → chữ theo ngôn ngữ. */
   translate?(text: string): string;
-  /**
-   * "Tạo mẫu" từ các khối đang chọn: ứng dụng hỏi tên / nhóm / đồng bộ rồi lưu. Trả về mẫu đã tạo (đồng bộ → các khối được
-   * thay bằng tham chiếu tới mẫu), null = huỷ. Không có → ẩn lệnh.
-   */
+  /** "Tạo mẫu" từ khối đang chọn; null = huỷ, không khai thì ẩn lệnh. */
   /**
    * Lựa chọn cho ô cài đặt của khối (vị trí menu, loại bài, phân loại, chuyên mục / thẻ, phần dùng chung, cỡ ảnh) — dữ liệu
    * thật của website. Không có → ô gõ tay.

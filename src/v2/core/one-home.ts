@@ -19,10 +19,8 @@ export const PART_HOVER = new Set(["color.text", "color.background", "border.col
 
 // ---------------------------------------------------------------- mỗi thứ một ô
 /**
- * Cùng một thứ người dùng nhìn thấy có thể lưu ở nhiều chỗ (ô riêng của khối, phần có tên, Kiểu dáng của khung bọc).
- * Mỗi nhóm chỉ có MỘT ô trên bảng và trong aiControls: `at` = ô chính (ghi vào đây), `also` = nơi lưu còn lại — vẫn đọc
- * được (bài cũ), bị gỡ khi sửa ô chính; khoá cũ vẫn gọi được. Nơi lưu: "part:<tên>:[hover.|active.]<đường dẫn>" |
- * "attr:<khoá>" | "style:[hover.]<đường dẫn>". Đo bằng e2e/one-home.spec.ts.
+ * Một thứ lưu được ở nhiều chỗ thì bảng và aiControls chỉ có một ô: `at` là chỗ ghi, `also` vẫn đọc bài cũ.
+ * Đo bằng e2e/one-home.spec.ts.
  */
 export interface OneHome { at: string; also: string[] }
 const one = (at: string, ...also: string[]): OneHome => ({ at, also });

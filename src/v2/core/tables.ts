@@ -153,10 +153,7 @@ export function deleteColumn(store: EditorStore, ctx: TableContext) {
 // ---------------------------------------------------------------------------
 // Dán vùng ô vào bảng có sẵn
 // ---------------------------------------------------------------------------
-/**
- * Điền bảng vừa dán vào bảng đang đứng, bắt đầu từ ô chứa `blockId`, thiếu dòng / cột thì thêm (một lần hoàn tác).
- * Ô đích gộp nằm trong vùng dán được tách trước để không ô nào bị nuốt mất. false = `blockId` không nằm trong ô.
- */
+/** Dán vùng ô vào bảng từ ô chứa `blockId`, thiếu thì thêm dòng / cột, tách ô gộp trước. */
 export function pasteTable(store: EditorStore, blockId: string, source: BNode): boolean {
   const ctx = tableContext(store, blockId);
   if (!ctx || store.block(blockId)?.type === "table") return false;

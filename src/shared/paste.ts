@@ -1,10 +1,6 @@
 /**
- * Làm sạch HTML dán từ Word / Google Docs / trang web trước khi trình soạn đọc:
- * - định dạng viết bằng style (Google Docs: span font-weight:700…) → thẻ ngữ nghĩa (strong, em, u, s, sup, sub);
- * - bỏ style/class/id/màu chữ/font, thẻ Office (o:p), chú thích điều kiện, meta/style/script;
- * - đoạn danh sách của Word (mso-list) → ul/ol lồng theo cấp;
- * - bỏ thẻ bọc của Google Docs (b#docs-internal-guid…), đoạn trống chỉ có &nbsp;.
- * Nội dung chép từ chính trình soạn (có data-pm-slice) giữ nguyên.
+ * Làm sạch HTML dán từ Word / Google Docs / web: giữ định dạng ngữ nghĩa và danh sách, bỏ style và thẻ rác.
+ * Nội dung từ chính trình soạn giữ nguyên.
  */
 const KEEP_ATTRS: Record<string, string[]> = { a: ["href"], img: ["src", "alt", "width", "height"], td: ["colspan", "rowspan"], th: ["colspan", "rowspan"], ol: ["start"] };
 const DROP = "style, meta, link, script, title, xml, o\\:p, colgroup";
