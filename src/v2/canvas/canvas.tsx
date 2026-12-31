@@ -230,11 +230,15 @@ function useOwnLayout(doc: Document, colRef: { current: HTMLDivElement | null },
     if (!col || !root) return;
     const win = doc.defaultView!;
     const check = () => {
-      const d = win.getComputedStyle(root).display, first = root.firstElementChild;
+      const d = win.getComputedStyle(root).display;
       // Theme tự quyết bề rộng: dàn lưới / flex trên phần tử nội dung, hoặc giới hạn max-width của khối con (is-layout-constrained: `> * { max-width: contentSize; margin-inline: auto }`)
       // Theme đã khai contentWidth → luôn giữ cột; chỉ nhường khi chính phần tử nội dung là lưới nhiều cột (breakout grid)
       const multiCol = /grid/.test(d) && win.getComputedStyle(root).gridTemplateColumns.trim().split(/\s+/).filter((t) => t && t !== "none").length > 1;
-      const owns = declared ? multiCol : /grid|flex/.test(d) || (!!first && win.getComputedStyle(first).maxWidth !== "none" && !first.classList.contains("ecx-nested"));
+      // Đo bằng phần tử trống: chỉ luật của theme (`> * { max-width }`) mới giới hạn nó. Đo khối đầu thì ảnh mở bài (max-width: 100%) làm mất cột đọc.
+      const probe = root.appendChild(doc.createElement("div"));
+      const limit = win.getComputedStyle(probe).maxWidth;
+      probe.remove();
+      const owns = declared ? multiCol : /grid|flex/.test(d) || (limit !== "none" && limit !== "100%");
       col.toggleAttribute("data-ecx-own-layout", owns);
       // Ảnh là con trực tiếp của lưới / flex: trên website <img> trần bị blockify (không có khoảng trống baseline dưới ảnh) → img trong figure cũng block
       col.toggleAttribute("data-ecx-root-grid", /grid|flex/.test(d));
