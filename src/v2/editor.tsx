@@ -114,7 +114,7 @@ export function EditorProvider({ store: given, value, kind, title, host = {}, la
   ui.currentIds = () => store.currentIds;
   ui.selectBlock = (id) => store.select([id]);
   ui.onDeviceChange = () => store.breakMerge();
-  // API cho ứng dụng: AI thao tác khối / dựng section (plan 72). Đợt sau gộp vào đợt chưa duyệt: dấu lề chung một thanh.
+  // API cho ứng dụng: AI thao tác khối / dựng section. Đợt sau gộp vào đợt chưa duyệt: dấu lề chung một thanh.
   // Màu của website (tên → mã) để lệnh AI hiểu "màu thương hiệu" như ô chọn màu
   const brand = Object.fromEntries(Object.entries(((host.presets as { colors?: Record<string, unknown> } | undefined)?.colors ?? {})).filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const aiCtx = { store, registry, ui, labels: allLabels, colors: brand,

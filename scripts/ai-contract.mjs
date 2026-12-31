@@ -1,4 +1,4 @@
-// Sinh ai-contract.json (plan 81 lớp 2): mỗi loại khối × mỗi ô × giá trị mẫu + mọi lệnh. Máy chủ (C#) phải nhận từng dòng.
+// Sinh ai-contract.json: mỗi loại khối × mỗi ô × giá trị mẫu + mọi lệnh. Máy chủ (C#) phải nhận từng dòng.
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";

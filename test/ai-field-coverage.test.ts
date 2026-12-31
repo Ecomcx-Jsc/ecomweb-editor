@@ -15,7 +15,7 @@ import { aiControls } from "../src/v2/ai/controls";
 import { PART_HOVER, PART_PATHS, STYLE_FIELDS, STYLE_FIELD_EXCEPTIONS } from "../src/v2/ai/fields";
 import { checkContract, contractCommands } from "../src/v2/ai/contract";
 
-/** Lớp 1 (plan 81): ô nào Inspector có mà AI không có → đỏ. Lớp 2 phía trình soạn: mọi ô đặt được, bài đổi, trả về được. */
+/** Lớp 1: ô nào Inspector có mà AI không có → đỏ. Lớp 2 phía trình soạn: mọi ô đặt được, bài đổi, trả về được. */
 const registry = new BlockTypeRegistry();
 registerCoreBlocks(registry, labelsV2("vi"));
 registerCoreBindingSources("vi");

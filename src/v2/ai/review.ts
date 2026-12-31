@@ -6,7 +6,7 @@ import { prefersReducedMotion } from "./fx";
 import { revertItem, type ReviewGroup, type ReviewItem } from "./groups";
 import { revertChange, type AiChange, type AiRunContext, type AiSession } from "./run-ops";
 
-/** Duyệt sau khi AI làm xong (plan 72 · C): giữ / bỏ từng chỗ, giữ / hoàn tác tất cả. */
+/** Duyệt sau khi AI làm xong: giữ / bỏ từng chỗ, giữ / hoàn tác tất cả. */
 type Ctx = AiRunContext & { ui: EditorUi };
 
 const settle = (session: AiSession, ui: EditorUi) => {

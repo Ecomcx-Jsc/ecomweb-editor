@@ -6,7 +6,7 @@ import { contractRegistry } from "../src/v2/ai/contract";
 import { aiOutline } from "../src/v2/ai/outline";
 import { runAiOps } from "../src/v2/ai/run-ops";
 
-// Plan 88: quy tắc chung rút ra từ 36 ca trượt của Hermes lần 2. Mỗi bài kiểm một quy tắc, không kiểm một câu nói.
+// Quy tắc chung rút ra từ 36 ca trượt của Hermes lần 2. Mỗi bài kiểm một quy tắc, không kiểm một câu nói.
 const P = (id: string, text: string): BNode => ({ ...makeBlock("paragraph", {}, text), id });
 const cell = (id: string, header: boolean, text: string): BNode => ({ ...makeBlock(header ? "tableHeader" : "tableCell", {}, [P(`${id}p`, text)]), id });
 const item = (id: string, text: string, sub?: BNode): BNode => ({ ...makeBlock("listItem", {}, [P(`${id}p`, text), ...(sub ? [sub] : [])]), id });

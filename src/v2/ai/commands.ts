@@ -21,7 +21,7 @@ import { columnWidth, isColorValue } from "./values";
 import type { AiTreeSpec } from "./run-ops";
 
 /**
- * Lệnh ý định cho AI (plan 78): đúng những gì người dùng bấm trong trình soạn — thêm / xoá dòng, cột, ô bảng (core/tables.ts),
+ * Lệnh ý định cho AI: đúng những gì người dùng bấm trong trình soạn — thêm / xoá dòng, cột, ô bảng (core/tables.ts),
  * mục danh sách (store.indentItem…), khối (chèn / xoá / chuyển / nhân bản), chữ, và ô điều khiển của tab Cài đặt / Kiểu dáng / Nâng cao
  * gọi theo nhãn tiếng Việt hoặc khoá. Trình soạn dựng cấu trúc; AI chỉ nói ý. Mỗi lệnh trả kết quả thật (ok / lý do cụ thể).
  */
@@ -1827,7 +1827,7 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (!done.length) err(`không thấy “${short(find, 40)}” trong khối (${seen(textOfBlock(root))})`);
       return { ids: done, kind: "attrs", keys: ["text"], typeText: true, note: `đã thay ở ${done.length} khối` };
     },
-    // ---- viết dài (plan 78 mục 8): luôn trên tài liệu đang mở, không thay cả khung soạn từ bản đã lưu
+    // ---- viết dài: luôn trên tài liệu đang mở, không thay cả khung soạn từ bản đã lưu
     "doc.write": (o, i, label) => keepTokens(() => {
       const specs = markdownSpecs(str(o.markdown ?? o.text));
       if (!specs.length) err("thiếu markdown");

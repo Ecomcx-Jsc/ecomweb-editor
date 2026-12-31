@@ -12,7 +12,7 @@ import { visibleSignature } from "./effective";
 import { runAiOps } from "./run-ops";
 
 /**
- * Hợp đồng hai lớp (plan 81): mỗi loại khối × mỗi ô × giá trị mẫu + mọi lệnh. `ai-contract.json` sinh từ đây
+ * Hợp đồng hai lớp: mỗi loại khối × mỗi ô × giá trị mẫu + mọi lệnh. `ai-contract.json` sinh từ đây
  * (node scripts/ai-contract.mjs); máy chủ phải nhận từng dòng, trình soạn phải chạy được từng dòng (test/ai-field-coverage).
  */
 export interface ContractRow {

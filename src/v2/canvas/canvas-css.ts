@@ -16,7 +16,7 @@ export const CANVAS_CSS = BUTTON_ICON_FX_CSS + String.raw`
 @media (prefers-reduced-motion: no-preference) { [data-ecx-building] > .ecx-change-tools .ek-badge { animation: ecx-building 1.6s ease-in-out infinite alternate; } }
 @keyframes ecx-building { to { opacity: .65; } }
 
-/* AI thao tác khối (plan 72): chỉ thuộc tính data-ecx-ai do con trỏ AI đặt — outline / transform / opacity, không đổi bố cục */
+/* AI thao tác khối: chỉ thuộc tính data-ecx-ai do con trỏ AI đặt — outline / transform / opacity, không đổi bố cục */
 [data-ecx-ai="focus"], [data-ecx-ai="flash"] { outline: 2px solid var(--ecx-ui, #1a597b); outline-offset: 4px; border-radius: 4px; }
 [data-ecx-ai="fix"], [data-ecx-ai="hl"] { outline: 2px solid #e0a82e; outline-offset: 4px; border-radius: 4px; }
 [data-ecx-ai="del"] { outline: 2px solid #e6b2ad; outline-offset: 4px; border-radius: 4px; background: rgb(179 38 30 / 7%); }

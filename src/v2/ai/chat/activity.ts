@@ -1,5 +1,5 @@
 /**
- * Chữ trạng thái khung chat bài viết (plan 78 mục 5): nói việc AI đang làm thật như Claude — "Đang xem bảng…", "Đang đổi màu cột Giá…",
+ * Chữ trạng thái khung chat bài viết: nói việc AI đang làm thật — "Đang xem bảng…", "Đang đổi màu cột Giá…",
  * "Đang viết đoạn mở đầu…". Trước lệnh đầu: đoán từ câu hỏi; khi trình soạn chạy lệnh: lấy từ chính lệnh đó. Trả khoá chữ + biến; đổi ra chữ bằng chatText().
  */
 import type { ChatKey } from "./text";

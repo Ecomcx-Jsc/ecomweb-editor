@@ -52,7 +52,7 @@ export function Inspector({ blockStyles }: { blockStyles?: Record<string, Array<
   const sel = useDeferredValue(useEditorState((s) => s.selection));
   useEditorState((s) => s.revision);
   const [tab, setTab] = useState<"settings" | "style" | "advanced">("settings");
-  // AI chỉnh thuộc tính: mở đúng tab (plan 72)
+  // AI chỉnh thuộc tính: mở đúng tab
   const tabReq = ui.tabRequest;
   const seenReq = useRef(0);
   if (tabReq && tabReq.n !== seenReq.current) { seenReq.current = tabReq.n; if (tabReq.tab !== tab) setTab(tabReq.tab); }

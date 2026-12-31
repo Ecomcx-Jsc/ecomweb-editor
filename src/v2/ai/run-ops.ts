@@ -36,7 +36,7 @@ function alreadyShows(blockEl: ((id: string) => HTMLElement | null) | undefined,
 }
 
 /**
- * Bộ chạy thao tác khối do AI đề xuất (plan 72). Mỗi op đi đúng đường người dùng đi: ops.ts + store.commit, kiểm theo registry
+ * Bộ chạy thao tác khối do AI đề xuất. Mỗi op đi đúng đường người dùng đi: ops.ts + store.commit, kiểm theo registry
  * (cha / con, thuộc tính, supports, khoá). Op sai → bỏ + báo, op khác vẫn chạy. Cả đợt = MỘT bước hoàn tác.
  */
 export interface AiBlockSpec { type: string; attrs?: Record<string, unknown>; text?: string; children?: AiTreeSpec[]; ref?: never }
@@ -682,7 +682,7 @@ export function createRunner(ctx: AiRunContext, session = new AiSession()) {
     },
   };
 
-  // Lệnh ý định (plan 78): chạy bằng chính các thao tác trên (cùng phiên / dấu duyệt / hoàn tác)
+  // Lệnh ý định: chạy bằng chính các thao tác trên (cùng phiên / dấu duyệt / hoàn tác)
   const kit = {
     store, registry, err, docOf, editable, attrsChange, ops: handlers,
     keepFilled: (o: Record<string, unknown>, id: string) => { if (o.onlyEmpty === true && session.filled.ids.has(id)) err(ctx.labels?.lang === "en" ? "This place already has content; the owner only asked to fill empty places. It stays as it is." : "chỗ này đã có dữ liệu, người dùng chỉ nhờ điền chỗ trống — giữ nguyên", "kept"); },

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { canvas } from "./helpers";
 
 /**
- * Khung soạn giống website (đợt 13 / fix18): theme khai bề rộng cột chữ (contentWidthDeclared) thì
+ * Khung soạn giống website: theme khai bề rộng cột chữ (contentWidthDeclared) thì
  * - gutter 1rem của trình soạn không trừ vào cột (E3);
  * - theme đặt display:grid cho chính phần tử nội dung vẫn giữ cột (E5);
  * - @import từ nguồn ngoài bị chặn (E16); ảnh trần lấy lề / max-width theo luật theme (E4, E7).

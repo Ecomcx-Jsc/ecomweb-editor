@@ -14,7 +14,7 @@ import { chatText, type ChatKey } from "./text";
 
 export type AiOp = { op: string; label: string; cssFiltered?: boolean; [key: string]: unknown };
 export type RejectedOp = { index: number; label: string; reason: string };
-/** Kết quả thật của từng lệnh (plan 78) — gửi lại máy chủ cho AI trong cùng vòng. */
+/** Kết quả thật của từng lệnh — gửi lại máy chủ cho AI trong cùng vòng. */
 export type OpResult = { index: number; ok: boolean; changed?: boolean; code?: "stale" | "declined" | "locked" | "device" | "uncertain"; reason?: string; note?: string; warnings?: string[]; ids?: string[]; appliedCount?: number };
 export type AiOpStep = { index: number; total: number; label: string; status: "doing" | "done" | "skipped" | "paused"; reason?: string };
 type Editor = ReturnType<typeof useEditor>;
@@ -192,7 +192,7 @@ export async function preparePostOps(
     snapshot: root.blocks,
     content: contentFromBlocks(root.blocks),
     context: { blocks, catalog: { ...catalog, patterns, blocks: catalog.blocks.map(block => ({ ...block, controls: controlsByType.get(block.name)?.map(({ key, label, target, state }) => ({ key, label, target, state })) })), sources, query, colors: brandColors(host.presets) }, selection, textSelection, device: ui.device, rootLocked: root.mode === "disabled" || !store.canInsertInto(null),
-      // Dàn bài do chính trình soạn dựng (plan 78): AI đọc cái này thay cho JSON khối
+      // Dàn bài do chính trình soạn dựng: AI đọc cái này thay cho JSON khối
       outline: aiOutline(store, registry, { lang, message, selection }) },
   };
 }

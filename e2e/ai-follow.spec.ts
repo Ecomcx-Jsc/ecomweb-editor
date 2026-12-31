@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { canvas } from "./helpers";
 
-/** Plan 78 mục 6–7: khung soạn đi theo AI (tự cuộn, thôi theo khi người dùng cuộn, nút "Tới chỗ AI đang sửa", tấm chat che đáy) + chữ hiện dần, Dừng giữ phần đã viết. */
+/** Khung soạn đi theo AI (tự cuộn, thôi theo khi người dùng cuộn, nút "Tới chỗ AI đang sửa", tấm chat che đáy) + chữ hiện dần, Dừng giữ phần đã viết. */
 const t = (text: string) => ({ type: "text", text });
 const p = (text: string) => ({ type: "paragraph", content: [t(text)] });
 const DOC = { type: "doc", content: [

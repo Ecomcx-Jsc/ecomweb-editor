@@ -7,7 +7,7 @@ import type { EditorUi } from "../context";
 import { mapBlock } from "../core/ops";
 
 /**
- * AI dựng section (plan 72 · D): bộ khung xám (đúng kích thước khối thật) → đổ dần từ trên xuống so le 70 ms (ảnh blur → rõ, chữ chạy)
+ * AI dựng section: bộ khung xám (đúng kích thước khối thật) → đổ dần từ trên xuống so le 70 ms (ảnh blur → rõ, chữ chạy)
  * → sửa sau tự kiểm bằng op thuộc tính (nháy viền vàng). Giảm chuyển động: hiện cả section một lần.
  */
 export interface AiBuildSpec { parent?: string | null; index?: number; block: AiBlockSpec }

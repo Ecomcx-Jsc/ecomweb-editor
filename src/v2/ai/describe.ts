@@ -9,7 +9,7 @@ import { MOTION_LABELS } from "./values";
 import type { AiChange } from "./run-ops";
 
 /**
- * Trước / Sau đọc được (plan 78 mục 9 + 11): mỗi dòng = nhãn ô đúng như Inspector ("Màu nền", "Màu chữ hàng tiêu đề"), giá trị dễ đọc
+ * Trước / Sau đọc được: mỗi dòng = nhãn ô đúng như Inspector ("Màu nền", "Màu chữ hàng tiêu đề"), giá trị dễ đọc
  * (ô màu mẫu + tên màu), không lặp (style gộp và color.* chỉ một lần); chữ → chỉ phần thêm / bỏ (không chép cả đoạn).
  */
 export type Tab = "settings" | "style" | "advanced";

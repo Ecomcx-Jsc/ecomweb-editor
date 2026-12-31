@@ -2,7 +2,7 @@ import type { BNode } from "../core/model";
 import type { EditorStore } from "../core/store";
 /** Chép / dán kiểu dáng (chỉ `attrs.style`) + vị trí menu chuột phải. */
 
-// shortcut: chỉ nhớ trong phiên (bộ nhớ của trang admin, giữ khi chuyển bài trong SPA), mất khi tải lại — cần chép giữa tab thì chuyển sang localStorage.
+// Giới hạn: chỉ nhớ trong phiên (bộ nhớ của trang admin, giữ khi chuyển bài trong SPA), mất khi tải lại — cần chép giữa tab thì chuyển sang localStorage.
 let copied: { style?: Record<string, unknown> } | null = null;
 
 export function copyStyle(attrs: Record<string, unknown>) {

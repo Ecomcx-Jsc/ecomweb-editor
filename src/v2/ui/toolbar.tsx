@@ -432,7 +432,7 @@ function ViewMarkTools({ view, onLink }: { view: EditorView; onLink(): void }) {
     const { from, to, empty } = view.state.selection;
     const tr = view.state.tr;
     if (name === "footnote") {
-      // shortcut: hỏi nội dung bằng prompt() của trình duyệt, nâng thành popover khi cần sửa chú thích có sẵn
+      // Giới hạn: hỏi nội dung bằng prompt() của trình duyệt, nâng thành popover khi cần sửa chú thích có sẵn
       if (empty) return;
       if (isActive(name)) tr.removeMark(from, to, type);
       else { const note = window.prompt(labels.footnote)?.trim(); if (!note) return; tr.addMark(from, to, type.create({ note })); }

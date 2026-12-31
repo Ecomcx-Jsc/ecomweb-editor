@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { canvas } from "./helpers";
 
-/** Plan 72 — AI thao tác khối: op giả đưa thẳng vào editor.runAiOps, kiểm hiệu ứng + duyệt + đo khung hình. */
+/** AI thao tác khối: op giả đưa thẳng vào editor.runAiOps, kiểm hiệu ứng + duyệt + đo khung hình. */
 const t = (text: string) => ({ type: "text", text });
 const p = (text: string) => ({ type: "paragraph", content: [t(text)] });
 const DOC = { type: "doc", content: [

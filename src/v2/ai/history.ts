@@ -3,7 +3,7 @@ import { findBlock, insertBlocks, mapBlock, removeBlocks } from "../core/ops";
 import type { EditorStore } from "../core/store";
 
 /**
- * Bản chụp để "trả lại" (plan 81 A8): theo lượt AI, theo một khối, hoặc về lúc bắt đầu cuộc chat. Ghi trước / sau của từng lệnh AI và chỉ
+ * Bản chụp để "trả lại": theo lượt AI, theo một khối, hoặc về lúc bắt đầu cuộc chat. Ghi trước / sau của từng lệnh AI và chỉ
  * gỡ đúng phần lệnh đó đã đổi, nên chữ người dùng tự gõ (trước, trong hay sau lúc AI chạy) luôn được giữ.
  */
 export type Snapshot = Record<string, BNode[]>;

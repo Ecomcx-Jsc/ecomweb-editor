@@ -7,7 +7,7 @@ import { aiControls, findControl, type AiControl } from "../src/v2/ai/controls";
 import { ONE_HOME, locOfControl, readLoc, type OneHome } from "../src/v2/core/one-home";
 import { commitAttrs, projectAttrs } from "../src/v2/ui/one-home";
 
-/** Mỗi thứ một ô (plan 81): nơi lưu cũ vẫn đọc được ở ô chính, sửa ô chính thì gỡ nơi cũ, mở bảng không đổi bài. */
+/** Mỗi thứ một ô: nơi lưu cũ vẫn đọc được ở ô chính, sửa ô chính thì gỡ nơi cũ, mở bảng không đổi bài. */
 const registry = new BlockTypeRegistry();
 registerCoreBlocks(registry, labelsV2("vi"));
 const groups = Object.entries(ONE_HOME).flatMap(([type, list]) => list.map((g) => [type, g] as [string, OneHome]));

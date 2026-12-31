@@ -37,7 +37,7 @@ export function showAiDiff(view: EditorView, changes: TextChange[]) {
 }
 
 /**
- * Chữ AI đã áp từ chat (plan 78 mục 9) — cùng kiểu vẽ với sửa trên đoạn chữ: xanh = chữ thêm, đỏ gạch = chữ bỏ.
+ * Chữ AI đã áp từ chat — cùng kiểu vẽ với sửa trên đoạn chữ: xanh = chữ thêm, đỏ gạch = chữ bỏ.
  * Chỉ là lớp vẽ (không vào tài liệu, không vào bản lưu); hết khi Giữ / Bỏ / Hoàn tác (getBefore trả null).
  */
 export function aiAppliedDiff(getBefore: () => RichNode[] | null, inlineOf: (doc: PMNode) => RichNode[]) {

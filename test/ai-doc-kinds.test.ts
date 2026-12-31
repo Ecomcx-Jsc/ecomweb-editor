@@ -7,7 +7,7 @@ import { EditorStore } from "../src/v2/core/store";
 import { aiOutline } from "../src/v2/ai/outline";
 import { runAiOps } from "../src/v2/ai/run-ops";
 
-// Plan 89: trình soạn dùng cho loại tài liệu khác (mẫu thư, popup của plugin…) có bộ khối riêng và thẻ thông tin nằm trong chữ.
+// Trình soạn dùng cho loại tài liệu khác (mẫu thư, popup của plugin…) có bộ khối riêng và thẻ thông tin nằm trong chữ.
 const chip = (key: string, format = "") => ({ type: "acmeInfo", attrs: { key, ...(format && { format }) } });
 function setup() {
   const registry = new BlockTypeRegistry();

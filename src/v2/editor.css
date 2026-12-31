@@ -882,7 +882,7 @@ body.is-dragging .ecx-section-adder { display: none; }
 .ecx-inspector details > summary { min-height: 24px; display: flex; align-items: center; }
 @media (pointer: coarse) { .ecx-inspector .ecx-unit-slider, .ecx-inspector .ecx-dt-quick, .ecx-inspector details > summary { min-height: 32px; } }
 
-/* AI thao tác khối (plan 72): lớp phủ con trỏ + dấu duyệt. Chỉ transform / opacity khi chuyển động. */
+/* AI thao tác khối: lớp phủ con trỏ + dấu duyệt. Chỉ transform / opacity khi chuyển động. */
 .ecx-ai-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
 .ecx-ai-cursor { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .2s; }
 .ecx-ai-cursor svg { display: block; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 20%)); transition: transform .15s; transform-origin: 1px 1px; }

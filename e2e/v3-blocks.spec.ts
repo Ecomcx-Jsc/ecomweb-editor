@@ -312,7 +312,7 @@ test.describe("cột trái: cây khối, dàn ý, media", () => {
     // Ngăn Cây khối trượt ra: chờ đứng yên (Firefox treo ở bước "ổn định" của hover nếu rê khi đang trượt)
     await expect(async () => { const a = (await row.boundingBox())!; await page.waitForTimeout(150); expect((await row.boundingBox())!.x).toBe(a.x); }).toPass();
     await row.hover({ force: true });
-    // shortcut: Playwright đôi khi treo ở bước chờ "ổn định" của nút này dù nút đã hiện, đứng yên (đã đo) — bấm thẳng; nút vẫn được rê hiện như người dùng
+    // Giới hạn: Playwright đôi khi treo ở bước chờ "ổn định" của nút này dù nút đã hiện, đứng yên (đã đo) — bấm thẳng; nút vẫn được rê hiện như người dùng
     await row.getByRole("button", { name: "Tuỳ chọn" }).click({ force: true });
     await page.getByRole("menuitem", { name: "Đổi tên" }).click();
     await page.getByRole("textbox", { name: "Đổi tên khối" }).fill("Mở bài");

@@ -4,7 +4,7 @@ import { pathGet, pathSet } from "../ui/device-style";
 import { CSS_PROPS } from "./fields";
 
 /**
- * Hiệu lực nhìn thấy của bài (plan 81 lớp 3): giá trị bị che (chữ chuyển màu che màu chữ, nền chuyển màu che màu nền, CSS riêng đè,
+ * Hiệu lực nhìn thấy của bài: giá trị bị che (chữ chuyển màu che màu chữ, nền chuyển màu che màu nền, CSS riêng đè,
  * phần CSS bị lọc bỏ, khổ nhỏ trùng khổ lớn) và dữ liệu không hiển thị (tên khối, khoá) không tính là "đã đổi".
  */
 type Obj = Record<string, unknown>;

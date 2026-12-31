@@ -9,7 +9,7 @@ import { pluginAnimations } from "../../shared/animation-store";
 import { blockActionsFor } from "../../shared/panel-store";
 
 /**
- * Dàn bài cho AI (plan 78): đủ thông tin, ít chữ. Mỗi khối một dòng (id, loại, chữ ngắn); bảng = lưới chữ đánh số dòng,
+ * Dàn bài cho AI: đủ thông tin, ít chữ. Mỗi khối một dòng (id, loại, chữ ngắn); bảng = lưới chữ đánh số dòng,
  * danh sách = mục đánh số, nút = chữ → liên kết. Khối đang chọn / được nhắc: giá trị đang đặt + các ô dùng được (nhãn = khoá).
  */
 export interface OutlineOptions { lang?: string; selection?: string[]; message?: string; maxDetail?: number; maxChars?: number }

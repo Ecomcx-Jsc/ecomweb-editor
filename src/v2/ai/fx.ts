@@ -10,7 +10,7 @@ import { styleTabOf, type AiApplied, type AiFx, type AiOp, type AiSession } from
 import { commandTargets } from "./commands";
 
 /**
- * Hiệu ứng "AI làm như người thật" (plan 72 · B): con trỏ AI là một lớp phủ riêng (position: fixed, chỉ transform) — không vẽ lại khung soạn.
+ * Hiệu ứng "AI làm như người thật": con trỏ AI là một lớp phủ riêng (position: fixed, chỉ transform) — không vẽ lại khung soạn.
  * Khối trong khung soạn chỉ nhận thuộc tính `data-ecx-ai` (React không đụng) + WAAPI transform / opacity.
  */
 export interface StageCtx { store: EditorStore; ui: EditorUi; labels: V2Labels }
@@ -51,7 +51,7 @@ export class AiCursor {
   private x = 0; private y = 0; private placed = false;
   private idle: ReturnType<typeof setTimeout> | undefined;
   visible = false;
-  /** Khung soạn đi theo AI (plan 78 mục 6); người dùng tự cuộn → false, nút "Tới chỗ AI đang sửa" bật lại. */
+  /** Khung soạn đi theo AI; người dùng tự cuộn → false, nút "Tới chỗ AI đang sửa" bật lại. */
   follow = true;
   /** Khối AI đang sửa (nút "Tới chỗ AI đang sửa" cuộn tới). */
   target: string | null = null;
@@ -211,7 +211,7 @@ export function sliceInline(nodes: RichNode[], n: number): RichNode[] {
   return out;
 }
 const inlineLen = (nodes: RichNode[] | undefined) => (nodes ?? []).reduce((n, x) => n + (x.type === "text" ? (x.text ?? "").length : 1), 0);
-/** Lệnh viết chữ: chữ hiện dần ngay trong khung soạn (plan 78 mục 7). */
+/** Lệnh viết chữ: chữ hiện dần ngay trong khung soạn. */
 const WRITES = new Set(["doc.write", "section.write", "block.insert", "text.set"]);
 
 const mapInline = (blocks: BNode[], id: string, inline: RichNode[]): BNode[] => blocks.map((b) => (b.id === id ? { ...b, inline } : b.content ? { ...b, content: mapInline(b.content, id, inline) } : b));
@@ -574,7 +574,7 @@ export class AiStage implements AiFx {
     return commandTargets(o).find((id) => store.locate(id)) ?? (o.op === "block.insert" ? top.at(-1)?.id ?? null : null);
   }
 
-  /** Lệnh ý định (plan 78): con trỏ + khung soạn tới chỗ sửa (mục 6), chạy, rồi tới kết quả; lệnh viết chữ thì chữ hiện dần (mục 7). */
+  /** Lệnh ý định: con trỏ + khung soạn tới chỗ sửa (mục 6), chạy, rồi tới kết quả; lệnh viết chữ thì chữ hiện dần (mục 7). */
   private async command(op: AiOp, run: () => AiApplied | null) {
     const { store } = this.c;
     const o = op as unknown as Record<string, any>;
@@ -808,7 +808,7 @@ export function findInspectorField(key: string, keys: string[] = []): HTMLElemen
 }
 
 /**
- * Bấm một dòng Trước/Sau (plan 78 mục 11): chọn khối, mở Inspector đúng tab, mở nhóm đang gập, cuộn tới và nháy sáng ô;
+ * Bấm một dòng Trước/Sau: chọn khối, mở Inspector đúng tab, mở nhóm đang gập, cuộn tới và nháy sáng ô;
  * con trỏ AI bay tới ô. Không có ô (chữ, cấu trúc): cuộn tới khối và nháy viền.
  */
 export async function revealControl(ui: EditorUi, blockId: string, key: string, tab: "settings" | "style" | "advanced", hold = false) {

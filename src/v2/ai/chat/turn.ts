@@ -169,7 +169,7 @@ export async function sendTurn(ctx: AiChatContext, current: Pick<AiChatState, "m
       prepared = await preparePostOps(editor, lang, ctx.blockValues, query, ctx.blockStyles, message, root, !ctx.wholePage, scopeAtSend);
     }
     if (ctrl.signal.aborted) throw new DOMException("Aborted", "AbortError");
-    // Plan 78: máy chủ gửi lệnh {exec} giữa chừng → trình soạn chạy ngay (như người bấm) → trả kết quả thật cho AI trong cùng vòng
+    // Máy chủ gửi lệnh {exec} giữa chừng → trình soạn chạy ngay (như người bấm) → trả kết quả thật cho AI trong cùng vòng
     const ran = { applied: 0, changes: [] as EditorDecision[], warnings: [] as string[], before: blockText(initialBlocks) };
     const expected = { blocks: prepared?.snapshot };
     let execs = Promise.resolve();

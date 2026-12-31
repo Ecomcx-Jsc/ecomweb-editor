@@ -260,7 +260,7 @@ function PreviewExample() {
     onDecide={(id, decision) => setDecisions({ ...decisions, [id]: decision })} />;
 }
 
-/** Test AI thao tác khối (plan 72): lộ API runAiOps / buildSection cho e2e. */
+/** Test AI thao tác khối: lộ API runAiOps / buildSection cho e2e. */
 function AiProbe() {
   const { ui } = useEditor();
   (window as unknown as { __ecx: Record<string, unknown> }).__ecx.ai = {
