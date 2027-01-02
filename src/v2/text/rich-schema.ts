@@ -17,6 +17,9 @@ const linkSpec: MarkSpec = {
 
 const simple = (tag: string, extra: string[] = []): MarkSpec => ({ parseDOM: [tag, ...extra].map((t) => ({ tag: t })), toDOM: () => [tag, 0] });
 
+/** Màu: mọi dạng màu CSS, trừ chuỗi chèn thêm khai báo hoặc tải địa chỉ ngoài (cùng luật với máy chủ và website). */
+const markColor = (v: unknown) => (typeof v === "string" && v.length <= 200 && !/[;{}\\<>"'@]|url\s*\(/i.test(v) ? v : undefined);
+
 const marks: Record<string, MarkSpec> = {
   link: linkSpec,
   bold: simple("strong", ["b"]),
@@ -28,14 +31,14 @@ const marks: Record<string, MarkSpec> = {
   kbd: { ...simple("kbd"), excludes: "_" },
   subscript: { ...simple("sub"), excludes: "superscript" },
   superscript: { ...simple("sup"), excludes: "subscript" },
-  highlight: { attrs: { color: { default: null } }, parseDOM: [{ tag: "mark" }], toDOM: (m) => ["mark", m.attrs.color ? { style: `background:${m.attrs.color}` } : {}, 0] },
+  highlight: { attrs: { color: { default: null } }, parseDOM: [{ tag: "mark" }], toDOM: (m) => ["mark", markColor(m.attrs.color) ? { style: `background:${m.attrs.color}` } : {}, 0] },
   // Màu, cỡ chữ (tên trong TEXT_SIZES), kiểu chữ (TEXT_TRANSFORMS): cùng dạng lưu và cùng style với website
   textStyle: {
     attrs: { color: { default: null }, size: { default: null }, transform: { default: null } },
     parseDOM: [{ tag: "span[style]" }],
     toDOM: (m) => {
       const a = m.attrs as { color: string | null; size: keyof typeof TEXT_SIZES | null; transform: string | null };
-      const style = [a.color && `color:${a.color}`, a.size && TEXT_SIZES[a.size] && `font-size:${TEXT_SIZES[a.size]}`, a.transform && (TEXT_TRANSFORMS as readonly string[]).includes(a.transform) && `text-transform:${a.transform}`].filter(Boolean).join(";");
+      const style = [markColor(a.color) && `color:${a.color}`, a.size && TEXT_SIZES[a.size] && `font-size:${TEXT_SIZES[a.size]}`, a.transform && (TEXT_TRANSFORMS as readonly string[]).includes(a.transform) && `text-transform:${a.transform}`].filter(Boolean).join(";");
       return ["span", style ? { style } : {}, 0];
     },
   },
