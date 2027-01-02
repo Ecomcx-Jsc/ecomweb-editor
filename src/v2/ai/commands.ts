@@ -1,5 +1,6 @@
 import { colorCss, DEVICES, deviceValue, isSafeUrl, resolveIcon, sizedImage, normalizeStyle, scopeCustomCss, TEXT_SIZES, TEXT_TRANSFORMS, withDevice, type Device, type RichNode } from "@ecomcx/ecomweb-content";
 import { inlineNodeText, kindOf, makeBlock, type BNode } from "../core/model";
+import { isPictureSlot } from "../../shared/patterns";
 import { patternBlocks, registeredPatterns } from "../core/patterns";
 import { blockActionsFor } from "../../shared/panel-store";
 import { flatten, mapBlock } from "../core/ops";
@@ -11,7 +12,7 @@ import { addColumn, addRow, canMerge, canSplit, cellAt, cellRect, cellsInRect, c
 import { pathGet, pathSet } from "../ui/device-style";
 import { aiControls, findControl, needsOptionalIcon, type AiControl } from "./controls";
 import { COMPANIONS, COVERED_BY, HOMES } from "./fields";
-import { DEVICE_WORDS, GRADIENT_RE, fold as foldText, isClear, isObjLike, normalizeValue, str } from "./values";
+import { DEVICE_WORDS, GRADIENT_RE, fold as foldText, iconName, isClear, isObjLike, normalizeValue, str } from "./values";
 import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import { docToInline, inlineSchema, inlineToDoc } from "../text/rich-schema";
@@ -307,9 +308,72 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
 
   /** Chuẩn hóa mọi cách viết tắt thành cùng một cây trước khi kiểm cấu trúc. */
   /** Khung trang cho AI: dải nền rộng và lưới, để AI không phải viết lại kiểu dáng ở mỗi phần. Người dùng dựng bằng khối Nhóm sẵn có nên không hiện thành mẫu. */
+  /** Ảnh và biểu tượng của chủ shop vào mẫu theo thứ tự đọc. Ô ảnh là khối ảnh, hoặc nhóm màu chỉ chứa một biểu tượng. */
+  const fillTemplate = (nodes: any[], images: unknown, icons: unknown): string[] => {
+    const pictures = (Array.isArray(images) ? images : []).map((x: any) => isObjLike(x) ? { src: str(x.src), alt: str(x.alt) } : { src: str(x), alt: "" }).filter((x) => x.src && isSafeUrl(x.src));
+    const names = (Array.isArray(icons) ? icons : []).map((x) => iconName(str(x)));
+    const warnings = names.some((x) => !x) ? ["icons: có tên biểu tượng không dùng được nên giữ biểu tượng của mẫu"] : [];
+    const walk = (list: any[]) => { for (const n of list) {
+      if (n.type === "image" && isPictureSlot(n) && pictures.length) { const { src, alt } = pictures.shift()!; n.attrs = { ...n.attrs, src, alt }; }
+      else if (n.type === "group" && isPictureSlot(n) && pictures.length) {
+        const { gradient: _g, ...style } = n.attrs.style;
+        n.attrs = { ...n.attrs, style: { ...style, background: { image: { base: pictures.shift()!.src }, size: { base: "cover" } } } }; n.content = [];
+        names.shift();
+      } else if (n.type === "icon" && names.length) { const name = names.shift(); if (name) n.attrs = { ...n.attrs, name }; }
+      if (Array.isArray(n.content)) walk(n.content);
+    } };
+    walk(nodes);
+    if (pictures.length) warnings.push(`images: mẫu không còn ô cho ${pictures.length} ảnh cuối`);
+    return warnings;
+  };
+  const SECTION_TITLE = { fontSize: { base: "52px", tablet: "42px", mobile: "34px" }, lineHeight: { base: 1.12 }, letterSpacing: { base: "-0.02em" }, maxWidth: { base: "18em" }, margin: { base: { bottom: "md" } } };
+  const BIG_TITLE = { ...SECTION_TITLE, fontSize: { base: "80px", tablet: "58px", mobile: "42px" }, lineHeight: { base: 1.08 }, maxWidth: { base: "13em" } };
+  const brightness = (hex: unknown) => /^#[0-9a-f]{6}$/i.test(str(hex)) ? [1, 3, 5].reduce((sum, at, i) => sum + parseInt(str(hex).slice(at, at + 2), 16) * [0.299, 0.587, 0.114][i]!, 0) : NaN;
+  const corner = (shape: unknown) => fold(str(shape)) === "square" ? "4px" : "24px";
+  /** Dáng thẻ và bước: chữ canh trái, thẻ đầu đậm màu để cả hàng có điểm nhấn; bước là số lớn trên đường kẻ, không đóng hộp. */
+  const cardLook = (kind: string, on: string, radius: string, i: number, photo = false): Record<string, unknown> => {
+    // Màu chủ đạo nhạt (vàng, be…) không đỡ nổi chữ trắng: thẻ đầu giữ nền như các thẻ khác
+    const dark = on === "dark", strong = !dark && i === 0 && !(brightness(k.brand?.primary) >= 150);
+    const words = (color: string, style: object = {}) => ({ style: { ...style, color: { text: color } } });
+    if (kind === "steps") return { iconStyle: "plain", style: { textAlign: "left" }, parts: {
+      box: { style: { color: { background: "#ffffff00" }, border: { width: { top: "3px", right: "0", bottom: "0", left: "0" }, style: "solid", color: dark ? "#ffffff" : "primary" }, padding: { base: { top: "lg", right: "md", bottom: "0", left: "0" } }, radius: "0" } },
+      icon: words(dark ? "#ffffff" : "primary", { fontSize: "72px", fontFamily: "heading", fontWeight: "800", lineHeight: { base: 1 }, margin: { base: { bottom: "xl" } } }),
+      title: words(dark ? "#ffffff" : "text", { fontSize: "xl" }), text: words(dark ? "#ffffff" : "muted") } };
+    if (photo) return { media: "image", width: "100%", height: 240, fullHeight: true, style: { textAlign: "left" }, parts: {
+      box: { style: { color: { background: dark ? "#ffffff1a" : on === "surface" ? "background" : "surface" }, padding: { base: { top: "14px", right: "14px", bottom: "28px", left: "14px" } }, radius } },
+      icon: { style: { radius: radius === "4px" ? "2px" : "16px", margin: { base: { bottom: "20px" } } } },
+      title: words(dark ? "#ffffff" : "text", { fontSize: "xl" }), text: words(dark ? "#ffffff" : "muted") } };
+    return { iconStyle: "plain", fullHeight: true, style: { textAlign: "left" }, parts: {
+      box: { style: { color: { background: strong ? "primary" : dark ? "#ffffff1a" : on === "surface" ? "background" : "surface" }, padding: { base: "32px", mobile: "24px" }, radius } },
+      icon: words(strong || dark ? "#ffffff" : k.brand && !k.brand.accent ? "primary" : "accent", { fontSize: "44px", margin: { base: { bottom: "64px", mobile: "32px" } } }),
+      title: words(strong || dark ? "#ffffff" : "text", { fontSize: "xl" }), text: words(strong || dark ? "#ffffff" : "muted") } };
+  };
+  /** Không nêu dáng thì theo góc của trang đang có: mẫu mở đầu vuông cạnh thì các phần sau cũng vuông. */
+  const pageShape = (): string | undefined => {
+    const first = (list: readonly BNode[]): number | undefined => { for (const b of list) { const r = /^(\d+)px$/.exec(str((b.attrs.style as any)?.radius)); const at = r ? Number(r[1]) : first(b.content ?? []); if (at !== undefined) return at; } return undefined; };
+    const at = first(store.getState().docs.root.blocks);
+    return at !== undefined && at <= 8 ? "square" : undefined;
+  };
   const FRAMES = ["band", "grid", "cards", "steps"];
-  const frame = (o: any, warnings: string[], here: string, parent?: string, inserting = true): AiTreeSpec => {
-    const { preset, background, columns, items, title, text, level, center, buttons, eyebrow, children, attrs, ...rest } = o;
+  const isPlain = (x: any, type: string) => isObjLike(x) && fold(str(x.type)) === type && !x.attrs?.style && !!str(x.text).trim();
+  const isCardRow = (x: any) => isObjLike(x) && fold(str(x.type)) === "group" && ["cards", "steps"].includes(fold(str(x.preset)));
+  /** Tiêu đề và lời dẫn viết tay ở đầu phần, hay lẫn trong hàng thẻ (chiếm mất một ô), thành tiêu đề và lời dẫn của phần. */
+  const hoist = (o: any): any => {
+    let out = o, kids: any[] = Array.isArray(o.children) ? o.children : [];
+    const band = fold(str(o.preset)) === "band";
+    if (band && !str(o.title).trim() && isCardRow(kids[0])) {
+      const { title, text, eyebrow, level, ...row } = hoist(kids[0]);
+      if (str(title).trim()) { out = { ...out, title, ...(level ? { level } : {}), ...(str(out.text).trim() ? {} : { text }), ...(str(out.eyebrow).trim() ? {} : { eyebrow }) }; kids = [row, ...kids.slice(1)]; }
+    }
+    if (!str(out.title).trim() && isPlain(kids[0], "heading")) { out = { ...out, title: kids[0].text, level: kids[0].level ?? kids[0].attrs?.level }; kids = kids.slice(1); }
+    if (str(out.title).trim() && !str(out.text).trim() && kids.length > 1 && isPlain(kids[0], "paragraph")) { out = { ...out, text: kids[0].text }; kids = kids.slice(1); }
+    if (!band && str(out.title).trim() && !str(out.text).trim() && isPlain(kids[0], "paragraph")) { out = { ...out, text: kids[0].text }; kids = kids.slice(1); }
+    return out === o ? o : { ...out, children: kids };
+  };
+  const frame = (raw: any, warnings: string[], here: string, parent?: string, inserting = true): AiTreeSpec => {
+    const o = hoist(raw);
+    const { preset, background, columns, items, title, text, level, center, buttons, eyebrow, children, attrs, on, shape: wanted, ...rest } = o;
+    const shape = wanted ?? pageShape();
     const own = isObjLike(attrs) ? attrs : {};
     const merge = (style: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ ...rest, type: "group", attrs: { ...more, ...own, style: { ...style, ...(isObjLike(own.style) ? own.style : {}) } } });
     const kids: any[] = Array.isArray(children) ? children : [];
@@ -317,7 +381,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     if (kind !== "band") {
       const cards = (Array.isArray(items) ? items : []).map((x: any, i: number) => {
         const { type: _t, attrs: a, ...rest } = isObjLike(x) ? x : { title: str(x) } as any;
-        return { type: "iconBox", attrs: { ...(kind === "steps" ? { media: "number", number: String(i + 1) } : {}), ...rest, ...(isObjLike(a) ? a : {}) } };
+        // Chữ trong thẻ là chữ thường: dấu đậm kiểu markdown sẽ hiện nguyên trên trang
+        for (const box of [rest, a]) for (const key of ["title", "text"]) if (typeof box?.[key] === "string") box[key] = box[key].replace(/\*\*(.+?)\*\*/g, "$1");
+        return { type: "iconBox", attrs: { ...cardLook(kind, str(on), corner(shape), i, kind === "cards" && !!str(rest.src)), ...(kind === "steps" ? { media: "number", number: String(i + 1) } : {}), ...(str(rest.href) ? { linkMode: "box" } : {}), ...rest, ...(isObjLike(a) ? a : {}) } };
       });
       // Cả hàng thẻ cùng một biểu tượng (hay không nêu) là hình trang trí vô nghĩa lặp lại: bỏ hẳn, để chữ nói
       if (cards.length > 1 && new Set(cards.map((c) => c.attrs.icon)).size === 1) for (const c of cards) if (!c.attrs.media && !c.attrs.src && !c.attrs.number) c.attrs.media = "none";
@@ -334,23 +400,59 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
     // Màu ngoài bộ dạy cho AI: biết mã màu thì chọn chữ theo độ sáng, tên lạ ("success"…) thì về nền xám cho chữ luôn đọc được
     const wish = str(background).trim(), hex = /^#[0-9a-f]{6}$/i.exec(/^#/.test(wish) ? wish : k.brand?.[wish] ?? "")?.[0];
     const asked = !wish || ["primary", "dark", "surface", "background"].includes(wish) || hex ? wish : "surface";
-    const luma = hex ? [1, 3, 5].reduce((sum, at, i) => sum + parseInt(hex.slice(at, at + 2), 16) * [0.299, 0.587, 0.114][i]!, 0) : 255;
+    const luma = hex ? brightness(hex) : 255;
     const dark = asked === "primary" || asked === "dark" || (!["surface", "background"].includes(asked) && luma < 150);
     // Theme không có màu "dark" thì chữ trắng nằm trên nền trắng: dùng nền tối của mẫu
     const tone = asked === "dark" && !k.brand?.dark ? "#16262f" : asked;
+    const light = !dark, radius = corner(shape);
+    // Hàng thẻ / bước bên trong biết nền và dáng của dải
+    const asCards = (x: any): any => {
+      const boxes: any[] = Array.isArray(x.children) ? x.children : [];
+      // Hàng hộp viết tay, không có kiểu riêng: cùng dáng với hàng thẻ
+      if (fold(str(x.type)) !== "group" || x.preset || boxes.length < 2 || !boxes.every((b) => isObjLike(b) && fold(str(b.type)) === "iconbox" && !b.attrs?.parts && !b.attrs?.style)) return x;
+      const { children: _c, attrs, ...rest } = x;
+      const n = Number(attrs?.style?.layout?.columns?.base);
+      const order = (b: any) => b.attrs?.media === "number" || b.attrs?.number !== undefined;
+      return { ...rest, preset: boxes.every(order) ? "steps" : "cards", ...(n ? { columns: n } : {}), items: boxes };
+    };
+    // Tiêu đề viết tay trong cột: cỡ chữ của phần, không phải cỡ chữ bài viết
+    const sized = (x: any): any => fold(str(x.type)) === "heading" && !x.attrs?.style && [1, 2].includes(Number(x.level ?? x.attrs?.level))
+      ? { ...x, attrs: { ...x.attrs, style: Number(x.level ?? x.attrs?.level) === 1 ? { ...BIG_TITLE, fontSize: { base: "60px", tablet: "48px", mobile: "40px" } } : { ...SECTION_TITLE, fontSize: { base: "40px", tablet: "34px", mobile: "30px" } } } } : x;
+    const settle = (raw: any): any => !isObjLike(raw) ? raw : ((x) => ({ ...x, ...(fold(str(x.type)) === "group" && ["cards", "steps"].includes(fold(str(x.preset))) ? { on: dark ? "dark" : tone || "background", shape: x.shape ?? shape } : {}),
+      ...(Array.isArray(x.children) ? { children: x.children.map(settle) } : {}) }))(sized(asCards(raw)));
+    const body = kids.map(settle), isMain = Number(level) === 1;
+    const head = [...(str(eyebrow).trim() ? [{ type: "paragraph", text: eyebrow, attrs: { style: { fontSize: "sm", fontWeight: "700", letterSpacing: "0.08em", textTransform: "uppercase", margin: { bottom: "sm" }, ...(light ? { color: { text: "primary" } } : {}) } } }] : []),
+      ...(str(title).trim() ? [{ type: "heading", attrs: { level: Number(level) || 2, style: isMain ? BIG_TITLE : SECTION_TITLE }, text: title }] : [])];
+    const lead = str(text).trim() ? [{ type: "paragraph", text, attrs: { style: { fontSize: "lg", maxWidth: "36rem", margin: { bottom: "lg" }, ...(light ? { color: { text: "muted" } } : {}) } } }] : [];
+    const actions = Array.isArray(buttons) && buttons.length ? [{ type: "buttons", ...(center === true ? { attrs: { align: "center" } } : {}), children: buttons.map((b: any, i: number) => ({ type: "button", variant: i ? "outline" : "primary", ...(isObjLike(b) ? b : { text: str(b) }) })) }] : [];
+    // Biểu mẫu, hỏi đáp: lời dẫn đứng yên một bên, khối ở bên kia. Trải hết bề ngang thì ô nhập dài và trống
+    const tall = body.filter((x) => isObjLike(x) && ["form", "accordion"].includes(fold(str(x.type))));
+    const split = center !== true && head.length > 0 && tall.length === 1 && !body.some((x) => isObjLike(x) && fold(str(x.type)) === "columns");
+    const side = split ? { type: "columns", widths: fold(str(tall[0].type)) === "form" ? [45, 55] : [40, 60], children: [
+      { type: "column", children: [{ type: "group", attrs: { style: { position: { type: "sticky", top: "110px" } } }, children: [...head, ...lead, ...body.filter((x) => x !== tall[0]), ...actions] }] },
+      { type: "column", children: [fold(str(tall[0].type)) === "form" ? { type: "group", attrs: { style: { color: { background: "background", text: "text" }, padding: { base: "40px", mobile: "24px" }, radius, shadow: "xl" } }, children: [tall[0]] } : tall[0]] }] } : undefined;
+    // Có lời dẫn lẫn nội dung: tiêu đề một bên, lời dẫn một bên, cùng chân dòng
+    const opening = !center && !isMain && head.length && lead.length && body.length
+      ? [{ type: "columns", widths: [58, 42], attrs: { verticalAlign: "bottom", style: { margin: { bottom: "xl" } } }, children: [{ type: "column", children: head }, { type: "column", children: lead }] }]
+      // Chữ có bề rộng riêng đứng thẳng trong dải sẽ bị canh giữa: gom lại để nằm sát lề trái
+      : center === true || !(head.length + lead.length) ? [...head, ...lead] : [{ type: "group", children: [...head, ...lead] }];
     // Thẻ trên nền xám cần nền sáng riêng, không thì chìm vào dải (màu thẻ nằm ở phần "box" của khối)
     const box = (registry.get("iconBox")?.create?.() as BNode | undefined)?.attrs.parts as Record<string, any> | undefined;
     const bright = { ...box, box: { ...box?.box, style: { ...box?.box?.style, color: { background: "background" } } } };
     const lift = (x: any) => { if (x.type === "iconBox" && !x.attrs?.parts && !x.attrs?.style?.color?.background) x.attrs = { ...x.attrs, parts: bright }; x.children?.forEach(lift); };
     const made = spec({ ...merge({ padding: { base: { top: "3xl", bottom: "3xl" }, mobile: { top: "2xl", bottom: "2xl" } },
       ...(tone ? { color: { background: tone, ...(dark ? { text: "#ffffff" } : {}) } } : {}), ...(center === true ? { textAlign: "center" } : {}) }, { align: "full", blockStyle: "section" }),
-      children: [...(str(eyebrow).trim() ? [{ type: "paragraph", text: eyebrow, attrs: { style: { fontSize: "sm", fontWeight: "600", margin: { bottom: "xs" }, ...(dark ? {} : { color: { text: "primary" } }) } } }] : []),
-        ...(str(title).trim() ? [{ type: "heading", attrs: { level: Number(level) || 2 }, text: title }] : []), ...(str(text).trim() ? [{ type: "paragraph", text }] : []),
-        ...kids,
-        ...(Array.isArray(buttons) && buttons.length ? [{ type: "buttons", ...(center === true ? { attrs: { align: "center" } } : {}), children: buttons.map((b: any, i: number) => ({ type: "button", variant: i ? "outline" : "primary", ...(isObjLike(b) ? b : { text: str(b) }) })) }] : [])] }, warnings, here, parent, inserting);
+      children: side ? [side] : [...opening, ...body, ...actions] }, warnings, here, parent, inserting);
     // Chữ phụ màu nhạt của mẫu con chìm hẳn trên dải đậm: để nó theo màu chữ của dải
-    const plain = (x: any) => { if (x.attrs?.style?.color?.text === "muted") { const { text: _m, ...color } = x.attrs.style.color; x.attrs = { ...x.attrs, style: { ...x.attrs.style, color } }; } x.children?.forEach(plain); };
+    const plain = (x: any) => { if (x.attrs?.style?.color?.background === "background") return; if (x.attrs?.style?.color?.text === "muted") { const { text: _m, ...color } = x.attrs.style.color; x.attrs = { ...x.attrs, style: { ...x.attrs.style, color } }; } x.children?.forEach(plain); };
     if (dark) plain(made);
+    // Mẫu biểu mẫu có khung riêng: khung của dải đã đủ, không lồng hai lớp viền
+    const bare = (x: any, inCard = false) => {
+      const style = x.attrs?.style;
+      if (inCard && style && x.type === "group") { const { border: _b, radius: _r, padding: _p, color: _c, maxWidth: _w, margin: _m, ...keep } = style; x.attrs = { ...x.attrs, style: keep }; }
+      x.children?.forEach((c: any) => bare(c, !inCard && x.type === "group" && style?.shadow === "xl"));
+    };
+    if (split) bare(made);
     if (tone && tone !== "background" && !dark) lift(made);
     return made;
   };
@@ -915,6 +1017,9 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       return { ...n, marks: marks.length ? marks : undefined };
     });
     const content = b.content?.map((c) => {
+      // Thẻ có nền riêng thì chữ của nó hợp với nền đó, không theo màu chữ của khối ngoài
+      const style = c.attrs.style as any;
+      if (style?.color?.background || style?.gradient || (c.attrs.parts as any)?.box?.style?.color?.background) return c;
       let child = uncover(c);
       let attrs = child.attrs as Record<string, unknown>;
       for (const path of ["color.text", "textGradient"]) attrs = clearLoc(attrs, { slot: "style", path });
@@ -1408,8 +1513,10 @@ export function commandHandlers(k: CommandKit): Record<string, (o: any, i: numbe
       if (!matches.length && registry.get(str(o.name))) return (this as unknown as Record<string, (o: any, i: number, label: string) => CommandApplied>)["block.insert"]({ ...o, op: "block.insert", type: str(o.name), name: undefined }, i, label);
       if (matches.length !== 1) err("không tìm thấy một mẫu phù hợp");
       const nodes = patternBlocks(matches[0]);
+      const warnings = fillTemplate(nodes, o.images, o.icons);
       if (!nodes.length) err("mẫu này không có khối");
-      return k.ops.insertPattern({ ...place(o), nodes }, i, label);
+      const made = k.ops.insertPattern({ ...place(o), nodes }, i, label);
+      return warnings.length ? { ...made, warnings: [...(made.warnings ?? []), ...warnings] } : made;
     },
     // Menu khối → Tạo mẫu: mở hộp lưu mẫu của ứng dụng với các khối này (chủ shop đặt tên rồi lưu)
     "pattern.create"(o, i, label) {

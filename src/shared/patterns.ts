@@ -50,6 +50,18 @@ export function patternOutline(p: Pattern, limit = 400): string {
   try { const s = walk(patternNodes(p)); return s.length > limit ? s.slice(0, limit - 1) + "…" : s; } catch { return ""; }
 }
 
+/** Ô ảnh: khối ảnh thường, hoặc nhóm màu chỉ chứa một biểu tượng (chờ ảnh của chủ shop). */
+export const isPictureSlot = (n: { type?: unknown; attrs?: any; content?: unknown }): boolean => n.type === "image" ? !n.attrs?.bindings
+  : n.type === "group" && !!n.attrs?.style?.gradient && Array.isArray(n.content) && n.content.length === 1 && n.content[0].type === "icon";
+
+/** Mẫu có mấy ô ảnh, mấy biểu tượng: để AI gửi đủ ảnh và biểu tượng đúng nghề khi chèn. */
+export function patternSlots(p: Pattern): string | undefined {
+  let pictures = 0, icons = 0;
+  const walk = (nodes: Array<Record<string, unknown>>) => nodes.forEach((n) => { if (isPictureSlot(n)) pictures++; if (n.type === "icon") icons++; if (Array.isArray(n.content)) walk(n.content as never); });
+  try { walk(patternNodes(p)); } catch { return undefined; }
+  return [pictures && `images: ${pictures}`, icons && `icons: ${icons}`].filter(Boolean).join(", ") || undefined;
+}
+
 // Lõi không còn mẫu dựng sẵn (xoá 16/11 để thiết kế lại từng mẫu có nghiên cứu); mẫu của theme / plugin vẫn đăng ký bằng registerPattern.
 /** Giữ API cũ: ứng dụng vẫn gọi, hiện không có mẫu lõi nào để đăng ký. */
 export function registerCorePatterns(locale = "vi") {

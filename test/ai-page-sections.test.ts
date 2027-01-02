@@ -5,7 +5,9 @@ import { EditorStore } from "../src/v2/core/store";
 import { BlockTypeRegistry } from "../src/v2/core/registry";
 import { registerCoreBlocks } from "../src/v2/blocks";
 import { labelsV2 } from "../src/v2/labels";
+import { aiOutline } from "../src/v2/ai/outline";
 import { runAiOps } from "../src/v2/ai/run-ops";
+import { patternSlots, registeredPatterns, registerPattern } from "../src/shared/patterns";
 
 /** Mẫu lệnh lõi dạy AI khi dựng cả trang (SiteChatDocuments): phải ra đúng dải nền, lưới thẻ và biểu mẫu thật. */
 test("the section recipe the site builder teaches is inserted as written", async () => {
@@ -91,10 +93,10 @@ test("the presets the site builder teaches are inserted as written", async () =>
   assert.deepEqual([services.attrs.align, services.attrs.blockStyle, services.attrs.style.color.background, services.attrs.style.padding.base.top, services.attrs.style.textAlign.base], ["full", "section", "surface", "3xl", "center"]);
   assert.deepEqual(services.content.map((b: any) => b.type), ["heading", "paragraph", "group", "buttons"]);
   assert.deepEqual(services.content[2].attrs.style.layout, { type: "grid", columns: { base: 3, tablet: 2, mobile: 1 } });
-  // Thẻ trên dải nền xám phải có nền trắng, không chìm vào nền
-  assert.deepEqual(find(services, "iconBox").map((b) => [b.attrs.icon, b.attrs.title, b.attrs.parts?.box?.style?.color?.background]), [["heart", "Trẻ em", "background"], ["shield", "Người lớn", "background"], ["clock", "Cấp cứu", "background"]]);
-  assert.deepEqual(find(steps, "iconBox").map((b) => [b.attrs.media, b.attrs.number, b.attrs.parts?.box?.style?.color?.background]), [["number", "1", "surface"], ["number", "2", "surface"]]);
-  assert.deepEqual(find(steps, "group")[1].attrs.style.layout.columns, { base: 2, tablet: 2, mobile: 1 });
+  // Thẻ đầu đậm màu làm điểm nhấn; thẻ còn lại trên dải xám có nền trắng, không chìm vào nền
+  assert.deepEqual(find(services, "iconBox").map((b) => [b.attrs.icon, b.attrs.title, b.attrs.parts?.box?.style?.color?.background]), [["heart", "Trẻ em", "primary"], ["shield", "Người lớn", "background"], ["clock", "Cấp cứu", "background"]]);
+  assert.deepEqual(find(steps, "iconBox").map((b) => [b.attrs.media, b.attrs.number, b.attrs.parts?.box?.style?.color?.background]), [["number", "1", "#ffffff00"], ["number", "2", "#ffffff00"]]);
+  assert.deepEqual(find(steps, "group").at(-1).attrs.style.layout.columns, { base: 2, tablet: 2, mobile: 1 });
   assert.deepEqual(booking.attrs.style.color, { background: "dark", text: "#ffffff" });
   // Theme không có màu "dark": vẫn phải là nền tối, không phải chữ trắng trên nền trắng
   await runAiOps({ store, registry, labels, colors: { primary: "#1a597b" } } as never, [band({ background: "dark", title: "Gọi" })] as never);
@@ -155,4 +157,82 @@ test("a band in a colour outside the taught set keeps readable words", async () 
   assert.deepEqual(await color("accent"), ["accent", "#ffffff"]);
   assert.deepEqual(await color("#0a7a3a"), ["#0a7a3a", "#ffffff"]);
   assert.deepEqual(await color("#fff3d6"), ["#fff3d6", undefined]);
+});
+
+test("a band sets a form or questions beside its words, in one frame", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const store = new EditorStore({ blocks: [] });
+  const r = await runAiOps({ store, registry, labels, colors: { primary: "#1a597b" } } as never, [
+    { op: "block.insert", type: "group", preset: "band", to: "end", title: "Đặt bánh", text: "Mây gọi lại.", children: [{ type: "form", preset: "booking", submitText: "Gửi" }] },
+    { op: "block.insert", type: "group", preset: "band", shape: "square", to: "end", title: "Dịch vụ", text: "Lời dẫn", children: [{ type: "group", preset: "cards", items: [{ title: "**A**", icon: "users", href: "/a" }, { title: "B", src: "/uploads/b.webp", alt: "B" }] }] }] as never);
+  assert.deepEqual(r.results?.map((x) => [x.reason ?? "ok", x.warnings ?? []]), Array(2).fill(["ok", []]));
+  const [form, cards] = store.getState().docs.root.blocks as any[];
+  assert.equal(form.content[0].type, "columns");
+  const frame = form.content[0].content[1].content[0];
+  assert.equal(frame.attrs.style.shadow, "xl");
+  assert.equal(frame.content[0].attrs.style?.border, undefined);
+  const [a, b] = cards.content.at(-1).content;
+  assert.equal(a.attrs.title, "A");
+  assert.deepEqual([a.attrs.parts.box.style.radius, a.attrs.linkMode, b.attrs.media, b.attrs.src], ["4px", "box", "image", "/uploads/b.webp"]);
+  // Hàng hộp viết tay cùng dáng với hàng thẻ; tiêu đề đứng một mình nằm sát lề trái
+  await runAiOps({ store, registry, labels, colors: {} } as never, [{ op: "block.insert", type: "group", preset: "band", to: "end", title: "Viết tay", children: [
+    { type: "group", attrs: { style: { layout: { type: "grid", columns: { base: 2 } } } }, children: [{ type: "iconBox", attrs: { icon: "users", title: "A" } }, { type: "iconBox", attrs: { icon: "clock", title: "B" } }] }] }] as never);
+  const own = store.getState().docs.root.blocks.at(-1) as any;
+  assert.deepEqual([own.content[0].type, own.content[0].content[0].type, own.content[1].content[0].attrs.style.textAlign.base], ["group", "heading", "left"]);
+  // Màu chủ đạo nhạt: không có thẻ chữ trắng trên nền nhạt
+  const pale = new EditorStore({ blocks: [] });
+  await runAiOps({ store: pale, registry, labels, colors: { primary: "#f5d547" } } as never, [{ op: "block.insert", type: "group", preset: "cards", to: "end", items: [{ title: "A" }, { title: "B" }] }] as never);
+  const plainCard = (pale.getState().docs.root.blocks.at(-1) as any).content[0].attrs.parts;
+  assert.deepEqual([plainCard.box.style.color.background, plainCard.title.style.color.text], ["surface", "text"]);
+  // Phần thêm sau không nêu dáng thì theo góc của trang
+  const square = new EditorStore({ blocks: [{ id: "x", type: "group", attrs: { style: { radius: "4px" } }, content: [{ id: "y", type: "paragraph", attrs: {}, content: [] }] }] as never });
+  await runAiOps({ store: square, registry, labels, colors: {} } as never, [{ op: "block.insert", type: "group", preset: "cards", to: "end", items: [{ title: "A" }, { title: "B" }] }] as never);
+  assert.equal((square.getState().docs.root.blocks.at(-1) as any).content[0].attrs.parts.box.style.radius, "4px");
+});
+
+test("a template takes the owner's pictures and icons in reading order", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const slot = (name: string) => ({ type: "group", attrs: { style: { gradient: "linear-gradient(90deg, #ffffff 0%, #000000 100%)", minHeight: { base: "200px" } } }, content: [{ type: "icon", attrs: { name } }] });
+  registerPattern({ name: "theme/anh", title: "Ảnh", category: "intro", content: { type: "doc", content: [slot("star"), slot("award"), { type: "image", attrs: { src: "/mau.webp", alt: "Mẫu" } }] } } as never);
+  const store = new EditorStore({ blocks: [] });
+  const insert = async (rest: object) => (await runAiOps({ store, registry, labels, colors: {} } as never, [{ op: "pattern.insert", name: "theme/anh", to: "end", ...rest }] as never)).results![0];
+  assert.equal(patternSlots(registeredPatterns().find((p) => p.name === "theme/anh")!), "images: 3, icons: 2");
+  await insert({ images: ["/uploads/a.webp"], icons: ["star", "cake"] });
+  let [one, two, picture] = store.getState().docs.root.blocks as any[];
+  assert.deepEqual([one.attrs.style.background.image.base, one.attrs.style.gradient, one.content?.length ?? 0], ["/uploads/a.webp", undefined, 0]);
+  assert.deepEqual([two.content[0].attrs.name, picture.attrs.src], ["cake", "/mau.webp"]);
+  assert.match(aiOutline(store, registry), new RegExp(`${one.id} group \\(a picture; no text goes here\\)`));
+  const extra = await insert({ images: ["/1.webp", "/2.webp", "/3.webp", "/4.webp", "javascript:x"] });
+  assert.match(String(extra!.warnings), /1 ảnh cuối/);
+  [one, two, picture] = (store.getState().docs.root.blocks as any[]).slice(3);
+  assert.deepEqual([two.attrs.style.background.image.base, picture.attrs.src], ["/2.webp", "/3.webp"]);
+});
+
+test("a new text colour for a section leaves cards with their own background readable", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const words = (id: string) => ({ id, type: "paragraph", attrs: { style: { color: { text: "text" } } }, content: [] });
+  const store = new EditorStore({ blocks: [{ id: "a", type: "group", attrs: {}, content: [words("b"), { id: "c", type: "group", attrs: { style: { color: { background: "background", text: "text" } } }, content: [words("d")] }] }] as never });
+  await runAiOps({ store, registry, labels, colors: { text: "#111111", background: "#ffffff" } } as never, [{ op: "block.set", id: "a", control: "color.text", value: "#ffffff" }] as never);
+  const color = (id: string) => (store.block(id)!.attrs.style as any)?.color?.text;
+  assert.deepEqual([color("a"), color("b"), color("c"), color("d")], ["#ffffff", undefined, "text", "text"]);
+});
+
+test("a heading written inside a row of cards opens the section instead of taking a cell", async () => {
+  const registry = new BlockTypeRegistry(), labels = labelsV2("vi");
+  registerCoreBlocks(registry, labels);
+  const store = new EditorStore({ blocks: [] });
+  const items = [{ title: "A", icon: "users" }, { title: "B", icon: "clock" }, { title: "C", icon: "phone" }];
+  const r = await runAiOps({ store, registry, labels, colors: {} } as never, [
+    { op: "block.insert", type: "group", preset: "band", to: "end", children: [{ type: "group", preset: "cards", items, children: [{ type: "heading", level: 2, text: "Dịch vụ" }, { type: "paragraph", text: "Lời dẫn" }] }] },
+    { op: "block.insert", type: "group", preset: "band", to: "end", children: [{ type: "heading", attrs: { level: 2 }, text: "Quy trình" }, { type: "group", preset: "steps", items }] },
+    { op: "block.insert", type: "group", preset: "band", to: "end", children: [{ type: "columns", children: [{ type: "column", children: [{ type: "heading", level: 1, text: "Mở đầu" }] }, { type: "column", children: ["Chữ"] }] }] }] as never);
+  assert.deepEqual(r.results?.map((x) => x.reason ?? "ok"), ["ok", "ok", "ok"]);
+  const [cards, steps, opening] = store.getState().docs.root.blocks as any[];
+  assert.deepEqual(cards.content.map((b: any) => b.type), ["columns", "group"]);
+  assert.deepEqual(cards.content[1].content.map((b: any) => b.type), ["iconBox", "iconBox", "iconBox"]);
+  assert.deepEqual([steps.content[0].content[0].type, steps.content[1].content.length], ["heading", 3]);
+  assert.equal(opening.content[0].content[0].content[0].attrs.style.fontSize.base, "60px");
 });

@@ -169,6 +169,12 @@ export function aiOutline(store: EditorStore, registry: BlockTypeRegistry, opts:
       else if (kindOf(b.type) === "atom" && !t) text = " (plugin block)";
       else if (kindOf(b.type) === "atom") { const s = [mainTextKey(registry, b.type), "title", "text", "heading", "label", "summary"].map((k) => k && b.attrs[k]).find((v) => typeof v === "string" && v); if (s) text = ` ${q(cut(String(s), 60))}`; }
       else if (b.type === "details" && b.attrs.summary) text = ` ${q(cut(String(b.attrs.summary), 60))}`;
+      // Khối màu / ảnh nền không có gì bên trong là hình trang trí: nói rõ, không thì AI tưởng ô trống mà điền chữ vào
+      else if (b.type === "group" && !b.content?.length) {
+        const style = b.attrs.style as any;
+        if (style?.background?.image) text = " (a picture; no text goes here)";
+        else if (style?.color?.background || style?.gradient) text = " (decorative shape; no text goes here)";
+      }
       lines.push(`${pad}${sel}${b.id} ${b.type}${extra}${text}${flags(b)}`);
       consider(b, false);
       if (b.content?.length && kindOf(b.type) === "container") walk(b.content, depth + 1, inSel || selected.has(b.id), b);
